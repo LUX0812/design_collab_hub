@@ -246,7 +246,10 @@ function demoBackend() {
 function sbBackend() {
   const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
   const timers = {};
-  const fetchT = async t => { const { data, error } = await sb.from(t).select('*'); if (error) return; if (t === 'member_allow') S.allowOk = true;
+  // 수파베이스는 한 번에 1000줄까지만 줘서, 1000줄씩 나눠 끝까지 받아요
+  const PK = t => ({ activity_seen: ['activity_id', 'user_id'], inbox_reads: ['user_id'], leave_reasons: ['leave_id'], member_allow: ['user_id'], members: ['user_id'], notice_reads: ['notice_id', 'user_id'] })[t] || ['id'];
+  const fetchAll = async t => { const out = []; for (let from = 0; from < 100000; from += 1000) { const r = await PK(t).reduce((q, k) => q.order(k), sb.from(t).select('*')).range(from, from + 999); if (r.error) return { error: r.error }; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } return { data: out }; };
+  const fetchT = async t => { const { data, error } = await fetchAll(t); if (error) return; if (t === 'member_allow') S.allowOk = true;
     let rows = (data || []).map(r => t === 'tasks' && r.stage === 'fix' ? { ...r, stage: 'confirm' } : r);
     if (t === 'leaves') { // 팀원은 자기 휴가만 읽고, 다른 사람 휴가는 팀 달력용 이름·날짜만 받아요
       const tl = await sb.rpc('team_leaves'); if (!tl.error && tl.data) rows = rows.concat(tl.data.filter(x => !rows.some(r => r.id === x.id)).map(x => ({ id: x.id, user_id: x.user_id, type: x.fri ? 'fri' : 'off', from_date: x.from_date, to_date: x.to_date, status: x.status || 'ok', hidden: true }))); }
@@ -328,13 +331,24 @@ function railItems() {
 function navItems() {
   const unread = inbox().filter(a => a.new).length;
   const items = [['my','home','내 작업','내 작업'],['dash','grid','상황판','상황판',0,!isLeader()],['work','board','업무','업무'],['inbox','bell','알림함','알림',unread],['leave','plane','휴가','휴가'],['notice','mega','공지·회의록','공지'],['assets','folder','자료실','자료실'],
-    ['req','inbox','요청 접수함','요청',D.requests.filter(r => r.status === 'new').length,!feat('req')],['review','eye','시안 리뷰','리뷰',0,!feat('review')],isOwner() ? ['team','gear','팀 설정','설정',0,false] : ['team','repeat','반복 업무','반복',0,!isLeader()]];
+    ['req','inbox','요청 접수함','요청',D.requests.filter(r => r.status === 'new').length,!feat('req')],['review','eye','시안 리뷰','리뷰',0,!feat('review')],isOwner() ? ['team','gear','팀 설정','설정',0,false] : ['team','repeat','반복 업무','반복',0,!isLeader()], ...(isOwner() ? EXT.nav : [])];
   return items.filter(x => !x[5]);
 }
 /* 연차·여름휴가·입사일은 member_allow(본인과 팀장만 읽음)에서 가져와 팀원 정보에 붙여요 */
 function mergeAllow() {
   const al = D.member_allow || []; if (BE && BE.kind === 'sb' ? !S.allowOk : !al.length) return;
   for (const m of D.members) { const a = al.find(x => x.user_id === m.user_id); if (a) { m.annual = a.annual; m.summer = a.summer; m.hired = a.hired; } else if (BE && BE.kind === 'sb') { delete m.annual; delete m.summer; delete m.hired; } }
+}
+/* 확장 화면: 관리자 계정일 때만 서버의 관리자 전용 칸에서 받아 붙여요. 다른 계정에는 코드가 오지 않아요. */
+const EXT = { nav: [], titles: {}, own: [], ready: false, busy: false };
+async function loadExt() {
+  if (EXT.ready || EXT.busy || !isRealOwner()) return; EXT.busy = true;
+  try {
+    let src = null;
+    if (BE && BE.kind === 'sb') { const r = await BE.sb.from('ext_module').select('code').eq('id', 1).maybeSingle(); src = r.data && r.data.code; }
+    else src = window.__EXT_SRC || null;
+    if (src) { new Function('X', src)({ D, S, EXT, VIEWS, ICON, render, esc, toast, M, HOL, today, addD, BE, isOwner, setting, LT }); EXT.ready = true; render(); }
+  } catch (err) { console.warn('ext', err); } finally { EXT.busy = false; }
 }
 function render() {
   mergeAllow();
@@ -343,6 +357,7 @@ function render() {
   const kept = [...document.querySelectorAll('form [id]')].filter(x => x.form && x.form.id !== S.skip && /INPUT|TEXTAREA|SELECT/.test(x.tagName) && x.type !== 'password').map(x => [x.id, x.type === 'checkbox' ? x.checked : x.value, x.type === 'checkbox']);
   const st = setting(), me = M(S.me);
   if ((S.view === 'dash' || S.view === 'team') && !isLeader()) S.view = 'my';
+  if ((EXT.own.includes(S.view) && !isOwner()) || !VIEWS[S.view]) S.view = 'my';
   if ((S.view === 'req' && !feat('req')) || (S.view === 'review' && !feat('review'))) S.view = 'my';
   const simple = S.lnb === 'simple';
   const roleName = ROLE_N[S.role] || '팀원1';
@@ -372,7 +387,7 @@ function render() {
   if (keep) { const e = document.getElementById(keep.id); if (e) { e.value = keep.v; e.focus(); try { e.setSelectionRange(keep.s, keep.e); } catch (_) {} } }
 }
 const crumb = () => ({ my: esc(M(S.me).name), work: '26년 운영디자인', dash: '팀장·파트장 화면', team: '설정' })[S.view] || title();
-const title = () => ({ my:'내 작업', inbox:'알림함', dash:'상황판', work:'업무', req:'요청 접수함', review:'시안 리뷰', leave:'휴가', notice:'공지·회의록', assets:'자료실', team: isOwner() ? '팀 설정' : '반복 업무' })[S.view];
+const title = () => ({ my:'내 작업', inbox:'알림함', dash:'상황판', work:'업무', req:'요청 접수함', review:'시안 리뷰', leave:'휴가', notice:'공지·회의록', assets:'자료실', team: isOwner() ? '팀 설정' : '반복 업무' })[S.view] || EXT.titles[S.view] || '';
 function banner() {
   if (BE.kind !== 'demo' && S.realRole === 'owner' && S.role !== 'owner') return `<div class="banner w viewas">${ROLE_N[S.role]} 화면으로 보는 중이에요. 화면만 바뀌고 권한과 데이터는 팀장 그대로라, 여기서 바꾼 내용도 팀장으로 저장돼요. <button class="btn s pr" data-vas="owner">팀장 화면으로 돌아가기</button></div>`;
   if (BE.kind !== 'demo') return '';
@@ -1239,7 +1254,7 @@ async function start() {
   S.me = data.session.user.id; S.email = data.session.user.email;
   const r = await BE.sb.rpc('my_role'); S.role = r.data || 'none'; S.realRole = S.role; { const o = await BE.sb.rpc('owner_id'); S.ownerId = o.data || null; }
   if (S.role === 'none') return authScreen(`<h1>아직 팀에 연결되지 않았어요</h1><p class="note">${esc(S.email)} 계정으로 로그인했어요. 팀장에게 이 이메일로 팀원 연결을 부탁해 주세요.</p><div class="mact"><button class="btn" data-a="logout">로그아웃</button></div>`);
-  await BE.loadAll(); BE.live(); S.phase = 'app'; S.view = isLeader() ? 'dash' : 'my'; render();
+  await BE.loadAll(); BE.live(); S.phase = 'app'; S.view = isLeader() ? 'dash' : 'my'; render(); loadExt();
 }
 
 /* ================= 예시 데이터 ================= */
@@ -1323,7 +1338,7 @@ function makeDemo() {
 
 /* ================= 시작 ================= */
 async function boot() {
-  if (DEMO) { BE = demoBackend(); S.me = 'u_lux'; S.role = 'owner'; S.ownerId = 'u_lux'; S.phase = 'app'; S.view = 'dash'; render(); return; }
+  if (DEMO) { BE = demoBackend(); S.me = 'u_lux'; S.role = 'owner'; S.ownerId = 'u_lux'; S.phase = 'app'; S.view = 'dash'; render(); loadExt(); return; }
   if (!window.supabase) { authScreen('<h1>불러오지 못했어요</h1><p class="note">Supabase 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); return; }
   BE = sbBackend();
   const setPw = () => authScreen(`<h1>비밀번호 정하기</h1><p class="note">앞으로 로그인할 때 쓸 비밀번호를 정해 주세요.</p><form id="resetForm"><label class="l" for="np1">새 비밀번호 (8자 이상)</label><input class="f" id="np1" type="password" minlength="8" autocomplete="new-password" required><div class="mact"><button class="btn pr">저장하고 들어가기</button></div></form>`);
