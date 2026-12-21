@@ -124,9 +124,15 @@ const topRank = (who, by) => (who && who.length ? who : [by || S.me]).reduce((r,
 const confOpts = (who, by) => { const r = topRank(who, by); return D.members.filter(m => m.active !== false && rank(m.user_id) > r).sort((a, b) => rank(b.user_id) - rank(a.user_id)); };
 const ownerSelf = t => topRank(t.assignees, t.created_by) >= 3;
 /* 놀금: 팀장이 첫 날짜와 간격(격주)을 정하면 회차가 자동으로 생겨요. 두 회차가 한 묶음이고, 묶음마다 한 번만 쓸 수 있어요. */
-const ngCfg = () => { const n = (setting().features || {}).nolgeum; return n && n.start ? { start: n.start, weeks: Number(n.weeks) || 2 } : null; };
-const ngDate = (c, i) => addD(c.start, (i - 1) * 7 * c.weeks);
-const ngRound = (c, d) => { if (!c || d < c.start) return 0; const diff = Math.round((pd(d) - pd(c.start)) / 864e5); return diff % (7 * c.weeks) === 0 ? diff / (7 * c.weeks) + 1 : 0; };
+const ngCfg = () => { const n = (setting().features || {}).nolgeum; if (!n) return null;
+  const weeks = Number(n.weeks) || 2; let rounds = Array.isArray(n.rounds) ? n.rounds.filter(Boolean).slice().sort() : null;
+  if (!rounds && n.start) { rounds = []; const end = n.end || addD(today(), 365); for (let d = n.start; d <= end; d = addD(d, 7 * weeks)) rounds.push(d); }
+  return rounds && rounds.length ? { rounds, weeks } : null; };
+const ngDate = (c, i) => c && c.rounds[i - 1];
+const ngRound = (c, d) => c ? c.rounds.indexOf(d) + 1 : 0;
+const ngMake = (st, weeks, end, n) => { const out = []; if (end) { for (let d = st; d <= end && out.length < 200; d = addD(d, 7 * weeks)) out.push(d); } else for (let i = 0; i < n; i++) out.push(addD(st, i * 7 * weeks)); return out; };
+const ngEvery = w => w === 2 ? '격주' : w === 1 ? '매주' : w + '주마다';
+const ngSave = async (rounds, weeks, msg) => { const ok = await BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), nolgeum: rounds ? { rounds: uniq(rounds).sort(), weeks } : null } }); if (ok && msg) toast(msg); return ok; };
 const ngWho = d => D.leaves.filter(l => l.type === 'fri' && l.from_date === d && LIVE(l));
 const ACAT_ETC = '기타';
 const acats = () => { const l = ((setting().features || {}).acats || ACATS).filter(c => c && c !== ACAT_ETC); return [...l, ACAT_ETC]; };
@@ -619,6 +625,7 @@ VIEWS.review = () => {
 };
 
 /* ================= 휴가 · 야근 ================= */
+const lvOrder = () => { try { return JSON.parse(localStorage.getItem('lvOrder') || '[]'); } catch (_) { return []; } };
 const fold = (id, title, body, extra = '', closed) => `<details class="panel cardx" data-card="${id}"${(S.cards[id] ?? !closed) ? ' open' : ''}><summary><h2>${title}</h2>${extra}</summary>${body}</details>`;
 const hourOpts = (v, next) => Array.from({ length: 24 }, (_, h) => `<option value="${h}"${String(v) === String(h) ? ' selected' : ''}>${h}시${next && h === 0 ? '' : ''}</option>`).join('');
 VIEWS.leave = () => {
@@ -657,23 +664,33 @@ VIEWS.leave = () => {
       <div class="mact"><button class="btn pr">야근·특근 신청</button></div></form>`;
   const ng = ngCfg();
   const ngBody = (() => {
-    const ownSet = isOwner() ? `<form id="ngForm" class="ngset"><label class="l" for="ngS">첫 놀금 날짜 (금요일)</label><div class="addrow"><input class="f" type="date" id="ngS" value="${esc(ng ? ng.start : '')}"><select class="f" id="ngW" style="flex:0 0 96px">${[1, 2, 3, 4].map(w => `<option value="${w}" ${(ng ? ng.weeks : 2) === w ? 'selected' : ''}>${w === 1 ? '매주' : w === 2 ? '격주' : w + '주마다'}</option>`).join('')}</select><button class="btn">${ng ? '바꾸기' : '등록'}</button></div></form>` : '';
-    if (!ng) return `${ownSet}<p class="note">${isOwner() ? '첫 놀금 날짜와 간격을 등록하면 회차가 자동으로 만들어져요.' : '팀장이 놀금 일정을 등록하면 여기서 신청할 수 있어요.'}</p>`;
-    let k = 1; while (ngDate(ng, 2 * k) < td) k++;
+    const wkSel = (id, w) => `<select class="f" id="${id}" style="flex:0 0 92px">${[1, 2, 3, 4].map(x => `<option value="${x}" ${w === x ? 'selected' : ''}>${ngEvery(x)}</option>`).join('')}</select>`;
+    const rangeIn = (pre, lab) => `<div class="ngrg"><select class="f" id="${pre}N" style="flex:0 0 120px"><option value="4">4회차씩</option><option value="8">8회차</option><option value="end">끝 날짜까지</option></select><input class="f" type="date" id="${pre}E" aria-label="끝 날짜"><button class="btn">${lab}</button></div>`;
+    if (!ng) return isOwner() ? `<form id="ngForm" class="ngset first"><label class="l" for="ngS">첫 놀금 날짜</label><div class="addrow"><input class="f" type="date" id="ngS">${wkSel('ngW', 2)}</div>
+      <label class="l">만들 범위</label>${rangeIn('ng', '회차 만들기')}<p class="note">4회차씩 만들거나 끝 날짜를 정해요. 만든 뒤에 날짜를 하나씩 고칠 수 있어요.</p></form>` : '<p class="note">팀장이 놀금 일정을 등록하면 여기서 신청할 수 있어요.</p>';
+    let k = 1; while (ngDate(ng, 2 * k) && ngDate(ng, 2 * k) < td) k++;
     const a = ngDate(ng, 2 * k - 1), z = ngDate(ng, 2 * k);
     const mineIn = D.leaves.find(l => l.user_id === S.me && l.type === 'fri' && LIVE(l) && (l.from_date === a || l.from_date === z));
-    const opt = (d, n) => { const who = ngWho(d), past = d < td, hol = !isWork(d), me = mineIn && mineIn.from_date === d;
+    const opt = (d, n) => { if (!d) return ''; const who = ngWho(d), past = d < td, hol = !isWork(d), me = mineIn && mineIn.from_date === d;
       return `<div class="ngo${me ? ' on' : ''}"><div class="ngh"><b>${n}회차</b><span class="dt2">${fmtW(d)}</span><span class="sp"></span>${me ? lvPill(mineIn.status) : ''}</div>
         <div class="ngw">${who.length ? who.map(l => `<span class="wch">${av(l.user_id, 's')}<span class="wn">${esc(M(l.user_id).name)}</span></span>`).join('') : '<span class="note">아직 신청한 사람이 없어요</span>'}</div>
-        <div class="mact">${hol ? '<span class="note">공휴일이라 놀금으로 쓰지 않아요</span>' : past ? '<span class="note">지난 날짜예요</span>' : me ? (mineIn.status === 'wait' ? `<button class="btn s gh" data-lvdel="${mineIn.id}">신청 철회</button>` : `<button class="btn s gh" data-lvcan="${mineIn.id}">취소 요청</button>`) : mineIn ? '<span class="note">이번 묶음은 이미 신청했어요</span>' : `<button class="btn s pr" data-ngap="${d}">이 날 쓰기</button>`}</div></div>`; };
-    const card = `<p class="note">${ng.weeks === 2 ? '격주' : ng.weeks === 1 ? '매주' : ng.weeks + '주마다'} 금요일 · 두 회차 중 하루만 쓸 수 있어요. 두 회차가 지나면 다음 묶음이 열려요.</p><div class="ngc">${opt(a, 2 * k - 1)}${opt(z, 2 * k)}</div>`;
+        <div class="mact">${hol ? `<span class="note">공휴일이에요${isOwner() ? '. 아래 회차 일정에서 날짜를 바꿔 주세요' : '. 팀장이 날짜를 바꾸면 신청할 수 있어요'}</span>` : past ? '<span class="note">지난 날짜예요</span>' : me ? (mineIn.status === 'wait' ? `<button class="btn s gh" data-lvdel="${mineIn.id}">신청 철회</button>` : `<button class="btn s gh" data-lvcan="${mineIn.id}">취소 요청</button>`) : mineIn ? '<span class="note">이번 묶음은 이미 신청했어요</span>' : `<button class="btn s pr" data-ngap="${d}">이 날 쓰기</button>`}</div></div>`; };
+    const card = a ? `<p class="note">${ngEvery(ng.weeks)} · 두 회차 중 하루만 쓸 수 있어요. 두 회차가 지나면 다음 묶음이 열려요.</p><div class="ngc">${opt(a, 2 * k - 1)}${opt(z, 2 * k)}</div>`
+      : `<p class="note">등록된 놀금 회차가 모두 지났어요.${isOwner() ? ' 아래에서 이어서 만들어 주세요.' : ''}</p>`;
     // 사용기록: 지난 회차를 한 줄씩 (회차 · 날짜 · 쓴 사람)
-    const lines = []; for (let i = 1; ngDate(ng, i) < td; i++) { const d = ngDate(ng, i); if (yrOf(d) !== Y) continue; const who = ngWho(d).filter(USED); lines.push({ d, t: `${i}회차 · ${fmtW(d)} · ${who.length ? who.map(l => M(l.user_id).name).join(', ') : (isWork(d) ? '쓴 사람 없음' : '공휴일')}` }); }
+    const lines = []; ng.rounds.forEach((d, i) => { if (d >= td || yrOf(d) !== Y) return; const who = ngWho(d).filter(USED); lines.push({ d, t: `${i + 1}회차 · ${fmtW(d)} · ${who.length ? who.map(l => M(l.user_id).name).join(', ') : (isWork(d) ? '쓴 사람 없음' : '공휴일')}` }); });
     const off = uniq(D.leaves.filter(l => l.type === 'fri' && USED(l) && yrOf(l.from_date) === Y && l.from_date < td && !ngRound(ng, l.from_date)).map(l => l.from_date));
     off.forEach(d => lines.push({ d, t: `회차 밖 · ${fmtW(d)} · ${ngWho(d).filter(USED).map(l => M(l.user_id).name).join(', ')}` }));
     lines.sort((x, y) => y.d.localeCompare(x.d));
     const log = `<div class="nglog"><div class="l">놀금 사용기록 · ${Y}년</div>${lines.length ? lines.map(x => `<div class="nglr">${esc(x.t)}</div>`).join('') : '<p class="note">아직 지난 놀금이 없어요.</p>'}</div>`;
-    return `${card}${log}${ownSet}`; })();
+    // 팀장: 회차 일정 (날짜 하나씩 고치기, 이어서 만들기, 지우기)
+    const own = isOwner() ? (() => { const show = ng.rounds.map((d, i) => ({ d, i })).filter(x => x.d >= addD(td, -28));
+      return `<div class="ngset"><div class="ngsh"><b>회차 일정</b><span class="note">${ngEvery(ng.weeks)} · ${ng.rounds.length}회차 · ${fmt(ng.rounds[0])}~${fmt(ng.rounds[ng.rounds.length - 1])}</span></div>
+      <div class="ngl">${show.map(x => { const n = ngWho(x.d).length, hol = !isWork(x.d); return `<div class="ngr${hol ? ' hol' : ''}"><span class="ngi">${x.i + 1}회차</span><input class="f" type="date" data-ngmv="${x.i}" value="${esc(x.d)}" aria-label="${x.i + 1}회차 날짜"${x.d < td ? ' disabled' : ''}><span class="note">${hol ? '<b class="bad-t">공휴일 · 날짜를 바꿔 주세요</b>' : n ? `신청 ${n}명` : ''}</span></div>`; }).join('') || '<p class="note">다가오는 회차가 없어요.</p>'}</div>
+      <p class="note">날짜를 바꾸면 그날 신청한 놀금도 함께 옮겨지고 신청한 사람에게 알림이 가요.</p>
+      <form id="ngMore"><label class="l">이어서 만들기 (${fmt(addD(ng.rounds[ng.rounds.length - 1], 7 * ng.weeks))}부터)</label>${rangeIn('ngm', '더 만들기')}</form>
+      <div class="mact" style="justify-content:flex-start"><button type="button" class="btn s gh" data-a="ngreset">놀금 일정 지우기</button></div></div>`; })() : '';
+    return `${card}${log}${own}`; })();
   const lvAct = l => l.status === 'wait' ? `<button class="btn gh s" data-lvdel="${l.id}">신청 철회</button>` : l.status === 'ok' && l.to_date >= td ? `<button class="btn gh s" data-lvcan="${l.id}">취소 요청</button>` : '';
   const mineBody = mine.length ? mine.slice(0, 12).map(l => { const r = rr(l.id); return `<div class="lrq"><div class="lrh"><span class="dt2">${lvRange(l)}</span>${lvTag(l.type, 1)}<span class="sp"></span>${lvPill(l.status)}${lvAct(l)}</div>
       ${l.status === 'no' && r.reject_reason ? `<div class="why bad-t">반려 사유: ${esc(r.reject_reason)}</div>` : ''}${(l.status === 'cancel_wait' || l.status === 'cancelled') && r.cancel_reason ? `<div class="why">취소 사유: ${esc(r.cancel_reason)}</div>` : ''}</div>`; }).join('') + '<p class="note">승인 전에는 바로 철회돼요. 승인된 휴가는 취소 사유를 적어 팀장 승인을 다시 받아요.</p>' : '<p class="note">신청한 휴가가 없어요.</p>';
@@ -706,16 +723,19 @@ VIEWS.leave = () => {
     return `<div class="panel tlvp"><div class="ph"><h2>팀원 휴가 사용내역 · ${Y}년</h2><span class="m">팀장만 보여요 · 이름을 누르면 쓴 날짜가 펼쳐져요</span></div>
       <div class="tlv th"><div class="tsum"><span class="tn">팀원</span><span class="tc">연차 남음</span><span class="tc">여름 남음</span><span class="tc">대체 남음</span><span class="tc">승인 대기</span><span class="tc">총 남음</span><span class="tl">최근 사용</span></div></div>
       ${ppl.map(row).join('') || '<p class="note">팀원이 없어요.</p>'}</div>`; })() : '';
-  return `${strip}${teamUse}<div class="grid gside"><div class="panel">${calHead('lvM', ym)}
+  const ngCard = fold('ng', '놀금', ngBody, ng ? (() => { const m = D.leaves.filter(l => l.user_id === S.me && l.type === 'fri' && LIVE(l) && l.from_date >= td).sort((a, b) => a.from_date.localeCompare(b.from_date))[0]; return `<span class="sx">${m ? '내 다음 놀금 ' + esc(fmtW(m.from_date)) : '이번 묶음 신청 가능'}</span>`; })() : '');
+  // 오른쪽 카드: '내 휴가'는 맨 위 고정, 나머지는 끌어서 순서를 바꿀 수 있어요 (이 브라우저에 저장)
+  const movable = { req: () => fold('req', '휴가 신청', reqBody), ot: () => fold('ot', '야근·특근 신청', otBody),
+    mine: () => fold('mine', `내 휴가 신청 · ${Y}년`, mineBody, upLv.length ? `<span class="sx">${upLv.slice(0, 2).map(l => esc(lvShort(l))).join(' · ')}${upLv.length > 2 ? ` 외 ${upLv.length - 2}건` : ''}</span>` : ''),
+    myot: () => fold('myot', `내 야근·특근 · ${Y}년`, myOtBody, myOt.filter(o => o.status === 'wait').length ? `<span class="pill info">대기 ${myOt.filter(o => o.status === 'wait').length}</span>` : '', true) };
+  const order = lvOrder().filter(k => movable[k]); Object.keys(movable).forEach(k => { if (!order.includes(k)) order.push(k); });
+  return `${strip}${teamUse}<div class="grid gside"><div class="grid"><div class="panel">${calHead('lvM', ym)}
     ${monthCal(ym, leaveItems())}
-    <p class="note">흐린 막대는 승인 대기예요. 팀 달력에는 이름·날짜·종류만 보이고 사유는 보이지 않아요.</p></div>
-  <div class="grid">
+    <p class="note">흐린 막대는 승인 대기예요. ${isOwner() ? '팀원에게는 다른 사람 휴가가 이름과 날짜로만 보여요.' : '다른 사람 휴가는 이름과 날짜만 보여요.'} 사유는 본인과 팀장만 봐요.</p></div>
+    ${ngCard}</div>
+  <div class="grid lvside">
     ${fold('bal', `내 휴가 · ${Y}년`, balBody, `<span class="sx">${num(b.all)}일 남음${nextLv ? ` · 다음 ${esc(lvShort(nextLv))}` : ''}</span>`)}
-    ${fold('ng', '놀금', ngBody, ng ? (() => { const m = D.leaves.filter(l => l.user_id === S.me && l.type === 'fri' && LIVE(l) && l.from_date >= td).sort((a, b) => a.from_date.localeCompare(b.from_date))[0]; return `<span class="sx">${m ? '내 다음 놀금 ' + esc(fmtW(m.from_date)) : '이번 묶음 신청 가능'}</span>`; })() : '')}
-    ${fold('req', '휴가 신청', reqBody)}
-    ${fold('ot', '야근·특근 신청', otBody)}
-    ${fold('mine', `내 휴가 신청 · ${Y}년`, mineBody, upLv.length ? `<span class="sx">${upLv.slice(0, 2).map(l => esc(lvShort(l))).join(' · ')}${upLv.length > 2 ? ` 외 ${upLv.length - 2}건` : ''}</span>` : '')}
-    ${fold('myot', `내 야근·특근 · ${Y}년`, myOtBody, myOt.filter(o => o.status === 'wait').length ? `<span class="pill info">대기 ${myOt.filter(o => o.status === 'wait').length}</span>` : '', true)}
+    ${order.map(k => `<div class="mvc" data-mv="${k}"><span class="mvh" draggable="true" title="끌어서 순서 바꾸기">⠿</span>${movable[k]()}</div>`).join('')}
   </div></div>`;
 };
 
@@ -917,6 +937,19 @@ async function addFix(t, items, text, extra = {}) {
   return ok;
 }
 function curWho(ctx) { return ctx === 'new' ? (S.modal.who || []) : ctx === 'natt' ? (S.natt || []) : ((T(S.open) || {}).assignees || []); }
+async function ngMove(i, nd) {
+  const c = ngCfg(); if (!c) return; const od = c.rounds[i];
+  if (!nd || nd === od) return render();
+  if (!isWork(nd)) { toast('주말·공휴일로는 옮길 수 없어요. 평일을 골라 주세요'); return render(); }
+  if (c.rounds.includes(nd)) { toast('이미 다른 회차가 있는 날이에요'); return render(); }
+  if (nd < today()) { toast('지난 날짜로는 옮길 수 없어요'); return render(); }
+  const rounds = c.rounds.slice(); rounds[i] = nd;
+  if (!await ngSave(rounds, c.weeks)) return;
+  const moved = D.leaves.filter(l => l.type === 'fri' && l.from_date === od && LIVE(l) && !l.hidden);
+  for (const l of moved) await BE.upd('leaves', { id: l.id }, { from_date: nd, to_date: nd });
+  if (moved.length) notify('leave', null, moved.map(l => l.user_id), `놀금 ${i + 1}회차가 ${fmt(od)}에서 ${fmt(nd)}로 바뀌었어요`);
+  toast(`${i + 1}회차를 ${fmtW(nd)}로 바꿨어요${moved.length ? ` · 신청 ${moved.length}건도 옮겼어요` : ''}`);
+}
 async function ngApply(d) {
   const c = ngCfg(), i = ngRound(c, d); if (!i) return toast('놀금 회차 날짜가 아니에요');
   if (!isWork(d)) return toast('공휴일이라 놀금으로 쓸 수 없어요');
@@ -1047,6 +1080,8 @@ async function act(a, el) {
   if (a === 'nedx') { S.nedit = null; S.natt = []; S.pick = null; return render(); }
   if (a === 'acedit' && isOwner()) { const l = acats().filter(c => c !== ACAT_ETC); S.modal = { k: 'acats', list: l.map(c => ({ old: c, name: c })), gone: [] }; return render(); }
   if (a === 'acadd' || a === 'acsave') return acEdit(a);
+  if (a === 'ngreset' && isOwner()) { const fut = D.leaves.filter(l => l.type === 'fri' && LIVE(l) && l.from_date >= today()).length;
+    S.modal = { k: 'confirm', title: '놀금 일정을 지울까요?', sub: `회차 일정만 지워져요. 이미 신청·사용한 놀금 기록은 그대로 남고, 사용기록에는 "회차 밖"으로 보여요.${fut ? ` 앞으로 있을 놀금 신청 ${fut}건도 남아 있으니, 필요하면 휴가 승인에서 반려하거나 취소해 주세요.` : ''} 지운 뒤 첫 날짜부터 다시 만들 수 있어요.`, ok: '일정 지우기', danger: 1, fn: () => ngSave(null, 2, '놀금 일정을 지웠어요') }; return render(); }
   if (a === 'viewas') { if (S.realRole === 'owner') { S.modal = { k: 'viewas' }; render(); } return; }
   if (a === 'addyr') return isOwner() && addYear();
   if (a === 'me') { S.modal = { k: 'me' }; return render(); }
@@ -1064,6 +1099,7 @@ async function act(a, el) {
 document.addEventListener('change', e => {
   const el = e.target, t = S.open && T(S.open);
   if (el.id === 'yrSel') return setYear(el.value);
+  if (el.dataset.ngmv != null && isOwner()) return ngMove(+el.dataset.ngmv, el.value);
   if (el.id === 'autoLv' && isOwner()) { const on = el.checked; return BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), autoLeave: on } }).then(ok => ok && toast(on ? '휴가 자동 승인을 켰어요. 새 휴가 신청이 바로 승인돼요' : '휴가 자동 승인을 껐어요')); }
   if (el.id === 'nwK' && S.modal && S.modal.k === 'new') { S.modal.f = { ...S.modal.f, kind: el.value }; return render(); }
   if (el.id === 'calK') { S.calK = el.value; return render(); }
@@ -1134,8 +1170,13 @@ document.addEventListener('submit', async e => {
       if (r) { if (ment.length) notify('mention', t.id, ment, `${M(S.me).name}님이 나를 멘션했어요 · ${t.title}: "${body.slice(0, 40)}"`); notify('comment', t.id, [...(t.assignees || []), t.confirmer].filter(x => !ment.includes(x)), `${M(S.me).name}님이 댓글을 남겼어요 · ${t.title}`); const a = $('#cmT'); if (a) a.value = ''; } return; }
     case 'reqForm': { const r = await BE.ins('requests', { title: val('rqT'), dept: val('rqD') || null, requester: val('rqP') || null, want_due: val('rqW') || null, body: val('rqB') || null, link: val('rqL') || null, status: 'new', created_by: S.me });
       if (r) { f.reset(); notify('request', null, people().filter(p => p.role === 'leader').map(p => p.user_id), `새 디자인 요청이 왔어요 · ${r.title}`); toast('요청을 접수했어요'); } return; }
-    case 'ngForm': { if (!isOwner()) return; const st = val('ngS'), w = +val('ngW') || 2; if (!st) return toast('첫 놀금 날짜를 골라 주세요'); if (pd(st).getDay() !== 5) return toast('금요일을 골라 주세요');
-      if (await BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), nolgeum: { start: st, weeks: w } } })) toast(`놀금 일정을 등록했어요 · ${fmt(st)}부터 ${w === 2 ? '격주' : w === 1 ? '매주' : w + '주마다'}`); return; }
+    case 'ngForm': case 'ngMore': { if (!isOwner()) return; const more = f.id === 'ngMore', c = ngCfg(), pre = more ? 'ngm' : 'ng';
+      const w = more ? c.weeks : (+val('ngW') || 2), st = more ? addD(c.rounds[c.rounds.length - 1], 7 * w) : val('ngS'), mode = val(pre + 'N'), end = val(pre + 'E');
+      if (!st) return toast('첫 놀금 날짜를 골라 주세요');
+      if (mode === 'end' && (!end || end < st)) return toast('끝 날짜를 첫 날짜 뒤로 골라 주세요');
+      const list = ngMake(st, w, mode === 'end' ? end : null, +mode || 4); if (!list.length) return toast('만들 회차가 없어요');
+      const hol = list.filter(d => !isWork(d));
+      await ngSave(more ? [...c.rounds, ...list] : list, w, `놀금 ${list.length}회차를 만들었어요 · ${fmt(list[0])}~${fmt(list[list.length - 1])}${hol.length ? ` · 공휴일 ${hol.length}회차는 날짜를 바꿔 주세요` : ''}`); return; }
     case 'lvForm': { const range = LTx(S.lvType).r, from = val('lvF'), to = range ? (val('lvT') || from) : from, rs = val('lvR'); if (!from) return; if (to < from) return toast('끝 날짜가 시작보다 빨라요');
       if (!isWork(from) || !isWork(to)) return toast('주말·공휴일은 휴가로 신청할 수 없어요. 평일을 골라 주세요');
       if (S.lvType === 'comp') { const pr = compCheck(S.me, from, to); if (pr.length) { S.modal = { k: 'info', title: '대체휴가를 신청할 수 없어요', lines: pr }; return render(); } }
@@ -1164,6 +1205,12 @@ document.addEventListener('submit', async e => {
   }
 });
 /* 보드 끌어 놓기 */
+document.addEventListener('dragstart', e => { const m = e.target.closest && e.target.closest('[data-mv]'); if (m) { S.mvDrag = m.dataset.mv; if (e.dataTransfer) { e.dataTransfer.setData('text/x-mv', m.dataset.mv); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setDragImage(m, 20, 20); } catch (_) {} } m.classList.add('dragging'); } });
+document.addEventListener('dragover', e => { if (!S.mvDrag) return; const m = e.target.closest && e.target.closest('[data-mv]'); if (!m || m.dataset.mv === S.mvDrag) return; e.preventDefault(); const r = m.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2; document.querySelectorAll('.mvc.ovt,.mvc.ovb').forEach(x => x.classList.remove('ovt', 'ovb')); m.classList.add(after ? 'ovb' : 'ovt'); });
+document.addEventListener('drop', e => { if (!S.mvDrag) return; const m = e.target.closest && e.target.closest('[data-mv]'); const src = S.mvDrag; S.mvDrag = null; document.querySelectorAll('.mvc').forEach(x => x.classList.remove('ovt', 'ovb', 'dragging')); if (!m || m.dataset.mv === src) return; e.preventDefault();
+  const after = m.classList.contains('ovb') || e.clientY > m.getBoundingClientRect().top + m.getBoundingClientRect().height / 2; const cur = [...document.querySelectorAll('[data-mv]')].map(x => x.dataset.mv).filter(k => k !== src); let i = cur.indexOf(m.dataset.mv) + (after ? 1 : 0); cur.splice(i, 0, src);
+  try { localStorage.setItem('lvOrder', JSON.stringify(cur)); } catch (_) {} render(); });
+document.addEventListener('dragend', () => { if (S.mvDrag) { S.mvDrag = null; document.querySelectorAll('.mvc').forEach(x => x.classList.remove('ovt', 'ovb', 'dragging')); } });
 document.addEventListener('dragstart', e => { const c = e.target.closest && e.target.closest('[data-drag]'); if (c) { e.dataTransfer.setData('text/plain', c.dataset.drag); e.dataTransfer.effectAllowed = 'move'; } });
 document.addEventListener('dragover', e => { const c = e.target.closest && e.target.closest('[data-col]'); if (c) { e.preventDefault(); document.querySelectorAll('.col.over').forEach(x => x !== c && x.classList.remove('over')); c.classList.add('over'); } });
 document.addEventListener('dragleave', e => { const c = e.target.closest && e.target.closest('[data-col]'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });

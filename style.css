@@ -506,3 +506,20 @@ textarea.memo{min-height:72px;max-height:72px;resize:none;overflow-y:auto;line-h
 .nglr:last-child{border-bottom:0}
 .ngset{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 @media(max-width:600px){.ngc{grid-template-columns:1fr}}
+.ngrg{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ngrg .f{flex:1 1 120px}
+.ngsh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.ngl{display:grid;gap:4px;max-height:280px;overflow:auto;margin-bottom:6px}
+.ngr{display:grid;grid-template-columns:52px 150px 1fr;gap:8px;align-items:center;font-size:13px}
+.ngr .f{padding:5px 8px}
+.ngr.hol .f{border-color:var(--bad)}
+.ngset.first{margin-top:0;border-top:0;padding-top:0}
+/* 휴가 화면: 끌어서 순서 바꾸는 카드 */
+.mvc{position:relative}
+.mvc>.cardx{margin:0}
+.mvh{position:absolute;left:-16px;top:12px;cursor:grab;color:var(--faint);font-size:16px;line-height:1;padding:4px 2px;opacity:.55;user-select:none}
+.mvc:hover .mvh{opacity:1}
+.mvc.dragging{opacity:.45}
+.mvc.ovt{box-shadow:0 -3px 0 var(--p5);border-radius:12px}
+.mvc.ovb{box-shadow:0 3px 0 var(--p5);border-radius:12px}
+@media(max-width:1000px){.mvh{left:auto;right:10px;top:-14px}}
