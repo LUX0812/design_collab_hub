@@ -67,9 +67,16 @@ const M = id => D.members.find(m => m.user_id === id) || { user_id:id, name:'(�
 const people = () => D.members.filter(m => m.active !== false).sort((a, b) => (a.role === 'leader' ? 0 : 1) - (b.role === 'leader' ? 0 : 1) || a.name.localeCompare(b.name, 'ko'));
 const setting = () => D.settings[0] || { team_name:'공교육디자인팀', depts:Object.keys(DEPTC), holidays:{} };
 const HOL = () => ({ ...KR_HOL, ...(setting().holidays || {}) });
+/* 권한 5단계: owner=관리자, manager=팀장, leader=파트장, member=팀원1, member2=팀원2 (지금은 팀원1과 같아요) */
+const ROLE_OPTS = [['manager', '팀장'], ['leader', '파트장'], ['member', '팀원1'], ['member2', '팀원2']];
+const ROLE_N = { owner: '팀장·관리자', manager: '팀장', leader: '파트장', member: '팀원1', member2: '팀원2' };
+const roleOf = u => u && u === S.ownerId ? 'owner' : (M(u).role || 'member');
 const isOwner = () => S.role === 'owner';
-const isLeader = () => S.role === 'owner' || S.role === 'leader';
+const isManager = () => S.role === 'owner' || S.role === 'manager';
+const isLeader = () => S.role === 'owner' || S.role === 'manager' || S.role === 'leader';
 const isRealOwner = () => (S.realRole || S.role) === 'owner';
+const isRealManager = () => ['owner', 'manager'].includes(S.realRole || S.role);
+const approvers = () => uniq([S.ownerId, ...D.members.filter(m => m.active !== false && m.role === 'manager').map(m => m.user_id)].filter(Boolean));
 // 여름휴가: 입사한 해는 1~4월 입사 4일, 5~7월 2일, 8월 이후 0일. 그다음 해부터 4일. 팀장이 사람마다 직접 정할 수도 있어요.
 const summerAuto = (m, yr) => { const h = m.hired; if (!h || h.slice(0, 4) < yr) return 4; if (h.slice(0, 4) > yr) return 0; const mo = +h.slice(5, 7); return mo <= 4 ? 4 : mo <= 7 ? 2 : 0; };
 const summerAllow = (u, yr) => { const m = M(u); return m.summer != null && m.summer !== '' ? Number(m.summer) : summerAuto(m, yr); };
@@ -118,11 +125,11 @@ function stageStyle() {
   return Object.entries(sc).filter(([k, v]) => STAGE_HEX[k] && /^#[0-9a-f]{6}$/i.test(v)).map(([k, v]) => `.st-${k}{--d:${v};--c:color-mix(in srgb,${v} 78%,var(--t1));--b:color-mix(in srgb,${v} 14%,var(--card))}`).join('');
 }
 const CONF_KINDS = ['UI개선', 'UI신규'];
-const rank = u => u && u === S.ownerId ? 3 : M(u).role === 'leader' ? 2 : 1;
+const rank = u => u && u === S.ownerId ? 4 : M(u).role === 'manager' ? 3 : M(u).role === 'leader' ? 2 : 1;
 const needConf = kind => feat('confirm') && CONF_KINDS.includes(kind);
 const topRank = (who, by) => (who && who.length ? who : [by || S.me]).reduce((r, u) => Math.max(r, rank(u)), 0);
 const confOpts = (who, by) => { const r = topRank(who, by); return D.members.filter(m => m.active !== false && rank(m.user_id) > r).sort((a, b) => rank(b.user_id) - rank(a.user_id)); };
-const ownerSelf = t => topRank(t.assignees, t.created_by) >= 3;
+const ownerSelf = t => topRank(t.assignees, t.created_by) >= 4;
 /* 놀금: 팀장이 첫 날짜와 간격(격주)을 정하면 회차가 자동으로 생겨요. 두 회차가 한 묶음이고, 묶음마다 한 번만 쓸 수 있어요. */
 const ngCfg = () => { const n = (setting().features || {}).nolgeum; if (!n) return null;
   const weeks = Number(n.weeks) || 2; let rounds = Array.isArray(n.rounds) ? n.rounds.filter(Boolean).slice().sort() : null;
@@ -315,13 +322,13 @@ const pendingRec = () => D.recurring.filter(x => x.active && (!x.last_made || x.
 // 진한 레일: 업무 주요 메뉴만 (홈·업무·일정·휴가·공지). 나머지는 펼친 상세 메뉴에서.
 function railItems() {
   const unread = inbox().filter(a => a.new).length, w = S.view === 'work', cal = w && S.tab === 'calendar';
-  const lvq = isOwner() ? D.leaves.filter(l => l.status === 'wait' || l.status === 'cancel_wait').length + D.overtime.filter(o => o.status === 'wait').length : 0;
+  const lvq = isManager() ? D.leaves.filter(l => l.status === 'wait' || l.status === 'cancel_wait').length + D.overtime.filter(o => o.status === 'wait').length : 0;
   return [['my','home','홈',unread,S.view === 'my' || S.view === 'inbox'],['work','board','업무',0,w && !cal],['cal','cal','일정',0,cal],['leave','plane','휴가',lvq,S.view === 'leave'],['notice','mega','공지',0,S.view === 'notice']];
 }
 function navItems() {
   const unread = inbox().filter(a => a.new).length;
   const items = [['my','home','내 작업','내 작업'],['dash','grid','상황판','상황판',0,!isLeader()],['work','board','업무','업무'],['inbox','bell','알림함','알림',unread],['leave','plane','휴가','휴가'],['notice','mega','공지·회의록','공지'],['assets','folder','자료실','자료실'],
-    ['req','inbox','요청 접수함','요청',D.requests.filter(r => r.status === 'new').length,!feat('req')],['review','eye','시안 리뷰','리뷰',0,!feat('review')],['team','gear','팀 설정','설정',0,!isLeader()]];
+    ['req','inbox','요청 접수함','요청',D.requests.filter(r => r.status === 'new').length,!feat('req')],['review','eye','시안 리뷰','리뷰',0,!feat('review')],isOwner() ? ['team','gear','팀 설정','설정',0,false] : ['team','repeat','반복 업무','반복',0,!isLeader()]];
   return items.filter(x => !x[5]);
 }
 /* 연차·여름휴가·입사일은 member_allow(본인과 팀장만 읽음)에서 가져와 팀원 정보에 붙여요 */
@@ -338,7 +345,7 @@ function render() {
   if ((S.view === 'dash' || S.view === 'team') && !isLeader()) S.view = 'my';
   if ((S.view === 'req' && !feat('req')) || (S.view === 'review' && !feat('review'))) S.view = 'my';
   const simple = S.lnb === 'simple';
-  const roleName = isOwner() ? '팀장' : isLeader() ? '파트장' : '팀원';
+  const roleName = ROLE_N[S.role] || '팀원1';
   $('#app').className = 'app' + (simple ? ' simple' : '');
   { let st = document.getElementById('stcStyle'); if (!st) { st = document.createElement('style'); st.id = 'stcStyle'; document.head.appendChild(st); } const css = stageStyle(); if (st.textContent !== css) st.textContent = css; }
   $('#app').innerHTML = `
@@ -365,9 +372,9 @@ function render() {
   if (keep) { const e = document.getElementById(keep.id); if (e) { e.value = keep.v; e.focus(); try { e.setSelectionRange(keep.s, keep.e); } catch (_) {} } }
 }
 const crumb = () => ({ my: esc(M(S.me).name), work: '26년 운영디자인', dash: '팀장·파트장 화면', team: '설정' })[S.view] || title();
-const title = () => ({ my:'내 작업', inbox:'알림함', dash:'상황판', work:'업무', req:'요청 접수함', review:'시안 리뷰', leave:'휴가', notice:'공지·회의록', assets:'자료실', team:'팀 설정' })[S.view];
+const title = () => ({ my:'내 작업', inbox:'알림함', dash:'상황판', work:'업무', req:'요청 접수함', review:'시안 리뷰', leave:'휴가', notice:'공지·회의록', assets:'자료실', team: isOwner() ? '팀 설정' : '반복 업무' })[S.view];
 function banner() {
-  if (BE.kind !== 'demo' && S.realRole === 'owner' && S.role !== 'owner') return `<div class="banner w viewas">${S.role === 'leader' ? '파트장' : '팀원'} 화면으로 보는 중이에요. 화면만 바뀌고 권한과 데이터는 팀장 그대로라, 여기서 바꾼 내용도 팀장으로 저장돼요. <button class="btn s pr" data-vas="owner">팀장 화면으로 돌아가기</button></div>`;
+  if (BE.kind !== 'demo' && S.realRole === 'owner' && S.role !== 'owner') return `<div class="banner w viewas">${ROLE_N[S.role]} 화면으로 보는 중이에요. 화면만 바뀌고 권한과 데이터는 팀장 그대로라, 여기서 바꾼 내용도 팀장으로 저장돼요. <button class="btn s pr" data-vas="owner">팀장 화면으로 돌아가기</button></div>`;
   if (BE.kind !== 'demo') return '';
   return `<div class="banner">예시 화면이에요. 이름·업무는 모두 가짜이고, 바꾼 내용은 이 창을 닫으면 사라져요. <button class="btn s so" data-a="role">${isLeader() ? '팀원 화면 보기' : '팀장 화면 보기'}</button></div>`;
 }
@@ -444,7 +451,7 @@ VIEWS.dash = () => {
     <div class="panel"><div class="ph"><h2>이번 주 리포트</h2><button class="btn s so a" data-a="copyrep">리포트 복사</button></div>
       <p class="note">금요일 기준 완료·지연·다음 주 예정·휴가를 한 장으로 정리해 보고 메일에 붙여요.</p>
       ${[['완료', rep.done.length + '건', 'ok-t'], ['지연', rep.late.length + '건', 'bad-t'], ['다음 주 예정', rep.next.length + '건', ''], ['휴가', rep.lvP + '명 · ' + rep.lvD + '일', '']].map(([k, v, c]) => `<div class="rep"><span>${k}</span><b class="${c}">${v}</b></div>`).join('')}
-      ${isOwner() ? `<div class="lock"><div class="h">${ic('lock')}팀장 메모 · 팀장 전용</div><p class="note">서버 권한으로 팀장만 읽고 써요. 파트장·팀원에게는 데이터가 오지 않아요.</p><textarea id="memo" placeholder="면담 메모, 다음 주 배정 계획 등">${esc(memo ? memo.body : '')}</textarea><div class="mact" style="margin-top:6px"><button class="btn s so" data-a="memo">메모 저장</button></div></div>` : ''}
+      ${isOwner() ? `<div class="lock"><div class="h">${ic('lock')}관리자 메모 · 관리자 전용</div><p class="note">서버 권한으로 팀장만 읽고 써요. 파트장·팀원에게는 데이터가 오지 않아요.</p><textarea id="memo" placeholder="면담 메모, 다음 주 배정 계획 등">${esc(memo ? memo.body : '')}</textarea><div class="mact" style="margin-top:6px"><button class="btn s so" data-a="memo">메모 저장</button></div></div>` : ''}
     </div>
   </div>`;
 };
@@ -672,9 +679,10 @@ VIEWS.leave = () => {
     const a = ngDate(ng, 2 * k - 1), z = ngDate(ng, 2 * k);
     const mineIn = D.leaves.find(l => l.user_id === S.me && l.type === 'fri' && LIVE(l) && (l.from_date === a || l.from_date === z));
     const opt = (d, n) => { if (!d) return ''; const who = ngWho(d), past = d < td, hol = !isWork(d), me = mineIn && mineIn.from_date === d;
-      return `<div class="ngo${me ? ' on' : ''}"><div class="ngh"><b>${n}회차</b><span class="dt2">${fmtW(d)}</span><span class="sp"></span>${me ? lvPill(mineIn.status) : ''}</div>
+      return `<div class="ngo${me ? ' on' : ''}${hol ? ' hol' : ''}"><div class="ngh"><b>${n}회차</b><span class="dt2">${fmtW(d)}</span><span class="sp"></span>${me ? lvPill(mineIn.status) : ''}</div>
+        ${isOwner() && d >= td ? `<label class="ngmv"><span>날짜 바꾸기</span><input class="f" type="date" data-ngmv="${n - 1}" value="${esc(d)}" aria-label="${n}회차 날짜 바꾸기"></label>` : ''}
         <div class="ngw">${who.length ? who.map(l => `<span class="wch">${av(l.user_id, 's')}<span class="wn">${esc(M(l.user_id).name)}</span></span>`).join('') : '<span class="note">아직 신청한 사람이 없어요</span>'}</div>
-        <div class="mact">${hol ? `<span class="note">공휴일이에요${isOwner() ? '. 아래 회차 일정에서 날짜를 바꿔 주세요' : '. 팀장이 날짜를 바꾸면 신청할 수 있어요'}</span>` : past ? '<span class="note">지난 날짜예요</span>' : me ? (mineIn.status === 'wait' ? `<button class="btn s gh" data-lvdel="${mineIn.id}">신청 철회</button>` : `<button class="btn s gh" data-lvcan="${mineIn.id}">취소 요청</button>`) : mineIn ? '<span class="note">이번 묶음은 이미 신청했어요</span>' : `<button class="btn s pr" data-ngap="${d}">이 날 쓰기</button>`}</div></div>`; };
+        <div class="mact">${hol ? `<span class="note">공휴일이에요${isOwner() ? '. 아래 회차 일정에서 날짜를 바꿔 주세요' : '. 팀장이 날짜를 바꾸면 신청할 수 있어요'}</span>` : past ? '<span class="note">지난 날짜예요</span>' : me ? `<button class="btn s gh" data-ngcan="${mineIn.id}">놀금 취소</button>` : mineIn ? '<span class="note">이번 묶음은 이미 신청했어요</span>' : `<button class="btn s pr" data-ngap="${d}">이 날 쓰기</button>`}</div></div>`; };
     const card = a ? `<p class="note">${ngEvery(ng.weeks)} · 두 회차 중 하루만 쓸 수 있어요. 두 회차가 지나면 다음 묶음이 열려요.</p><div class="ngc">${opt(a, 2 * k - 1)}${opt(z, 2 * k)}</div>`
       : `<p class="note">등록된 놀금 회차가 모두 지났어요.${isOwner() ? ' 아래에서 이어서 만들어 주세요.' : ''}</p>`;
     // 사용기록: 지난 회차를 한 줄씩 (회차 · 날짜 · 쓴 사람)
@@ -685,13 +693,13 @@ VIEWS.leave = () => {
     const log = `<div class="nglog"><div class="l">놀금 사용기록 · ${Y}년</div>${lines.length ? lines.map(x => `<div class="nglr">${esc(x.t)}</div>`).join('') : '<p class="note">아직 지난 놀금이 없어요.</p>'}</div>`;
     // 팀장: 회차 일정 (날짜 하나씩 고치기, 이어서 만들기, 지우기)
     const own = isOwner() ? (() => { const show = ng.rounds.map((d, i) => ({ d, i })).filter(x => x.d >= addD(td, -28));
-      return `<div class="ngset"><div class="ngsh"><b>회차 일정</b><span class="note">${ngEvery(ng.weeks)} · ${ng.rounds.length}회차 · ${fmt(ng.rounds[0])}~${fmt(ng.rounds[ng.rounds.length - 1])}</span></div>
+      return `<div class="ngset"><div class="ngsh"><b>회차별 날짜 바꾸기</b><span class="note">${ngEvery(ng.weeks)} · ${ng.rounds.length}회차 · ${fmt(ng.rounds[0])}~${fmt(ng.rounds[ng.rounds.length - 1])}</span></div>
       <div class="ngl">${show.map(x => { const n = ngWho(x.d).length, hol = !isWork(x.d); return `<div class="ngr${hol ? ' hol' : ''}"><span class="ngi">${x.i + 1}회차</span><input class="f" type="date" data-ngmv="${x.i}" value="${esc(x.d)}" aria-label="${x.i + 1}회차 날짜"${x.d < td ? ' disabled' : ''}><span class="note">${hol ? '<b class="bad-t">공휴일 · 날짜를 바꿔 주세요</b>' : n ? `신청 ${n}명` : ''}</span></div>`; }).join('') || '<p class="note">다가오는 회차가 없어요.</p>'}</div>
-      <p class="note">날짜를 바꾸면 그날 신청한 놀금도 함께 옮겨지고 신청한 사람에게 알림이 가요.</p>
+      <p class="note">회차 옆 날짜를 눌러 바꿔요. 위 신청 카드의 "날짜 바꾸기"로도 바꿀 수 있어요. 그날 신청한 놀금도 함께 옮겨지고 신청한 사람에게 알림이 가요.</p>
       <form id="ngMore"><label class="l">이어서 만들기 (${fmt(addD(ng.rounds[ng.rounds.length - 1], 7 * ng.weeks))}부터)</label>${rangeIn('ngm', '더 만들기')}</form>
       <div class="mact" style="justify-content:flex-start"><button type="button" class="btn s gh" data-a="ngreset">놀금 일정 지우기</button></div></div>`; })() : '';
     return `${card}${log}${own}`; })();
-  const lvAct = l => l.status === 'wait' ? `<button class="btn gh s" data-lvdel="${l.id}">신청 철회</button>` : l.status === 'ok' && l.to_date >= td ? `<button class="btn gh s" data-lvcan="${l.id}">취소 요청</button>` : '';
+  const lvAct = l => l.type === 'fri' && LIVE(l) && l.from_date >= td ? `<button class="btn gh s" data-ngcan="${l.id}">놀금 취소</button>` : l.status === 'wait' ? `<button class="btn gh s" data-lvdel="${l.id}">신청 철회</button>` : l.status === 'ok' && l.to_date >= td ? `<button class="btn gh s" data-lvcan="${l.id}">취소 요청</button>` : '';
   const mineBody = mine.length ? mine.slice(0, 12).map(l => { const r = rr(l.id); return `<div class="lrq"><div class="lrh"><span class="dt2">${lvRange(l)}</span>${lvTag(l.type, 1)}<span class="sp"></span>${lvPill(l.status)}${lvAct(l)}</div>
       ${l.status === 'no' && r.reject_reason ? `<div class="why bad-t">반려 사유: ${esc(r.reject_reason)}</div>` : ''}${(l.status === 'cancel_wait' || l.status === 'cancelled') && r.cancel_reason ? `<div class="why">취소 사유: ${esc(r.cancel_reason)}</div>` : ''}</div>`; }).join('') + '<p class="note">승인 전에는 바로 철회돼요. 승인된 휴가는 취소 사유를 적어 팀장 승인을 다시 받아요.</p>' : '<p class="note">신청한 휴가가 없어요.</p>';
   const otRow = (o, who) => { const c = otCalc(o.work_date, o.start_hour, o.end_hour); return `<div class="lrq"><div class="lrh">${who ? `${av(o.user_id)}<b>${esc(M(o.user_id).name)}</b>` : ''}<span class="dt2">${fmtW(o.work_date)} ${o.start_hour}시~${o.end_hour <= o.start_hour ? '다음 날 ' : ''}${o.end_hour}시</span><span class="sp"></span>${who ? '' : lvPill(o.status)}${!who && o.status === 'wait' ? `<button class="btn gh s" data-otdel="${o.id}">신청 철회</button>` : ''}</div>
@@ -703,9 +711,9 @@ VIEWS.leave = () => {
     + qCancel.map(l => qCard('취소 요청', 'warn', l.user_id, l.type, `${lvRange(l)} · 승인됐던 휴가`, `${rr(l.id).cancel_reason ? `<div class="rs">취소 사유: ${esc(rr(l.id).cancel_reason)}</div>` : ''}`, `<button class="btn s" data-lvcno="${l.id}">취소 반려</button><button class="btn s pr" data-lvcok="${l.id}">취소 승인</button>`)).join('')
     + qOt.map(o => { const c = otCalc(o.work_date, o.start_hour, o.end_hour); return qCard('야근·특근', 'ot', o.user_id, null, `${fmtW(o.work_date)} ${o.start_hour}시~${o.end_hour <= o.start_hour ? '다음 날 ' : ''}${o.end_hour}시`, `<div class="rs">${esc(otLabel(c))} → 대체휴가 <b>${num(o.comp_days ?? c.days)}일</b></div>${o.note ? `<div class="rs">${esc(o.note)}</div>` : ''}`, `<button class="btn s" data-otno="${o.id}">반려</button><button class="btn s pr" data-otok="${o.id}">승인</button>`); }).join('');
   const autoSw = `<label class="autosw" title="켜면 팀원·파트장의 새 휴가 신청이 바로 승인돼요. 취소 요청과 야근·특근은 지금처럼 승인해요."><input type="checkbox" id="autoLv" ${feat('autoLeave') ? 'checked' : ''}><span>휴가 자동 승인</span></label>`;
-  const strip = isOwner() ? (qN ? `<div class="panel qpanel"><div class="ph"><h2>승인 기다리는 신청</h2><span class="pill bad">${qN}건</span><span class="m">팀장만 보여요</span>${autoSw}</div><div class="qrow">${apprBody}</div></div>` : `<div class="panel qpanel slim"><div class="ph"><h2>승인 기다리는 신청</h2><span class="m">없어요</span>${autoSw}</div></div>`) : '';
+  const strip = isManager() ? (qN ? `<div class="panel qpanel"><div class="ph"><h2>승인 기다리는 신청</h2><span class="pill bad">${qN}건</span><span class="m">관리자·팀장만 보여요</span>${isOwner() ? autoSw : ''}</div><div class="qrow">${apprBody}</div></div>` : `<div class="panel qpanel slim"><div class="ph"><h2>승인 기다리는 신청</h2><span class="m">없어요</span>${isOwner() ? autoSw : ''}</div></div>`) : '';
   // 팀장 전용: 팀원별 남은 휴가와 쓴 날짜 (사유·대체휴가는 서버에서도 팀장만 읽어요)
-  const teamUse = isOwner() ? (() => {
+  const teamUse = isManager() ? (() => {
     const ppl = people().filter(p => p.active !== false);
     const row = p => { const u = p.user_id, bb = balance(u, Y);
       const used = D.leaves.filter(l => l.user_id === u && yrOf(l.from_date) === Y && l.status !== 'no').sort((a, b) => b.from_date.localeCompare(a.from_date));
@@ -720,7 +728,7 @@ VIEWS.leave = () => {
         <span class="tc"><b>${num(bb.all)}</b><span class="note">일</span></span>
         <span class="tl note">${last ? `${esc(lvRange(last))} ${esc(LTx(last.type).n)}` : '아직 없어요'}</span></summary>
         <div class="tlb">${used.length ? used.map(l => `<div class="tlr"><span class="dt2">${lvRange(l)}</span>${lvTag(l.type, 1)}<span class="note">${num(leaveDays(l))}일</span>${lvPill(l.status)}<span class="note tlrs">${esc(rr(l.id).reason || '')}</span></div>`).join('') : `<p class="note">${Y}년에 쓴 휴가가 없어요.</p>`}</div></details>`; };
-    return `<div class="panel tlvp"><div class="ph"><h2>팀원 휴가 사용내역 · ${Y}년</h2><span class="m">팀장만 보여요 · 이름을 누르면 쓴 날짜가 펼쳐져요</span></div>
+    return `<div class="panel tlvp"><div class="ph"><h2>팀원 휴가 사용내역 · ${Y}년</h2><span class="m">관리자·팀장만 보여요 · 이름을 누르면 쓴 날짜가 펼쳐져요</span></div>
       <div class="tlv th"><div class="tsum"><span class="tn">팀원</span><span class="tc">연차 남음</span><span class="tc">여름 남음</span><span class="tc">대체 남음</span><span class="tc">승인 대기</span><span class="tc">총 남음</span><span class="tl">최근 사용</span></div></div>
       ${ppl.map(row).join('') || '<p class="note">팀원이 없어요.</p>'}</div>`; })() : '';
   const ngCard = fold('ng', '놀금', ngBody, ng ? (() => { const m = D.leaves.filter(l => l.user_id === S.me && l.type === 'fri' && LIVE(l) && l.from_date >= td).sort((a, b) => a.from_date.localeCompare(b.from_date))[0]; return `<span class="sx">${m ? '내 다음 놀금 ' + esc(fmtW(m.from_date)) : '이번 묶음 신청 가능'}</span>`; })() : '');
@@ -731,7 +739,7 @@ VIEWS.leave = () => {
   const order = lvOrder().filter(k => movable[k]); Object.keys(movable).forEach(k => { if (!order.includes(k)) order.push(k); });
   return `${strip}${teamUse}<div class="grid gside"><div class="grid"><div class="panel">${calHead('lvM', ym)}
     ${monthCal(ym, leaveItems())}
-    <p class="note">흐린 막대는 승인 대기예요. ${isOwner() ? '팀원에게는 다른 사람 휴가가 이름과 날짜로만 보여요.' : '다른 사람 휴가는 이름과 날짜만 보여요.'} 사유는 본인과 팀장만 봐요.</p></div>
+    <p class="note">흐린 막대는 승인 대기예요. ${isManager() ? '팀원에게는 다른 사람 휴가가 이름과 날짜로만 보여요.' : '다른 사람 휴가는 이름과 날짜만 보여요.'} 사유는 본인과 관리자·팀장만 봐요.</p></div>
     ${ngCard}</div>
   <div class="grid lvside">
     ${fold('bal', `내 휴가 · ${Y}년`, balBody, `<span class="sx">${num(b.all)}일 남음${nextLv ? ` · 다음 ${esc(lvShort(nextLv))}` : ''}</span>`)}
@@ -791,9 +799,9 @@ VIEWS.team = () => {
   const own = isOwner();
   return `${own ? `<div class="panel"><div class="ph"><h2>팀원</h2><span class="m">역할·입사일·연차·여름휴가는 팀장만 바꿀 수 있어요</span></div>
     <div class="scroll"><table class="rtbl"><thead><tr><th>이름</th><th>이메일</th><th>역할</th><th>입사일</th><th>연차</th><th>여름휴가</th><th>색</th><th>상태</th></tr></thead><tbody>
-    ${D.members.map(m => `<tr data-mrow="${esc(m.user_id)}"><td><span class="mname">${av(m.user_id)}<input value="${esc(m.name)}" data-mf="name" aria-label="이름"></span></td><td class="note">${esc(m.email || '')}</td><td>${m.user_id === S.me ? '<span class="pill p">팀장</span>' : `<select data-mf="role" aria-label="역할">${opts([['member','팀원'],['leader','파트장']], m.role)}</select>`}</td><td><input type="date" value="${esc(m.hired || '')}" data-mf="hired" aria-label="입사일" style="width:140px"></td><td><input type="number" step=".5" min="0" value="${esc(m.annual ?? 12)}" data-mf="annual" aria-label="연차 일수" style="width:70px"></td><td><input type="number" step=".5" min="0" value="${m.summer != null ? esc(m.summer) : ''}" placeholder="자동 ${summerAuto(m, curYr())}" data-mf="summer" aria-label="여름휴가 일수" style="width:80px"></td><td><span class="swp"><button type="button" class="swb cur" style="--sw:${esc(m.color || '#7C5CFA')}" data-swopen="${esc(m.user_id)}" aria-label="색 고르기" aria-expanded="${S.swOpen === m.user_id}"></button>${S.swOpen === m.user_id ? `<span class="swpop" role="group" aria-label="색 고르기">${COLORS.map(c => `<button type="button" class="swb${c === m.color ? ' on' : ''}" style="--sw:${c}" data-mcol="${esc(m.user_id)}|${c}" aria-label="색 ${c}" aria-pressed="${c === m.color}"></button>`).join('')}</span>` : ''}</span></td><td>${m.user_id === S.me ? '<span class="note">나</span>' : `<span class="mst"><button class="btn s ${m.active === false ? 'so' : ''}" data-mact="${esc(m.user_id)}">${m.active === false ? '다시 켜기' : '쉬게 하기'}</button><button class="btn s gh dgt" data-mdel="${esc(m.user_id)}">삭제</button></span>`}</td></tr>`).join('')}</tbody></table></div>
+    ${D.members.map(m => `<tr data-mrow="${esc(m.user_id)}"><td><span class="mname">${av(m.user_id)}<input value="${esc(m.name)}" data-mf="name" aria-label="이름"></span></td><td class="note">${esc(m.email || '')}</td><td>${m.user_id === S.ownerId ? '<span class="pill p">팀장·관리자</span>' : `<select data-mf="role" aria-label="권한">${opts(ROLE_OPTS, m.role)}</select>`}</td><td><input type="date" value="${esc(m.hired || '')}" data-mf="hired" aria-label="입사일" style="width:140px"></td><td><input type="number" step=".5" min="0" value="${esc(m.annual ?? 12)}" data-mf="annual" aria-label="연차 일수" style="width:70px"></td><td><input type="number" step=".5" min="0" value="${m.summer != null ? esc(m.summer) : ''}" placeholder="자동 ${summerAuto(m, curYr())}" data-mf="summer" aria-label="여름휴가 일수" style="width:80px"></td><td><span class="swp"><button type="button" class="swb cur" style="--sw:${esc(m.color || '#7C5CFA')}" data-swopen="${esc(m.user_id)}" aria-label="색 고르기" aria-expanded="${S.swOpen === m.user_id}"></button>${S.swOpen === m.user_id ? `<span class="swpop" role="group" aria-label="색 고르기">${COLORS.map(c => `<button type="button" class="swb${c === m.color ? ' on' : ''}" style="--sw:${c}" data-mcol="${esc(m.user_id)}|${c}" aria-label="색 ${c}" aria-pressed="${c === m.color}"></button>`).join('')}</span>` : ''}</span></td><td>${m.user_id === S.me ? '<span class="note">나</span>' : `<span class="mst"><button class="btn s ${m.active === false ? 'so' : ''}" data-mact="${esc(m.user_id)}">${m.active === false ? '다시 켜기' : '쉬게 하기'}</button><button class="btn s gh dgt" data-mdel="${esc(m.user_id)}">삭제</button></span>`}</td></tr>`).join('')}</tbody></table></div>
     <p class="note">총 휴가 = 연차 + 여름휴가. 여름휴가는 비워 두면 입사일로 정해져요: 입사한 해 1~4월 입사 4일, 5~7월 2일, 8월 이후 0일, 그다음 해부터 4일.</p>
-    <form id="linkForm" class="addrow" style="margin-top:14px"><input class="f" id="lkE" type="email" required placeholder="팀원 이메일 (Supabase에 계정이 있어야 해요)"><input class="f" id="lkN" required placeholder="이름"><select class="f" id="lkR" style="flex:0 0 110px">${opts([['member','팀원'],['leader','파트장']], 'member')}</select><button class="btn pr">팀원 연결</button></form>
+    <form id="linkForm" class="addrow" style="margin-top:14px"><input class="f" id="lkE" type="email" required placeholder="팀원 이메일 (Supabase에 계정이 있어야 해요)"><input class="f" id="lkN" required placeholder="이름"><select class="f" id="lkR" style="flex:0 0 110px">${opts(ROLE_OPTS, 'member')}</select><button class="btn pr">팀원 연결</button></form>
     <p class="note">계정 만들기·비밀번호 초기화는 앱이 아니라 Supabase 관리 화면(Authentication)에서만 해요. 그래서 파트장이 팀장 계정을 건드릴 길이 없어요.</p></div>
   <form class="panel" id="setForm"><div class="ph"><h2>팀 정보</h2></div>
     <label class="l" for="sN">팀 이름</label><input class="f" id="sN" value="${esc(st.team_name)}">
@@ -803,13 +811,13 @@ VIEWS.team = () => {
     <label class="l">휴가 자동 승인</label><div class="feat"><label><input type="checkbox" id="fAuto" ${feat('autoLeave') ? 'checked' : ''}> 팀원·파트장의 새 휴가 신청을 바로 승인</label></div><p class="note">기본은 꺼짐이에요. 취소 요청과 야근·특근은 켜져 있어도 팀장이 승인해요.</p>
     <label class="l">업무 상태 색</label><div class="stc">${STAGES.map(([k, n]) => `<label class="stcl st-${k}"><input type="color" id="stc_${k}" value="${esc(stageHex(k))}" aria-label="${esc(n)} 색"><span>${esc(n)}</span></label>`).join('')}<button type="button" class="btn s gh" data-a="stcreset">기본 색으로</button></div>
     <label class="l" for="sH">회사 휴무일 (한 줄에 "YYYY-MM-DD 이름")</label><p class="note">2026~2027년 법정 공휴일과 대체공휴일은 이미 들어 있어요. 창립기념일 같은 회사 휴무일만 더해 주세요.</p><textarea id="sH" rows="5">${esc(hol)}</textarea>
-    <div class="mact"><button class="btn pr">저장</button></div></form>` : `<div class="panel"><p class="note">팀원 명단·역할·팀 정보는 팀장만 바꿀 수 있어요.</p></div>`}
+    <div class="mact"><button class="btn pr">저장</button></div></form>` : ''}
   <div class="panel"><div class="ph"><h2>반복 업무</h2><span class="m">매주 같은 요일에 자동으로 업무 초안을 만들어요</span>${isLeader() && pendingRec() ? `<button class="btn s pr a" data-a="mkrec">이번 주 ${pendingRec()}건 만들기</button>` : ''}</div>
     ${D.recurring.map(r => `<div class="srow"><span><b>${esc(r.title)}</b> <span class="note">매주 ${'월화수목금'[r.weekday || 0]}요일 마감 · ${r.lead_days || 0}일 전 시작 · ${(r.assignees || []).map(i => esc(M(i).name)).join(', ') || '미배정'}${r.last_made ? ' · 마지막 ' + fmt(r.last_made) : ''}</span></span>${isLeader() ? `<span><button class="btn s gh" data-rect="${r.id}">${r.active ? '끄기' : '켜기'}</button><button class="btn s gh" data-recd="${r.id}">지우기</button></span>` : `<span class="pill">${r.active ? '켜짐' : '꺼짐'}</span>`}</div>`).join('') || '<p class="note">반복 업무가 없어요.</p>'}
     ${isLeader() ? `<form id="recForm" class="addrow"><input class="f" id="rcT" required placeholder="예: 주간 메인 배너 교체"><select class="f" id="rcW" style="flex:0 0 100px">${'월화수목금'.split('').map((d, i) => `<option value="${i}">${d}요일</option>`).join('')}</select><select class="f" id="rcP" style="flex:0 0 120px">${pOpts('', '담당 미정')}</select><input class="f" id="rcS" placeholder="하위 업무 (쉼표로 구분)"><button class="btn pr">추가</button></form>` : ''}</div>
-  <div class="panel"><div class="ph"><h2>권한 요약</h2></div><div class="scroll"><table><thead><tr><th>할 수 있는 일</th><th>팀장</th><th>파트장</th><th>팀원</th></tr></thead><tbody>
-    ${[['업무 등록 · 자기 업무 진행','O','O','O'],['다른 사람 업무 수정 · 담당 배정','O','O','읽기 · 댓글만'],['요청을 업무로 만들기 · 반복 업무','O','O','접수만'],['공지 작성 / 회의록 작성','O / O','O / O','X / O'],['휴가 신청(본인) · 팀 휴가 달력','O','O','O'],['휴가 승인','O','X','X']].map(r => `<tr>${r.map((c, i) => `<td${i ? ' style="text-align:center"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <p class="note">모든 칸은 화면이 아니라 Supabase 데이터베이스 권한 규칙(RLS)으로 막혀 있어요.</p></div>`;
+  ${own ? `<div class="panel"><div class="ph"><h2>권한 요약</h2><span class="m">팀원2는 지금 팀원1과 같아요. 나중에 직급을 나눌 때 써요</span></div><div class="scroll"><table><thead><tr><th>할 수 있는 일</th><th>관리자</th><th>팀장</th><th>파트장</th><th>팀원1·2</th></tr></thead><tbody>
+    ${[['팀 설정 · 권한 바꾸기 · 팀원 초대·삭제 · 연차 일수','O','X','X','X'],['휴가·야근 승인 · 팀원 휴가 사용내역','O','O','X','X'],['업무 배정 · 다른 사람 업무 수정 · 컨펌','O','O','O','자기 업무만'],['요청을 업무로 만들기 · 반복 업무','O','O','O','접수만'],['공지 · 회의록 쓰기','O','O','O','O'],['업무 등록 · 휴가 신청 · 팀 휴가 달력','O','O','O','O']].map(r => `<tr>${r.map((c, i) => `<td${i ? ' style="text-align:center"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="note">모든 칸은 화면이 아니라 Supabase 데이터베이스 권한 규칙(RLS)으로 막혀 있어요.</p></div>` : ''}`;
 };
 
 /* ================= 업무 상세 서랍 ================= */
@@ -884,7 +892,7 @@ function renderModal() {
       <div class="fields"><div><label class="l" for="nwK">업무 성격 (하위 업무 자동)</label><select class="f" id="nwK"><option value="">선택</option>${Object.keys(KINDS).map(k => `<option${k === f.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
       <div><label class="l" for="nwD">요청 부서</label><select class="f" id="nwD">${dOpts(f.dept)}</select></div>
       <div><label class="l" for="nwP">우선순위</label><select class="f" id="nwP">${opts(PRI, f.pri || 'normal')}</select></div>
-      ${needConf(f.kind) ? (topRank(m.who, S.me) >= 3 ? '<div><label class="l">컨펌자</label><p class="note" style="margin-top:10px">팀장 본인 업무라 컨펌 없이 자동 통과돼요.</p></div>' : `<div><label class="l" for="nwC">컨펌자</label><select class="f" id="nwC"><option value="">선택</option>${confOpts(m.who, S.me).map(p => `<option value="${esc(p.user_id)}"${p.user_id === f.confirmer ? ' selected' : ''}>${esc(p.name)} (${rank(p.user_id) === 3 ? '팀장' : '파트장'})</option>`).join('')}</select></div>`) : ''}
+      ${needConf(f.kind) ? (topRank(m.who, S.me) >= 4 ? '<div><label class="l">컨펌자</label><p class="note" style="margin-top:10px">팀장 본인 업무라 컨펌 없이 자동 통과돼요.</p></div>' : `<div><label class="l" for="nwC">컨펌자</label><select class="f" id="nwC"><option value="">선택</option>${confOpts(m.who, S.me).map(p => `<option value="${esc(p.user_id)}"${p.user_id === f.confirmer ? ' selected' : ''}>${esc(p.name)} (${rank(p.user_id) === 3 ? '팀장' : '파트장'})</option>`).join('')}</select></div>`) : ''}
       <div><label class="l" for="nwS">시작일</label><input class="f" type="date" id="nwS" value="${esc(f.start_date || '')}"></div>
       <div><label class="l" for="nwE">마감일</label><input class="f" type="date" id="nwE" value="${esc(f.due || '')}"></div></div>
       <label class="l">담당자</label>${whoChips(m.who || [], 'new', true)}${pickerHtml('new', m.who || [])}
@@ -908,7 +916,7 @@ function renderModal() {
       <div class="fields"><div><label class="l" for="meN">이름</label><input class="f" id="meN" required maxlength="20" value="${esc(me.name)}"></div>
       <div><label class="l">표시 색</label><span class="swp"><button type="button" class="swb cur" style="--sw:${esc(m.col || me.color || '#7C5CFA')}" data-mecolopen="1" aria-label="색 고르기" aria-expanded="${!!m.colOpen}"></button>${m.colOpen ? `<span class="swpop" role="group" aria-label="색 고르기">${COLORS.map(c => `<button type="button" class="swb${c === (m.col || me.color) ? ' on' : ''}" style="--sw:${c}" data-mecol="${c}" aria-label="색 ${c}"></button>`).join('')}</span>` : ''}</span></div>
       <div><label class="l" for="meE">이메일</label><input class="f" id="meE" readonly value="${esc(S.email || me.email || '')}"></div>
-      <div><label class="l" for="meR">역할</label><input class="f" id="meR" readonly value="${isOwner() ? '팀장' : isLeader() ? '파트장' : '팀원'}"></div></div>
+      <div><label class="l" for="meR">역할</label><input class="f" id="meR" readonly value="${ROLE_N[S.role] || '팀원1'}"></div></div>
       <label class="l" for="mePw">새 비밀번호 (바꿀 때만, 8자 이상)</label><input class="f" type="password" id="mePw" minlength="8" autocomplete="new-password" ${BE.kind === 'sb' ? '' : 'disabled placeholder="예시 화면에서는 바꾸지 않아요"'}>
       <p class="note">이메일과 역할은 팀장이 수파베이스 관리 화면에서 바꿔요.</p>
       <div class="mact">${BE.kind === 'sb' ? '<button type="button" class="btn gh" data-a="logout">로그아웃</button>' : ''}<button type="button" class="btn" data-a="mclose">닫기</button><button class="btn pr">저장</button></div></form>`;
@@ -922,9 +930,9 @@ function renderModal() {
     ${m.gone.length ? `<p class="note wtxt" style="margin-top:8px">저장하면 ${m.gone.map(esc).join(', ')} 분류가 지워지고 자료 ${D.assets.filter(a => m.gone.includes(a.cat)).length}개가 "기타"로 옮겨져요.</p>` : ''}
     <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="acsave">저장</button></div>`;
   } else if (m.k === 'viewas') {
-    body = `<h2>어떤 화면으로 볼까요?</h2><p class="note">파트장·팀원에게 어떻게 보이는지 미리 보는 기능이에요. 화면만 바뀌고, 로그인 계정과 권한은 팀장 그대로예요.</p><div class="grid" style="margin-top:12px">${[['owner', '팀장 화면 (내 화면)'], ['leader', '파트장 화면'], ['member', '팀원 화면']].map(([k, n]) => `<button class="btn${S.role === k ? ' pr' : ''}" data-vas="${k}" style="justify-content:flex-start;height:44px">${n}</button>`).join('')}</div><div class="mact"><button class="btn" data-a="mclose">닫기</button></div>`;
+    body = `<h2>어떤 화면으로 볼까요?</h2><p class="note">파트장·팀원에게 어떻게 보이는지 미리 보는 기능이에요. 화면만 바뀌고, 로그인 계정과 권한은 팀장 그대로예요.</p><div class="grid" style="margin-top:12px">${[['owner', '팀장·관리자 화면 (내 화면)'], ['manager', '팀장 화면'], ['leader', '파트장 화면'], ['member', '팀원1 화면'], ['member2', '팀원2 화면']].map(([k, n]) => `<button class="btn${S.role === k ? ' pr' : ''}" data-vas="${k}" style="justify-content:flex-start;height:44px">${n}</button>`).join('')}</div><div class="mact"><button class="btn" data-a="mclose">닫기</button></div>`;
   } else if (m.k === 'role') {
-    body = `<h2>누구 화면으로 볼까요?</h2><p class="note">예시 화면에서만 바꿀 수 있어요. 실제 앱에서는 로그인한 계정으로 정해져요.</p><div class="grid" style="margin-top:12px">${D.members.map(p => `<button class="btn" data-as="${esc(p.user_id)}" style="justify-content:flex-start;height:44px">${av(p.user_id)}${esc(p.name)} <span class="note">${p.user_id === 'u_lux' ? '팀장' : p.role === 'leader' ? '파트장' : '팀원'}</span></button>`).join('')}</div><div class="mact"><button class="btn" data-a="mclose">닫기</button></div>`;
+    body = `<h2>누구 화면으로 볼까요?</h2><p class="note">예시 화면에서만 바꿀 수 있어요. 실제 앱에서는 로그인한 계정으로 정해져요.</p><div class="grid" style="margin-top:12px">${D.members.map(p => `<button class="btn" data-as="${esc(p.user_id)}" style="justify-content:flex-start;height:44px">${av(p.user_id)}${esc(p.name)} <span class="note">${ROLE_N[p.user_id === 'u_lux' ? 'owner' : p.role] || '팀원1'}</span></button>`).join('')}</div><div class="mact"><button class="btn" data-a="mclose">닫기</button></div>`;
   }
   $('#modal').innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="scrim" data-a="mclose"></div><div class="box">${body}</div></div>`;
   const fi = $('#modal input:not([type=hidden]),#modal textarea'); if (fi && !$('#modal').contains(document.activeElement)) fi.focus();
@@ -956,9 +964,9 @@ async function ngApply(d) {
   if (d < today()) return toast('지난 날짜예요');
   const pair = i % 2 ? [d, ngDate(c, i + 1)] : [ngDate(c, i - 1), d];
   if (D.leaves.some(l => l.user_id === S.me && l.type === 'fri' && LIVE(l) && pair.includes(l.from_date))) return toast('이 묶음은 이미 신청했어요. 두 회차 중 하루만 쓸 수 있어요');
-  const own = isRealOwner(), auto = !own && feat('autoLeave');
+  const own = isRealManager(), auto = !own && feat('autoLeave');
   const r = await BE.ins('leaves', { user_id: S.me, type: 'fri', from_date: d, to_date: d, status: own || auto ? 'ok' : 'wait' });
-  if (r) { if (!own) notify('leave', null, [S.ownerId].filter(Boolean), `${M(S.me).name}님이 놀금을 ${auto ? '등록했어요(자동 승인)' : '신청했어요'} · ${i}회차 ${fmt(d)}`); toast(own || auto ? `${i}회차 놀금을 등록했어요` : `${i}회차 놀금을 신청했어요. 승인되면 알림이 와요`); }
+  if (r) { if (!own) notify('leave', null, approvers(), `${M(S.me).name}님이 놀금을 ${auto ? '등록했어요(자동 승인)' : '신청했어요'} · ${i}회차 ${fmt(d)}`); toast(own || auto ? `${i}회차 놀금을 등록했어요` : `${i}회차 놀금을 신청했어요. 승인되면 알림이 와요`); }
 }
 async function acEdit(a, del) {
   if (!S.modal || S.modal.k !== 'acats') return;
@@ -989,7 +997,7 @@ async function setWho(ctx, list, removed) {
 const val = id => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
 const go = v => { S.view = v === 'cal' ? 'work' : v; if (v === 'cal') S.tab = 'calendar'; else if (v === 'work' && S.tab === 'calendar') S.tab = 'board'; S.open = null; render(); window.scrollTo(0, 0); };
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
+  const el = e.target.closest('[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
   const d = el.dataset;
   const seenIt = id => BE.ups('activity_seen', { activity_id: id, user_id: S.me, seen_at: new Date().toISOString() }, ['activity_id', 'user_id']);
@@ -1009,6 +1017,8 @@ document.addEventListener('click', async e => {
   if (d.ask) { e.stopPropagation(); const t = T(d.ask); await notify('ask', t.id, t.assignees || [], `${M(S.me).name}님이 지연 사유를 적어 달라고 해요 · ${t.title}`); toast('담당자에게 사유를 요청했어요'); return; }
   if (d.acdel) return acEdit('del', d.acdel);
   if (d.ngap) return ngApply(d.ngap);
+  if (d.ngcan) { const l = D.leaves.find(x => x.id === d.ngcan); if (!l || l.user_id !== S.me && !isManager()) return; const i = ngRound(ngCfg(), l.from_date);
+    if (await BE.upd('leaves', { id: l.id }, { status: 'cancelled' })) { if (!isRealManager()) notify('leave', null, approvers(), `${M(S.me).name}님이 놀금을 취소했어요 · ${i ? i + '회차 ' : ''}${fmt(l.from_date)}`); toast('놀금을 취소했어요'); } return; }
   if (d.a) return act(d.a, el);
   if (d.go) return go(d.go);
   if (d.tab) { S.tab = d.tab; return render(); }
@@ -1033,7 +1043,7 @@ document.addEventListener('click', async e => {
   if (d.lx !== undefined && t) return patchTask(t.id, { links: (t.links || []).filter((x, i) => i !== +d.lx) }, true);
   if (d.cdel) return BE.del('comments', { id: d.cdel });
   if (d.at) { const a = $('#cmT'); if (a) { a.value += (a.value && !a.value.endsWith(' ') ? ' ' : '') + '@' + d.at + ' '; a.focus(); } return; }
-  if (d.as) { S.me = d.as; S.role = d.as === 'u_lux' ? 'owner' : M(d.as).role === 'leader' ? 'leader' : 'member'; S.modal = null; S.view = isLeader() ? 'dash' : 'my'; S.filter = 'all'; return render(); }
+  if (d.as) { S.me = d.as; S.role = d.as === 'u_lux' ? 'owner' : ROLE_N[M(d.as).role] ? M(d.as).role : 'member'; S.modal = null; S.view = isLeader() ? 'dash' : 'my'; S.filter = 'all'; return render(); }
   if (d.tz) { S.tz = d.tz; return render(); }
   if (d.tlm) { S.tlStart = addD(S.tlStart || addD(monday(today()), -7), +d.tlm); const y = addD(S.tlStart, 14).slice(0, 4); if (y !== curYr()) { S.yr = y === thisYr() ? null : y; try { if (S.yr) localStorage.setItem('yr', y); else localStorage.removeItem('yr'); } catch (_) {} } return render(); }
   if (d.cm) { const [k, n] = d.cm.split('|'); S[k] = +n ? ymAdd(S[k] || ymOf(today()), +n) : ymOf(today()); const y = S[k].slice(0, 4); if (y !== curYr()) { S.yr = y === thisYr() ? null : y; try { if (S.yr) localStorage.setItem('yr', y); else localStorage.removeItem('yr'); } catch (_) {} } return render(); }
@@ -1181,12 +1191,12 @@ document.addEventListener('submit', async e => {
       if (!isWork(from) || !isWork(to)) return toast('주말·공휴일은 휴가로 신청할 수 없어요. 평일을 골라 주세요');
       if (S.lvType === 'comp') { const pr = compCheck(S.me, from, to); if (pr.length) { S.modal = { k: 'info', title: '대체휴가를 신청할 수 없어요', lines: pr }; return render(); } }
       if (S.lvType === 'summer') { const bb = balance(S.me, from.slice(0, 4)), need = leaveDays({ type: 'summer', from_date: from, to_date: to }); if (need > bb.sLeft + 1e-9) { S.modal = { k: 'info', title: '여름휴가가 모자라요', lines: [`${from.slice(0, 4)}년 여름휴가는 ${num(bb.sAllow)}일이고 ${num(bb.sUsed)}일 썼어요. 이번 신청은 ${num(need)}일이에요.`] }; return render(); } }
-      const own = isRealOwner(), auto = !own && feat('autoLeave');
+      const own = isRealManager(), auto = !own && feat('autoLeave');
       const r = await BE.ins('leaves', { user_id: S.me, type: S.lvType, from_date: from, to_date: to, status: own || auto ? 'ok' : 'wait' });
-      if (r) { if (rs) await BE.ups('leave_reasons', { leave_id: r.id, user_id: S.me, reason: rs }, ['leave_id']); if (!own) notify('leave', null, [S.ownerId].filter(Boolean), `${M(S.me).name}님이 휴가를 ${auto ? '등록했어요(자동 승인)' : '신청했어요'} · ${fmt(from)} ${LTx(S.lvType).n}`); toast(own ? '팀장 본인 휴가라 바로 승인됐어요' : auto ? '자동 승인으로 휴가가 바로 등록됐어요' : '휴가를 신청했어요. 승인되면 알림이 와요'); } return; }
+      if (r) { if (rs) await BE.ups('leave_reasons', { leave_id: r.id, user_id: S.me, reason: rs }, ['leave_id']); if (!own) notify('leave', null, approvers(), `${M(S.me).name}님이 휴가를 ${auto ? '등록했어요(자동 승인)' : '신청했어요'} · ${fmt(from)} ${LTx(S.lvType).n}`); toast(own ? '승인 권한이 있어 바로 승인됐어요' : auto ? '자동 승인으로 휴가가 바로 등록됐어요' : '휴가를 신청했어요. 승인되면 알림이 와요'); } return; }
     case 'otForm': { const o = S.ot || {}, n = val('otN'); const c = otCalc(o.d, o.s, o.e); if (!o.d || !c.h) return toast('날짜와 시작·끝 시간을 골라 주세요'); if (c.h > 16) return toast('한 번에 16시간까지 신청할 수 있어요');
-      const r = await BE.ins('overtime', { user_id: S.me, work_date: o.d, start_hour: +o.s, end_hour: +o.e, note: n || null, status: isRealOwner() ? 'ok' : 'wait', hours: c.h, weighted: c.w, comp_days: Math.round(c.days * 10000) / 10000 });
-      if (r) { S.ot = {}; if (!isOwner()) notify('leave', null, D.members.filter(m => m.role === 'leader').map(m => m.user_id), `${M(S.me).name}님이 야근·특근을 신청했어요 · ${fmt(o.d)} ${c.h}시간`); toast(isOwner() ? '야근·특근을 등록했어요' : '야근·특근을 신청했어요. 승인되면 대체휴가가 쌓여요'); render(); } return; }
+      const r = await BE.ins('overtime', { user_id: S.me, work_date: o.d, start_hour: +o.s, end_hour: +o.e, note: n || null, status: isRealManager() ? 'ok' : 'wait', hours: c.h, weighted: c.w, comp_days: Math.round(c.days * 10000) / 10000 });
+      if (r) { S.ot = {}; if (!isRealManager()) notify('leave', null, approvers(), `${M(S.me).name}님이 야근·특근을 신청했어요 · ${fmt(o.d)} ${c.h}시간`); toast(isRealManager() ? '야근·특근을 등록했어요' : '야근·특근을 신청했어요. 승인되면 대체휴가가 쌓여요'); render(); } return; }
     case 'ntForm': { const min = S.ntab === 'minutes', must = !min && !!$('#nM')?.checked;
       const row = { title: val('nT'), body: val('nB'), must, meet_date: min ? val('nD') || null : null, attendees: min ? (S.natt || []).map(u => M(u).name).join(', ') || null : null, decisions: min ? val('nX') || null : null };
       if (!row.title) return toast('제목을 적어 주세요');
@@ -1235,7 +1245,7 @@ async function start() {
 function makeDemo() {
   const d = n => addD(today(), n), now = Date.now(), iso = h => new Date(now - h * 36e5).toISOString();
   const fri = (() => { let x = monday(today()); return x; })();
-  const mem = [['u_lux','LUX','leader','#7C5CFA'],['u_p1','김민지','member','#F59E0B'],['u_p2','박서연','member','#3E63DD'],['u_p3','이도윤','member','#12A594'],['u_p4','최하은','member','#E5485B'],['u_p5','정유진','member','#B84CC8'],['u_p6','한지우','member','#0A6FA8']]
+  const mem = [['u_lux','LUX','leader','#7C5CFA'],['u_p1','김민지','manager','#F59E0B'],['u_p2','박서연','member','#3E63DD'],['u_p3','이도윤','leader','#12A594'],['u_p4','최하은','member','#E5485B'],['u_p5','정유진','member','#B84CC8'],['u_p6','한지우','member2','#0A6FA8']]
     .map(([user_id, name, role, color]) => ({ user_id, name, role, color, annual: 12, active: true, hired: { u_p5: '2026-06-02', u_p6: '2026-09-01' }[user_id] || '2023-03-02', email: user_id === 'u_lux' ? 'lux@example.com' : user_id + '@example.com' }));
   const tk = (id, title, dept, stage, pri, who, start, due, x = {}) => ({ id, title, dept, stage, pri, assignees: who, start_date: start, due, confirmer: 'u_lux', block: null, rework: 0, subtasks: [], links: [], versions: [], created_by: who[0] || 'u_lux', created_at: iso(200), stage_at: d(-2), done_at: stage === 'done' ? due : null, ...x });
   const sb = (arr, who) => arr.map(([t, done, w, du]) => ({ id: uid(), t, done, who: w || who, due: du }));
