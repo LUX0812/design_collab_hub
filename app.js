@@ -42,7 +42,7 @@ const LST = {wait:['승인 대기','info'], ok:['승인','ok'], no:['반려','ba
 const LIVE = l => l.status === 'wait' || l.status === 'ok' || l.status === 'cancel_wait';
 const USED = l => l.status === 'ok' || l.status === 'cancel_wait';
 // 대한민국 공휴일 (한국천문연구원 월력요항 기준, 대체공휴일 포함). 팀 설정의 공휴일과 합쳐서 써요.
-const KR_HOL = {'2026-01-01':'신정','2026-02-16':'설날','2026-02-17':'설날','2026-02-18':'설날','2026-03-01':'3·1절','2026-03-02':'대체공휴일(3·1절)','2026-05-05':'어린이날','2026-05-24':'부처님오신날','2026-05-25':'대체공휴일(부처님오신날)','2026-06-03':'지방선거','2026-06-06':'현충일','2026-07-17':'제헌절','2026-08-15':'광복절','2026-08-17':'대체공휴일(광복절)','2026-09-24':'추석','2026-09-25':'추석','2026-09-26':'추석','2026-10-03':'개천절','2026-10-05':'대체공휴일(개천절)','2026-10-09':'한글날','2026-12-25':'성탄절',
+const KR_HOL = {'2025-01-01':'신정','2025-01-27':'임시공휴일','2025-01-28':'설날','2025-01-29':'설날','2025-01-30':'설날','2025-03-01':'3·1절','2025-03-03':'대체공휴일(3·1절)','2025-05-05':'어린이날·부처님오신날','2025-05-06':'대체공휴일(부처님오신날)','2025-06-03':'대통령선거','2025-06-06':'현충일','2025-08-15':'광복절','2025-10-03':'개천절','2025-10-05':'추석','2025-10-06':'추석','2025-10-07':'추석','2025-10-08':'대체공휴일(추석)','2025-10-09':'한글날','2025-12-25':'성탄절','2026-01-01':'신정','2026-02-16':'설날','2026-02-17':'설날','2026-02-18':'설날','2026-03-01':'3·1절','2026-03-02':'대체공휴일(3·1절)','2026-05-05':'어린이날','2026-05-24':'부처님오신날','2026-05-25':'대체공휴일(부처님오신날)','2026-06-03':'지방선거','2026-06-06':'현충일','2026-07-17':'제헌절','2026-08-15':'광복절','2026-08-17':'대체공휴일(광복절)','2026-09-24':'추석','2026-09-25':'추석','2026-09-26':'추석','2026-10-03':'개천절','2026-10-05':'대체공휴일(개천절)','2026-10-09':'한글날','2026-12-25':'성탄절',
  '2027-01-01':'신정','2027-02-06':'설날','2027-02-07':'설날','2027-02-08':'설날','2027-02-09':'대체공휴일(설날)','2027-03-01':'3·1절','2027-05-01':'노동절','2027-05-03':'대체공휴일(노동절)','2027-05-05':'어린이날','2027-05-13':'부처님오신날','2027-06-06':'현충일','2027-07-17':'제헌절','2027-07-19':'대체공휴일(제헌절)','2027-08-15':'광복절','2027-08-16':'대체공휴일(광복절)','2027-09-14':'추석','2027-09-15':'추석','2027-09-16':'추석','2027-10-03':'개천절','2027-10-04':'대체공휴일(개천절)','2027-10-09':'한글날','2027-10-11':'대체공휴일(한글날)','2027-12-25':'성탄절','2027-12-27':'대체공휴일(성탄절)'};
 const DEPTC = {'고교':'hs','단추':'dc','수학':'ma','영어':'en','초등':'el','입시':'ip'};
 const PCMO = [['pc','PC시안'],['mo','MO배너 후속작업']];
@@ -58,6 +58,7 @@ const DEMO = !CFG.supabaseUrl || !CFG.supabaseAnonKey || /[?&]demo(=|&|$)/.test(
 const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','overtime','requests','assets','recurring','lead_notes'];
 const D = Object.fromEntries(TABLES.map(t => [t, []]));
 const S = { phase:'boot', view:'my', tab:'board', me:null, role:'none', filter:'all', q:'', tz:'week', tlStart:null, calM:null, lvM:null, calV:'all', calK:null, calW:null,
+  yr: (() => { try { return localStorage.getItem('yr') || null; } catch (_) { return null; } })(),
   open:null, modal:null, ntab:'notice', acat:'전체', rq:'new', lvType:'annual', email:'', lnb: (() => { try { return localStorage.getItem('lnb') || 'full'; } catch (_) { return 'full'; } })(), cards: (() => { try { return JSON.parse(localStorage.getItem('cards') || '{}'); } catch (_) { return {}; } })() };
 let BE = null, toastT = null;
 
@@ -67,6 +68,31 @@ const setting = () => D.settings[0] || { team_name:'공교육디자인팀', dept
 const HOL = () => ({ ...KR_HOL, ...(setting().holidays || {}) });
 const isOwner = () => S.role === 'owner';
 const isLeader = () => S.role === 'owner' || S.role === 'leader';
+/* 연도 구분: 업무는 마감일(없으면 시작일·만든 날) 기준. 올해를 볼 때는 지난해에서 넘어온 진행 중 업무도 함께 보여요. */
+const thisYr = () => today().slice(0, 4);
+const curYr = () => S.yr || thisYr();
+const tYear = t => String(t.due || t.start_date || t.created_at || today()).slice(0, 4);
+const inYr = t => { const y = curYr(), ty = tYear(t); return ty === y || (y === thisYr() && ty < y && OPEN(t.stage)); };
+const yrOf = d => String(d || '').slice(0, 4);
+const YR_VIEWS = ['work', 'leave', 'notice', 'req'];
+// 연도는 2025~2027년이 기본이고, 팀장이 "연도 추가"로 늘려요 (팀 설정 features.years에 저장)
+const BASE_YEARS = ['2025', '2026', '2027'];
+function yearList() {
+  const ys = new Set([...BASE_YEARS, ...((setting().features || {}).years || []), thisYr()]);
+  return [...ys].filter(y => /^\d{4}$/.test(y)).sort().reverse();
+}
+async function addYear() {
+  const ys = yearList(), next = String(Math.max(...ys.map(Number)) + 1), f = setting().features || { req: true, review: true };
+  S.modal = { k: 'confirm', title: `${next}년을 추가할까요?`, sub: `연도 선택에 ${next}년이 생겨요. 공휴일은 ${next}년 월력요항이 나오면 팀 설정의 회사 휴무일 칸에 더해 주세요.`, ok: '추가하기', fn: async () => { if (await BE.upd('settings', { id: 1 }, { features: { ...f, years: [...(f.years || []), next] } })) { toast(`${next}년을 추가했어요`); setYear(next); } } };
+  render();
+}
+function setYear(y) {
+  S.yr = y === thisYr() ? null : y; try { if (S.yr) localStorage.setItem('yr', y); else localStorage.removeItem('yr'); } catch (_) {}
+  // 지난 연도는 12월부터, 다음 연도는 1월부터 보여요
+  const ym = y === thisYr() ? null : y < thisYr() ? y + '-12' : y + '-01';
+  S.calM = ym; S.lvM = ym; S.tlStart = ym ? monday(ym + '-01') : null;
+  render();
+}
 const canEdit = t => isLeader() || t.created_by === S.me || (t.assignees || []).includes(S.me) || t.confirmer === S.me;
 const canDel = t => isLeader() || t.created_by === S.me;
 const T = id => D.tasks.find(t => t.id === id);
@@ -123,8 +149,8 @@ function otCalc(date, sh, eh) {
 }
 const otLabel = o => Object.entries(o.bands).map(([k, v]) => `${k} ${v}시간`).join(' · ');
 /* 내 휴가 계산: 연차 + 대체휴가(발생 후 6개월 안에 써야 함, 만료가 가까운 것부터 차감) */
-function balance(u) {
-  const yr = today().slice(0, 4), td = today(), lv = D.leaves.filter(l => l.user_id === u);
+function balance(u, yr = today().slice(0, 4)) {
+  const td = today(), lv = D.leaves.filter(l => l.user_id === u);
   const sum = f => lv.filter(f).reduce((s, l) => s + leaveDays(l), 0);
   const total = Number(M(u).annual ?? 15);
   const aUsed = sum(l => LTx(l.type).p === 'a' && USED(l) && l.from_date.startsWith(yr)), aWait = sum(l => LTx(l.type).p === 'a' && l.status === 'wait');
@@ -283,7 +309,7 @@ function render() {
   </aside>
   <main>
     <header class="top"><div><div class="crumb">${esc(st.team_name)} / ${crumb()}</div><h1>${title()}</h1></div>
-      <div class="r">${avs(people().slice(0, 7).map(p => p.user_id))}<button class="btn pr" data-a="new">${ic('plus')}새 업무</button></div></header>
+      <div class="r">${YR_VIEWS.includes(S.view) ? `<label class="yrsel">${ic('cal')}<select id="yrSel" aria-label="연도">${yearList().map(y => `<option value="${y}"${y === curYr() ? ' selected' : ''}>${y}년${y === thisYr() ? ' (올해)' : ''}</option>`).join('')}</select></label>${isOwner() ? '<button class="btn s gh" data-a="addyr" title="연도 추가 (팀장)">+ 연도</button>' : ''}` : ''}${avs(people().slice(0, 7).map(p => p.user_id))}<button class="btn pr" data-a="new">${ic('plus')}새 업무</button></div></header>
     ${S.view === 'work' ? `<div class="tabs" role="tablist">${[['list','리스트'],['board','보드'],['timeline','타임라인'],['calendar','캘린더']].map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>` : ''}
     <section class="view">${banner()}${VIEWS[S.view]()}</section>
   </main>`;
@@ -390,6 +416,7 @@ function weeklyText() {
 function filtered() {
   const td = today(), q = S.q.trim().toLowerCase();
   return D.tasks.filter(t => {
+    if (!inYr(t)) return false;
     if (q && !(t.title + ' ' + (t.dept || '') + ' ' + (t.assignees || []).map(i => M(i).name).join(' ')).toLowerCase().includes(q)) return false;
     switch (S.filter) {
       case 'mine': return (t.assignees || []).includes(S.me);
@@ -444,7 +471,7 @@ function timeline() {
       ${list.map(t => { const sp = tSpan(t), s = sp.s, e = sp.e, a = s < start ? start : s, b = e > end ? end : e, vis = e >= start && s <= end, pg = tPct(t, s, e);
         return `<div class="tlrow"><span class="nm" title="${esc(t.title)}">${esc(t.title)}</span><span class="days" style="width:${W}px">${vis ? `<span class="bar prog st-${t.stage}" data-open="${t.id}" style="left:${x(a)}px;width:${Math.max(dw, (diff(a, b) + 1) * dw - 4)}px;--pg:${Math.max(0, Math.min(100, Math.round((pg / 100 * (diff(s, e) + 1) - diff(s, a)) / (diff(a, b) + 1) * 100)))}%" title="${esc(t.title)} · ${fmt(s)}~${fmt(e)} · ${SN[t.stage]}${t.stage === 'done' ? '' : ' · 진행 ' + pg + '%'}"><b>${esc(SN[t.stage])}</b>${esc(t.title)}</span>` : ''}${late(t) && t.due >= start && t.due < td ? `<span class="late" style="left:${x(t.due) + dw}px;width:${Math.max(0, diff(t.due, td) * dw - dw / 2)}px"></span>` : ''}</span></div>`; }).join('')}</div>`;
   };
-  const open = D.tasks.filter(t => t.due && (OPEN(t.stage) || (t.done_at || '') >= start) && (!S.q || t.title.includes(S.q)));
+  const open = D.tasks.filter(t => t.due && inYr(t) && (OPEN(t.stage) || (t.done_at || '') >= start) && (!S.q || t.title.includes(S.q)));
   const groups = people().map(p => [p.user_id, p.name, open.filter(t => (t.assignees || []).includes(p.user_id))]).filter(g => g[2].length);
   const na = open.filter(t => !(t.assignees || []).length); if (na.length) groups.push(['', '미배정', na]);
   const noDue = D.tasks.filter(t => OPEN(t.stage) && !t.due).length;
@@ -499,7 +526,7 @@ function workCal() {
   if (!lead && (S.calV === 'kind' || S.calV === 'who')) S.calV = 'all';
   const v = S.calV || 'all', kinds = Object.keys(KINDS), kd = S.calK || kinds[0], wh = S.calW || (people()[0] || {}).user_id;
   const pick = t => v === 'mine' ? (t.assignees || []).includes(S.me) : v === 'kind' ? t.kind === kd : v === 'who' ? (t.assignees || []).includes(wh) : true;
-  const ts = D.tasks.filter(t => tSpan(t) && pick(t)).map(t => { const sp = tSpan(t); return { from: sp.s, to: sp.e, label: t.title, cls: `st-${t.stage}${t.stage === 'done' ? ' dim' : ''}`, open: t.id, o: 0, task: t, pat: 1, title: `${t.title} · ${fmt(sp.s)}~${fmt(sp.e)} · ${SN[t.stage]}${t.stage === 'done' ? '' : ' · 진행 ' + tPct(t, sp.s, sp.e) + '%'}` }; });
+  const ts = D.tasks.filter(t => tSpan(t) && inYr(t) && pick(t)).map(t => { const sp = tSpan(t); return { from: sp.s, to: sp.e, label: t.title, cls: `st-${t.stage}${t.stage === 'done' ? ' dim' : ''}`, open: t.id, o: 0, task: t, pat: 1, title: `${t.title} · ${fmt(sp.s)}~${fmt(sp.e)} · ${SN[t.stage]}${t.stage === 'done' ? '' : ' · 진행 ' + tPct(t, sp.s, sp.e) + '%'}` }; });
   const lvWho = v === 'mine' ? S.me : v === 'who' ? wh : null, lvs = leaveItems(lvWho);
   const sel = `<div class="fbar calv" style="margin:0 0 10px">${[['all', '전체'], ['mine', '내 업무'], ...(lead ? [['kind', '업무별'], ['who', '담당자별']] : [])].map(([k, n]) => `<button class="fc" data-calv="${k}" aria-pressed="${v === k}">${n}</button>`).join('')}
     ${v === 'kind' ? `<select class="f" id="calK" aria-label="업무 성격">${kinds.map(k => `<option${k === kd ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select>` : ''}
@@ -511,8 +538,9 @@ function workCal() {
 
 /* ================= 요청 접수함 ================= */
 VIEWS.req = () => {
-  const l = D.requests.filter(r => S.rq === 'all' || r.status === S.rq).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const cnt = k => D.requests.filter(r => r.status === k).length;
+  const RQ = D.requests.filter(r => yrOf(r.created_at) === curYr() || (r.status === 'new' && curYr() === thisYr()));
+  const l = RQ.filter(r => S.rq === 'all' || r.status === S.rq).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const cnt = k => RQ.filter(r => r.status === k).length;
   return `<div class="banner">다른 부서의 디자인 요청을 한곳에 받아요. 누구나 접수할 수 있고, 팀장·파트장이 업무로 만들면서 담당자를 정해요.</div>
   <div class="grid gside"><div><div class="fbar" style="margin-bottom:12px">${[['new','새 요청',cnt('new')],['task','업무로 만듦',cnt('task')],['no','반려',cnt('no')],['all','전체',D.requests.length]].map(([k, n, c]) => `<button class="fc" data-rq="${k}" aria-pressed="${S.rq === k}">${n} ${c}</button>`).join('')}</div>
     ${l.map(r => `<div class="ri"><div><div class="h">${tag(r.dept)}<b>${esc(r.title)}</b>${r.status === 'new' ? '<span class="pill info">새 요청</span>' : r.status === 'task' ? '<span class="pill ok">업무로 만듦</span>' : '<span class="pill bad">반려</span>'}</div>
@@ -548,9 +576,9 @@ VIEWS.review = () => {
 const fold = (id, title, body, extra = '', closed) => `<details class="panel cardx" data-card="${id}"${(S.cards[id] ?? !closed) ? ' open' : ''}><summary><h2>${title}</h2>${extra}</summary>${body}</details>`;
 const hourOpts = (v, next) => Array.from({ length: 24 }, (_, h) => `<option value="${h}"${String(v) === String(h) ? ' selected' : ''}>${h}시${next && h === 0 ? '' : ''}</option>`).join('');
 VIEWS.leave = () => {
-  const ym = S.lvM || ymOf(today()), td = today(), b = balance(S.me);
-  const mine = D.leaves.filter(l => l.user_id === S.me).sort((a, b) => b.from_date.localeCompare(a.from_date));
-  const myOt = D.overtime.filter(o => o.user_id === S.me).sort((a, b) => b.work_date.localeCompare(a.work_date));
+  const Y = curYr(), past = Y !== thisYr(), ym = S.lvM || (past ? (Y < thisYr() ? Y + '-12' : Y + '-01') : ymOf(today())), td = today(), b = balance(S.me, Y);
+  const mine = D.leaves.filter(l => l.user_id === S.me && yrOf(l.from_date) === Y).sort((a, b) => b.from_date.localeCompare(a.from_date));
+  const myOt = D.overtime.filter(o => o.user_id === S.me && yrOf(o.work_date) === Y).sort((a, b) => b.work_date.localeCompare(a.work_date));
   const rr = id => D.leave_reasons.find(r => r.leave_id === id) || {};
   const range = LTx(S.lvType).r;
   const warns = l => { const o = D.leaves.filter(x => x.id !== l.id && LIVE(x) && x.from_date <= l.to_date && x.to_date >= l.from_date).map(x => M(x.user_id).name);
@@ -594,17 +622,17 @@ VIEWS.leave = () => {
     ${monthCal(ym, leaveItems())}
     <p class="note">흐린 막대는 승인 대기예요. 팀 달력에는 이름·날짜·종류만 보이고 사유는 보이지 않아요.</p></div>
   <div class="grid">
-    ${fold('bal', '내 휴가', balBody, `<span class="sx">${num(b.all)}일 남음${nextLv ? ` · 다음 ${esc(lvShort(nextLv))}` : ''}</span>`)}
+    ${fold('bal', `내 휴가 · ${Y}년`, balBody, `<span class="sx">${num(b.all)}일 남음${nextLv ? ` · 다음 ${esc(lvShort(nextLv))}` : ''}</span>`)}
     ${fold('req', '휴가 신청', reqBody)}
     ${fold('ot', '야근·특근 신청', otBody)}
-    ${fold('mine', '내 휴가 신청', mineBody, upLv.length ? `<span class="sx">${upLv.slice(0, 2).map(l => esc(lvShort(l))).join(' · ')}${upLv.length > 2 ? ` 외 ${upLv.length - 2}건` : ''}</span>` : '')}
-    ${fold('myot', '내 야근·특근', myOtBody, myOt.filter(o => o.status === 'wait').length ? `<span class="pill info">대기 ${myOt.filter(o => o.status === 'wait').length}</span>` : '', true)}
+    ${fold('mine', `내 휴가 신청 · ${Y}년`, mineBody, upLv.length ? `<span class="sx">${upLv.slice(0, 2).map(l => esc(lvShort(l))).join(' · ')}${upLv.length > 2 ? ` 외 ${upLv.length - 2}건` : ''}</span>` : '')}
+    ${fold('myot', `내 야근·특근 · ${Y}년`, myOtBody, myOt.filter(o => o.status === 'wait').length ? `<span class="pill info">대기 ${myOt.filter(o => o.status === 'wait').length}</span>` : '', true)}
   </div></div>`;
 };
 
 /* ================= 공지·회의록 ================= */
 VIEWS.notice = () => {
-  const l = D.notices.filter(n => n.kind === S.ntab).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const l = D.notices.filter(n => n.kind === S.ntab && yrOf(n.meet_date || n.created_at) === curYr()).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const readers = id => D.notice_reads.filter(r => r.notice_id === id).map(r => r.user_id);
   const canWrite = S.ntab === 'minutes' || isLeader();
   return `<div class="fbar"><button class="fc" data-nt="notice" aria-pressed="${S.ntab === 'notice'}">공지</button><button class="fc" data-nt="minutes" aria-pressed="${S.ntab === 'minutes'}">회의록</button></div>
@@ -819,8 +847,8 @@ document.addEventListener('click', async e => {
   if (d.at) { const a = $('#cmT'); if (a) { a.value += (a.value && !a.value.endsWith(' ') ? ' ' : '') + '@' + d.at + ' '; a.focus(); } return; }
   if (d.as) { S.me = d.as; S.role = d.as === 'u_lux' ? 'owner' : M(d.as).role === 'leader' ? 'leader' : 'member'; S.modal = null; S.view = isLeader() ? 'dash' : 'my'; S.filter = 'all'; return render(); }
   if (d.tz) { S.tz = d.tz; return render(); }
-  if (d.tlm) { S.tlStart = addD(S.tlStart || addD(monday(today()), -7), +d.tlm); return render(); }
-  if (d.cm) { const [k, n] = d.cm.split('|'); S[k] = +n ? ymAdd(S[k] || ymOf(today()), +n) : ymOf(today()); return render(); }
+  if (d.tlm) { S.tlStart = addD(S.tlStart || addD(monday(today()), -7), +d.tlm); const y = addD(S.tlStart, 14).slice(0, 4); if (y !== curYr()) { S.yr = y === thisYr() ? null : y; try { if (S.yr) localStorage.setItem('yr', y); else localStorage.removeItem('yr'); } catch (_) {} } return render(); }
+  if (d.cm) { const [k, n] = d.cm.split('|'); S[k] = +n ? ymAdd(S[k] || ymOf(today()), +n) : ymOf(today()); const y = S[k].slice(0, 4); if (y !== curYr()) { S.yr = y === thisYr() ? null : y; try { if (S.yr) localStorage.setItem('yr', y); else localStorage.removeItem('yr'); } catch (_) {} } return render(); }
   if (d.rq) { S.rq = d.rq; return render(); }
   if (d.rtask) { const r = D.requests.find(x => x.id === d.rtask); return openNew({ title: r.title, dept: r.dept, due: r.want_due, link: r.link, request_id: r.id }); }
   if (d.rno) { S.modal = { k: 'text', title: '요청 반려', sub: '반려 사유를 적으면 접수한 사람에게 알림이 가요.', ok: '반려하기', ph: '예: 이번 달은 일정이 꽉 차 2월로 다시 요청해 주세요', fn: async x => { const r = D.requests.find(y => y.id === d.rno); await BE.upd('requests', { id: r.id }, { status: 'no', reply: x }); notify('request', null, [r.created_by], `요청이 반려됐어요 · ${r.title}`); } }; return render(); }
@@ -857,6 +885,7 @@ async function act(a, el) {
   if (a === 'role') { S.modal = { k: 'role' }; return render(); }
   if (a === 'readall') { const at = new Date().toISOString(); return BE.upsMany('activity_seen', inbox().filter(x => x.new).map(x => ({ activity_id: x.id, user_id: S.me, seen_at: at })), ['activity_id', 'user_id']); }
   if (a === 'lnb') { S.lnb = S.lnb === 'simple' ? 'full' : 'simple'; try { localStorage.setItem('lnb', S.lnb); } catch (_) {} return render(); }
+  if (a === 'addyr') return isOwner() && addYear();
   if (a === 'me') { S.modal = { k: 'me' }; return render(); }
   if (a === 'meimgdel') { S.modal.img = null; return render(); }
   if (a === 'mok') { const fn = S.modal.fn; S.modal = null; render(); return fn && fn(); }
@@ -866,11 +895,12 @@ async function act(a, el) {
   if (a === 'mkrec') return makeRecurring();
   if (a === 'deltask') { const t = T(S.open); S.modal = { k: 'text', title: '업무를 지울까요?', sub: `"${t.title}"와 댓글이 모두 지워지고 되돌릴 수 없어요. 확인하려면 "지우기"라고 적어 주세요.`, ok: '지우기', ph: '지우기', fn: async x => { if (x.trim() !== '지우기') return toast('지우지 않았어요'); S.open = null; await BE.del('tasks', { id: t.id }); toast('업무를 지웠어요'); } }; return render(); }
   if (a === 'clearq') { S.q = ''; return render(); }
-  if (a === 'tltoday') { S.tlStart = null; return render(); }
+  if (a === 'tltoday') { S.tlStart = null; S.yr = null; try { localStorage.removeItem('yr'); } catch (_) {} return render(); }
   if (a === 'logout') { await BE.sb.auth.signOut(); location.reload(); }
 }
 document.addEventListener('change', e => {
   const el = e.target, t = S.open && T(S.open);
+  if (el.id === 'yrSel') return setYear(el.value);
   if (el.id === 'calK') { S.calK = el.value; return render(); }
   if (el.id === 'calW') { S.calW = el.value; return render(); }
   if (['otD', 'otS', 'otE'].includes(el.id)) return otSync();
@@ -949,7 +979,7 @@ document.addEventListener('submit', async e => {
       if (r) { if (must) notify('notice', null, people().map(p => p.user_id), `${M(S.me).name}님이 필독 공지를 올렸어요 · ${r.title}`); toast('올렸어요'); } return; }
     case 'asForm': { const r = await BE.ins('assets', { cat: val('aC'), title: val('aT'), url: val('aU') || null, note: val('aN') || null, created_by: S.me }); if (r) toast('자료를 추가했어요'); return; }
     case 'setForm': { const hol = { ...KR_HOL }; val('sH').split('\n').forEach(l => { const m = l.trim().match(/^(\d{4}-\d{2}-\d{2})\s*(.*)$/); if (m) hol[m[1]] = m[2] || '휴일'; });
-      const ok = await BE.upd('settings', { id: 1 }, { team_name: val('sN') || '팀', depts: val('sD').split(',').map(s => s.trim()).filter(Boolean), holidays: hol, features: { req: !!$('#fReq')?.checked, review: !!$('#fRev')?.checked } }); if (ok) toast('팀 정보를 저장했어요'); return; }
+      const ok = await BE.upd('settings', { id: 1 }, { team_name: val('sN') || '팀', depts: val('sD').split(',').map(s => s.trim()).filter(Boolean), holidays: hol, features: { ...(setting().features || {}), req: !!$('#fReq')?.checked, review: !!$('#fRev')?.checked } }); if (ok) toast('팀 정보를 저장했어요'); return; }
     case 'linkForm': { const r = await BE.rpc('link_member', { p_email: val('lkE'), p_name: val('lkN'), p_role: val('lkR'), p_color: COLORS[D.members.length % COLORS.length] }); if (r) { f.reset(); toast('팀원을 연결했어요'); } return; }
     case 'recForm': { const who = val('rcP'); const r = await BE.ins('recurring', { title: val('rcT'), weekday: +val('rcW'), assignees: who ? [who] : [], subtasks: val('rcS').split(',').map(s => s.trim()).filter(Boolean), pri: 'normal', lead_days: 2, active: true }); if (r) toast('반복 업무를 추가했어요'); return; }
     case 'pwForm': { const { error } = await BE.sb.auth.updateUser({ password: val('pw1') }); toast(error ? '바꾸지 못했어요: ' + error.message : '비밀번호를 바꿨어요'); if (!error) f.reset(); return; }
@@ -1008,10 +1038,14 @@ function makeDemo() {
     tk('t16','합격예측 만족도 결과 리포트 표지','고교','mo','normal',['u_p3'],d(-1),d(3),{ kind:'강좌', subtasks: ks('u_p3', d(1), 1) }),
     tk('t17','영어 단어장 표지 리뉴얼','영어','done','normal',['u_p1'],d(-12),d(-9),{ done_at:d(-8), rework:1 }),
     tk('t18','수학 개념 강좌 썸네일','수학','todo','normal',[],null,d(5),{ created_by:'u_lux' }),
-    tk('t19','학습지표 개선 공지 팝업 모바일','단추','draft','normal',['u_p3'],d(1),d(8))
+    tk('t19','학습지표 개선 공지 팝업 모바일','단추','draft','normal',['u_p3'],d(1),d(8)),
+    tk('y1','2025 수능 D-100 배너','고교','done','normal',['u_p1'],'2025-08-01','2025-08-06',{ done_at:'2025-08-06', kind:'배너', rework:1 }),
+    tk('y2','2025 겨울방학 특강 상세','수학','done','high',['u_p2','u_p5'],'2025-11-24','2025-12-05',{ done_at:'2025-12-04', kind:'강좌' }),
+    tk('y3','2025 연말 이벤트 키비주얼','영어','done','normal',['u_p6'],'2025-12-08','2025-12-19',{ done_at:'2025-12-19', kind:'이벤트', rework:2 }),
+    tk('y4','2026 상반기 교재 표지 기획','초등','todo','low',['u_p4'],null,'2027-01-15',{ kind:'교재' })
   ];
   tasks.forEach((t, k) => { t.fixes = Array.from({ length: t.rework || 0 }, (_, i) => ({ id: uid(), at: iso(100 - i * 30 - k), by: t.confirmer || 'u_lux', items: FXS[(i + k) % 4], text: FXT[(i + k) % 4] })); });
-  const leaves = [['l1','u_p4','annual',wd(-12),wd(-12),'ok'],['l2','u_p1','fri',wd(-9),wd(-9),'ok'],['l3','u_p3','annual',wd(-4),wd(-1),'ok'],['l4','u_p5','pm',wd(2),wd(2),'ok'],['l5','u_p3','summer',wd(6),wd(8),'ok'],['l6','u_p2','annual',wd(6),wd(7),'wait'],['l7','u_p1','annual',wd(7),wd(7),'wait'],['l8','u_p6','fri',wd(6),wd(6),'ok'],['l9','u_p4','qam',wd(9),wd(9),'ok'],['l10','u_p2','am',wd(2),wd(2),'ok'],['l11','u_p2','qpm',wd(-6),wd(-6),'no'],['l12','u_p2','comp',wd(-5),wd(-5),'ok'],['l13','u_p6','annual',wd(12),wd(13),'cancel_wait']]
+  const leaves = [['y_l1','u_p2','annual','2025-08-11','2025-08-13','ok'],['y_l2','u_p1','summer','2025-07-28','2025-07-30','ok'],['l1','u_p4','annual',wd(-12),wd(-12),'ok'],['l2','u_p1','fri',wd(-9),wd(-9),'ok'],['l3','u_p3','annual',wd(-4),wd(-1),'ok'],['l4','u_p5','pm',wd(2),wd(2),'ok'],['l5','u_p3','summer',wd(6),wd(8),'ok'],['l6','u_p2','annual',wd(6),wd(7),'wait'],['l7','u_p1','annual',wd(7),wd(7),'wait'],['l8','u_p6','fri',wd(6),wd(6),'ok'],['l9','u_p4','qam',wd(9),wd(9),'ok'],['l10','u_p2','am',wd(2),wd(2),'ok'],['l11','u_p2','qpm',wd(-6),wd(-6),'no'],['l12','u_p2','comp',wd(-5),wd(-5),'ok'],['l13','u_p6','annual',wd(12),wd(13),'cancel_wait']]
     .map(([id, user_id, type, from_date, to_date, status]) => ({ id, user_id, type, from_date, to_date, status, created_at: iso(30) }));
   const overtime = [['o1','u_p2',d(-40),19,23,'ok','1월 프로모션 오픈 대응'],['o2','u_p2',d(-12),20,1,'ok','배너 긴급 수정'],['o3','u_p1',d(-2),18,22,'wait','EBSe 출석 이벤트 수정'],['o4','u_p2',d(-1),19,22,'wait','시즌4 상세 마감']]
     .map(([id, user_id, work_date, start_hour, end_hour, status, note]) => { const c = otCalc(work_date, start_hour, end_hour); return { id, user_id, work_date, start_hour, end_hour, status, note, hours: c.h, weighted: c.w, comp_days: c.days, created_at: iso(20) }; });
