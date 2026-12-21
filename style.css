@@ -394,3 +394,5 @@ button.lvbar:hover i.on{filter:brightness(.96)}
 .yrsel{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 6px 0 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--t2)}
 .yrsel select{border:0;background:none;font:600 14px var(--ff);color:var(--t1);outline:0;cursor:pointer;height:100%}
 .yrsel .i{width:16px;height:16px}
+.banner.viewas{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.banner.viewas .btn{margin-left:auto}
