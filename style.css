@@ -396,3 +396,87 @@ button.lvbar:hover i.on{filter:brightness(.96)}
 .yrsel .i{width:16px;height:16px}
 .banner.viewas{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .banner.viewas .btn{margin-left:auto}
+
+/* ===== v6 ===== */
+/* 간격 줄이기 */
+.h3{margin:14px 0 6px;gap:8px}
+.drawer .kvs{padding:6px 0 10px}
+.drawer .kv{min-height:34px}
+textarea.memo{min-height:72px;max-height:72px;resize:none;overflow-y:auto;line-height:1.5;padding:8px 10px;width:100%}
+/* 기획서 동그라미 */
+.pdot{flex:none;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--faint);background:var(--card);padding:0;margin-right:6px;vertical-align:-2px;cursor:pointer;display:inline-block;position:relative}
+.pdot.on{border-color:var(--p5)}
+.pdot.on::after{content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--p5)}
+.pdot:disabled{cursor:default}
+.pdot.lab{width:18px;height:18px}
+.pdot.lab.on::after{inset:3.5px}
+.nwt{display:flex;align-items:center;gap:6px}
+.nwt .f{flex:1}
+.card .t{display:flex;align-items:flex-start}
+.ltbl .tt{display:inline-flex;align-items:center;gap:2px}
+.ok-t{color:var(--ok)}
+/* 리스트 끌어 옮기기 */
+.lgrp.over{box-shadow:0 0 0 2px var(--p5) inset}
+.ltbl tr[draggable=true]{cursor:grab}
+.lgrp .addt{margin-top:6px}
+.ldrop{padding:8px 2px}
+/* 타임라인 막대: 1px 테두리만 */
+.bar{border:1px solid var(--d);border-left-width:1px;border-radius:5px;font-weight:500}
+/* 알림 기록: 테두리 없이 가로줄만 */
+.inbl.log{gap:0}
+.inbl.log .inb{border:0;border-radius:0;background:none;border-bottom:1px solid var(--line);padding:9px 4px}
+.inbl.log .inb:last-child{border-bottom:0}
+/* 팀원 표 */
+.mname{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-flex;gap:4px;flex-wrap:wrap;max-width:190px}
+.swb{width:18px;height:18px;border-radius:5px;background:var(--sw);border:0;padding:0;cursor:pointer;box-shadow:0 0 0 1px rgba(0,0,0,.08) inset}
+.swb.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--sw)}
+.mst{display:inline-flex;gap:4px}
+.dgt{color:var(--bad)}
+.stc{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.stcl{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:4px 10px 4px 4px;font-size:13px;font-weight:600;color:var(--c)}
+.stcl input[type=color]{width:26px;height:26px;border:0;padding:0;background:none;cursor:pointer}
+/* 공지·회의록: 아래 고정 쓰기 칸 */
+.nwrap{display:flex;flex-direction:column;gap:12px;padding-bottom:12px}
+.nt .nact{margin-left:auto;display:inline-flex;gap:2px}
+.mlist{padding:4px 0}
+.mrow{border-bottom:1px solid var(--line)}
+.mrow:last-child{border-bottom:0}
+.mrow>summary{list-style:none;display:flex;gap:12px;align-items:center;padding:10px 16px;cursor:pointer}
+.mrow>summary::-webkit-details-marker{display:none}
+.mrow>summary .mt{font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow>summary::after{content:"";width:6px;height:6px;border-right:2px solid var(--meta);border-bottom:2px solid var(--meta);transform:rotate(45deg);flex:none}
+.mrow[open]>summary::after{transform:rotate(-135deg)}
+.mbody{padding:0 16px 12px}
+.dock{position:sticky;bottom:0;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -6px 20px rgba(20,16,40,.08);padding:0 14px;margin-top:8px}
+.dockh{width:100%;display:flex;align-items:center;gap:8px;border:0;background:none;padding:12px 2px;font:700 14px var(--ff);color:var(--t1);cursor:pointer}
+.dockh .sp{flex:1}
+.dockb{padding-bottom:12px;display:flex;flex-direction:column;gap:6px}
+.dockb textarea{width:100%;resize:vertical;max-height:200px}
+.attc{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.attb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px 0 3px;border:1px solid var(--line);border-radius:99px;background:var(--card);font-size:12px;cursor:pointer;opacity:.55}
+.attb.on{opacity:1;border-color:var(--p5);background:var(--p1);color:var(--p7);font-weight:600}
+
+/* ===== 승인 카드 정리 ===== */
+.qrow .lvq .qtop{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.qrow .lvq .qk{margin:0;display:inline-flex;align-items:center;height:22px;padding:0 9px;font-size:11px;font-weight:700;border-radius:99px;box-shadow:none;flex:none}
+.qrow .lvq .qk.ot{background:var(--sunk);color:var(--t2)}
+.qwho{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
+.qwho b{flex:none}
+.qwho .qd{font-size:12px;color:var(--t2);overflow:hidden;text-overflow:ellipsis}
+.wtxt{font-size:12px;font-weight:600;color:var(--warn);margin-top:4px}
+.autosw{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--t2);cursor:pointer}
+.autosw input{accent-color:var(--p5);width:16px;height:16px}
+.qpanel.slim .ph{margin:0}
+/* 색 고르기: 지금 색 하나만 보이고, 누르면 12색 팝업 */
+.swp{position:relative;display:inline-block}
+.swb.cur{width:22px;height:22px;border-radius:6px}
+.swpop{position:absolute;z-index:30;top:28px;left:-6px;display:grid;grid-template-columns:repeat(6,20px);gap:6px;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(20,16,40,.16)}
+.swpop .swb{width:20px;height:20px}
+/* 공지·회의록: 좌측 목록 · 우측 쓰기 */
+.matt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.matt .whoc{margin:0}
+/* 자료실 분류 편집 */
+.aclist{display:grid;gap:6px;margin-top:12px}
+.acrow{display:grid;grid-template-columns:40px minmax(0,1fr) 32px;gap:8px;align-items:center}
+.acrow .note{text-align:right}
