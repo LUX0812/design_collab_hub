@@ -92,7 +92,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--p0)}
 .st-hold{--c:var(--sub);--b:light-dark(#F1F1F4,#26242F);--d:var(--faint)}
 .tag{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:99px;font-size:12px;font-weight:700;color:var(--c);background:var(--b);white-space:nowrap}
 .tg-hs{--c:var(--info);--b:var(--infob)}.tg-dc{--c:var(--bad);--b:var(--badb)}.tg-ma{--c:light-dark(#0E7C70,#62D6C6);--b:light-dark(#E2F6F3,#14322E)}.tg-en{--c:var(--warn);--b:var(--warnb)}.tg-el{--c:light-dark(#9C2BAD,#E7A3F2);--b:light-dark(#F8E8FB,#3A1D40)}.tg-ip{--c:var(--p7);--b:var(--p1)}.tg-gy{--c:var(--sub);--b:var(--line2)}
-.lv-annual{--c:var(--bad);--b:var(--badb)}.lv-am,.lv-pm{--c:light-dark(#0A6FA8,#7CC8F2);--b:light-dark(#E6F4FB,#132C3B)}.lv-fri{--c:var(--p7);--b:var(--p1)}
+.lv-annual{--c:var(--bad);--b:var(--badb)}.lv-am,.lv-pm{--c:light-dark(#0A6FA8,#7CC8F2);--b:light-dark(#E6F4FB,#132C3B)}.lv-fri{--c:var(--p7);--b:var(--p1)}.lv-off{--c:var(--meta);--b:var(--line)}
 .dt{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border-radius:6px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid var(--line);color:var(--sub);background:var(--card)}
 .dt.bad{color:var(--bad);background:var(--badb);border-color:transparent}.dt.warn{color:var(--warn);background:var(--warnb);border-color:transparent}.dt.ok{color:var(--ok);background:var(--okb);border-color:transparent}
 .dt svg{width:13px;height:13px}
@@ -480,3 +480,29 @@ textarea.memo{min-height:72px;max-height:72px;resize:none;overflow-y:auto;line-h
 .aclist{display:grid;gap:6px;margin-top:12px}
 .acrow{display:grid;grid-template-columns:40px minmax(0,1fr) 32px;gap:8px;align-items:center}
 .acrow .note{text-align:right}
+/* 팀장 전용 팀원 휴가 사용내역 */
+.tlvp{overflow-x:auto}
+.tlv summary,.tlv .tsum{display:grid;grid-template-columns:minmax(120px,1.2fr) repeat(5,minmax(64px,.6fr)) minmax(150px,1.4fr);gap:8px;align-items:center;padding:9px 6px;cursor:pointer;list-style:none;border-top:1px solid var(--line);min-width:760px}
+.tlv summary::-webkit-details-marker{display:none}
+.tlv.th .tsum{cursor:default;border-top:0;font-size:12px;color:var(--meta);padding-top:2px}
+.tlv summary:hover{background:var(--p0)}
+.tlv[open] summary{background:var(--p0)}
+.tlv .tn{display:flex;align-items:center;gap:6px;min-width:0}
+.tlv .tc{text-align:center}
+.tlv .tl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tlb{padding:4px 6px 10px 40px;display:grid;gap:4px;min-width:760px}
+.tlr{display:flex;align-items:center;gap:8px;font-size:13px}
+.tlr .tlrs{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 놀금 */
+.ngc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.ngo{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;background:var(--card)}
+.ngo.on{border-color:var(--p4);background:var(--p0)}
+.ngh{display:flex;align-items:center;gap:6px}
+.ngw{display:flex;flex-wrap:wrap;gap:4px;min-height:24px}
+.ngo .mact{margin:0;justify-content:flex-start}
+.nglog{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.nglog .l{margin-bottom:4px}
+.nglr{font-size:13px;padding:5px 0;border-bottom:1px solid var(--line)}
+.nglr:last-child{border-bottom:0}
+.ngset{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+@media(max-width:600px){.ngc{grid-template-columns:1fr}}
