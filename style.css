@@ -693,3 +693,62 @@ input[type=date].f,.rtbl td input[type=date]{padding-right:12px}
 .mtli:hover{background:var(--p0)}
 .mtn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:760px){.mtbtn{font-size:0;padding:0 10px}.mtbtn .i{font-size:14px}}
+/* v22 업무 카드 왼쪽 굵은 선 없애기 (LUX 12/22) */
+.mtc,.mtc.gone{border-left:1px solid var(--line)}
+.mtc:hover{border-color:var(--p4)}
+/* v22 채팅 입력: 한 줄 입력창, 업무 불러오기·보내기와 같은 높이 */
+.mcomp{align-items:center}
+.mcomp .pkin{align-self:center}
+.mcomp textarea{height:40px;min-height:40px;max-height:40px;padding:9px 12px;line-height:20px;overflow-y:auto;white-space:pre-wrap}
+.mcomp .btn,.mcomp .mtbtn{height:40px}
+/* v22 채팅 @부르기·이모티콘 */
+.mtin{flex:1;display:flex}
+.mtin textarea{flex:1;width:100%}
+.mcomp .mentbox{left:0;width:max-content}
+.embtn{width:40px;padding:0;justify-content:center;font-size:18px}
+.mcomp .embox{left:auto;right:0;width:auto}
+.emgrid{display:grid;grid-template-columns:repeat(10,32px);gap:2px}
+@media (max-width:560px){.emgrid{grid-template-columns:repeat(7,32px)}}
+.emb{width:32px;height:32px;border:0;background:none;border-radius:8px;font-size:20px;line-height:1;cursor:pointer;padding:0}
+.emb:hover{background:var(--p0)}
+.picker.pop[hidden]{display:none}
+.emtabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.emt{border:1px solid var(--line);background:var(--card);border-radius:99px;height:28px;padding:0 10px;font:inherit;font-size:12px;font-weight:600;color:var(--t2);cursor:pointer;white-space:nowrap}
+.emt[aria-selected="true"]{border-color:var(--p5);background:var(--p1);color:var(--p7)}
+.emgrid{max-height:240px;overflow-y:auto}
+.mcomp .embox{width:min(380px,calc(100vw - 40px))}
+/* PC 알림 사용법 */
+.pcg{font-size:13px;color:var(--t2);line-height:1.6}
+.pcg .h3{margin:14px 0 4px;font-size:13px;color:var(--t1)}
+.pcg .h3:first-child{margin-top:4px}
+.pcg ol,.pcg ul{margin:0;padding-left:20px}
+.pcg li{margin:2px 0}
+.pcg b{color:var(--t1)}
+.pcgd{margin:4px 0 10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--p0)}
+.pcgd summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--p7)}
+/* v22 켜기·끄기 토글 스위치 (보라 = 켜짐, 회색 = 꺼짐) */
+input.tg{-webkit-appearance:none;appearance:none;flex:none;width:40px;height:22px;border-radius:99px;background:#A9A6BC;position:relative;cursor:pointer;margin:0;transition:background .15s;border:0;vertical-align:middle}
+input.tg::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+input.tg:checked{background:var(--p5)}
+input.tg:checked::after{transform:translateX(18px)}
+input.tg:focus-visible{outline:2px solid var(--p4);outline-offset:2px}
+input.tg:disabled{opacity:.5;cursor:default}
+.vmi input.tg,.krow input.tg{width:34px;height:20px}.vmi input.tg::after,.krow input.tg::after{width:14px;height:14px}.vmi input.tg:checked::after,.krow input.tg:checked::after{transform:translateX(14px)}
+.vmi{justify-content:space-between;flex-direction:row-reverse}
+.feat label{gap:8px}
+.autosw input.tg{width:40px;height:22px}
+.pcset{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0 4px}
+.tgrow{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-size:14px}
+.tgrow.s{font-size:13px;color:var(--t2);padding:6px 0 0 2px}
+.pckinds{margin-top:6px;padding-top:4px;border-top:1px solid var(--line)}
+.tgt{display:flex;flex-direction:column;gap:1px;min-width:0}
+.tgt b{font-size:13px;color:var(--t1)}
+.tgt .note{font-size:12px;line-height:1.4}
+.tgrow.s{padding:8px 0 0 2px}
+.pchd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+.pcall{display:inline-flex;gap:6px}
+.pckinds{margin-top:8px}
+.pch3{margin:18px 0 6px;font-size:14px;color:var(--t1)}
+.pch3 .note{font-weight:400;font-size:12px}
+.pcset>.tgrow{padding-bottom:8px;border-bottom:1px solid var(--line)}
+.pcset .pckinds{border-top:0;margin-top:0;padding-top:0}

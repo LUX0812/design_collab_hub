@@ -442,7 +442,13 @@ function spTree() {
     }).join('') : ''}`; }).join('')}</div>`;
 }
 /* PC 알림 (12/22 LUX): 보드 탭이 열려 있을 때 윈도우 오른쪽 아래로 알려요. 각자 한 번 알림을 허용해야 해요. */
-const PCN = { seen: null, notes: null, ok: () => typeof Notification !== 'undefined' && Notification.permission === 'granted' };
+const PCN = { seen: null, notes: null, ok: () => pcGranted() && PCK.some(([k]) => pcPref()[k]) };
+const pcGranted = () => typeof Notification !== 'undefined' && Notification.permission === 'granted';
+/* PC 알림 켜고 끄기 (12/22 LUX): 종류별 스위치 + 모두 켜기·끄기, 이 브라우저에 저장. 브라우저 허용은 처음 켤 때만 물어요 */
+const PCK = [['notice', '공지', '새 공지가 올라오면 알려요'], ['work', '업무', '내게 업무가 배정되거나, 내 업무가 완료로 바뀌면 알려요'], ['confirm', '컨펌', '컨펌 요청이 오거나, 내 시안의 컨펌·수정 결과가 나오면 알려요'], ['leave', '휴가·놀금', '휴가가 승인·반려되거나, 놀금 배치가 끝나면 알려요'], ['chat', '팀 채팅', '내가 들어간 대화방에 새 메시지가 오면 알려요']];
+function pcPref() { let v = null; try { v = JSON.parse(localStorage.getItem('pcpref') || 'null'); } catch (_) {} const d = { on: true, notice: true, work: true, confirm: true, leave: true, chat: true }; return v && typeof v === 'object' ? { ...d, ...v } : d; }
+const pcSet = (k, v) => { const p = pcPref(); p[k] = v; try { localStorage.setItem('pcpref', JSON.stringify(p)); } catch (_) {} };
+const pcKind = a => a.kind === 'leave' || a.kind === 'ngdone' ? 'leave' : ['review', 'confirm', 'fix'].includes(a.kind) ? 'confirm' : 'work';
 const pcWant = a => (a.targets || []).includes(S.me) && a.kind === 'ngdone' || (a.targets || []).includes(S.me) && a.actor !== S.me && (
   ['assign', 'review', 'confirm', 'fix'].includes(a.kind) || (a.kind === 'stage' && /→ 완료/.test(a.text || '')) || (a.kind === 'leave' && /승인|반려/.test(a.text || '')));
 function pcCheck() {
@@ -453,17 +459,25 @@ function pcCheck() {
   fresh.forEach(a => PCN.seen.add(a.id)); nn.forEach(n => PCN.notes.add(n.id));
   if (!PCN.ok()) return;
   const show = (title, body, tag, fn) => { try { const n = new Notification(title, { body: String(body || '').slice(0, 140), tag }); n.onclick = () => { window.focus(); fn && fn(); n.close(); }; } catch (_) {} };
-  fresh.filter(pcWant).slice(0, 3).forEach(a => show(a.kind === 'ngdone' ? '놀금 배치가 끝났어요' : setting().team_name || '디자인 업무 보드', a.kind === 'ngdone' ? String(a.text || '').split('\n\n')[0].split('\n').slice(1).join(' ') : a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }));
-  nn.filter(n => n.kind === 'notice' && n.author !== S.me).slice(0, 2).forEach(n => show('새 공지 · ' + (setting().team_name || ''), n.title, 'n' + n.id, () => go('notice')));
-  nm.filter(m => m.author !== S.me && (S.view !== 'msg' || document.hidden || (curRoom() || {}).id !== m.room_id)).slice(-2).forEach(m => { const rm = (D.chat_rooms || []).find(x => x.id === m.room_id); show((rm ? rm.name : '팀 채팅') + ' · ' + M(m.author).name, m.body, 'm' + m.id, () => { S.room = m.room_id; go('msg'); }); });
+  const pf = pcPref();
+  fresh.filter(a => pcWant(a) && pf[pcKind(a)]).slice(0, 3).forEach(a => show(a.kind === 'ngdone' ? '놀금 배치가 끝났어요' : setting().team_name || '디자인 업무 보드', a.kind === 'ngdone' ? String(a.text || '').split('\n\n')[0].split('\n').slice(1).join(' ') : a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }));
+  if (pf.notice) nn.filter(n => n.kind === 'notice' && n.author !== S.me).slice(0, 2).forEach(n => show('새 공지 · ' + (setting().team_name || ''), n.title, 'n' + n.id, () => go('notice')));
+  if (pf.chat) nm.filter(m => m.author !== S.me && (S.view !== 'msg' || document.hidden || (curRoom() || {}).id !== m.room_id)).slice(-2).forEach(m => { const rm = (D.chat_rooms || []).find(x => x.id === m.room_id); show((rm ? rm.name : '팀 채팅') + ' · ' + M(m.author).name, m.body, 'm' + m.id, () => { S.room = m.room_id; go('msg'); }); });
 }
-async function pcAsk() {
+async function pcAsk(after) {
   if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
-  const r = await Notification.requestPermission(); try { localStorage.setItem('pcn', '1'); } catch (_) {}
+  const r = await Notification.requestPermission(); try { localStorage.setItem('pcn', '1'); } catch (_) {} if (r === 'granted') { pcSet('on', true); if (after) after(); }
   toast(r === 'granted' ? 'PC 알림을 켰어요. 보드 탭이 열려 있으면 알려 드려요' : '알림이 꺼져 있어요. 브라우저 주소창 왼쪽 자물쇠에서 알림을 허용해 주세요'); render();
 }
+/* PC 알림 사용법 (12/22 LUX "알림 메세지 설정 사용법 넣어줘") */
+const pcGuide = () => `<div class="pcg">
+  <h3 class="h3">켜는 법</h3><ol><li>보드 위쪽 안내의 <b>알림 켜기</b>를 누르거나, 내 정보 &gt; PC 알림에서 <b>일괄 설정</b>이나 받고 싶은 종류의 스위치를 켜요.</li><li>브라우저가 알림을 보내도 되는지 물으면 <b>허용</b>을 눌러요.</li><li>윈도우에서는 화면 오른쪽 아래에 알림이 떠요. 알림을 누르면 그 화면으로 바로 가요.</li></ol>
+  <h3 class="h3">이런 때 알려 드려요</h3><ul><li>새 공지가 올라왔을 때</li><li>내게 업무가 배정됐을 때</li><li>컨펌 요청이 오거나 컨펌 결과가 나왔을 때</li><li>휴가가 승인·반려됐을 때, 놀금 배치가 끝났을 때</li><li>팀 채팅에 새 메시지가 왔을 때 (내가 들어간 방만)</li></ul>
+  <h3 class="h3">끄거나 골라 받기</h3><ul><li>내 정보 &gt; PC 알림에 공지·업무·컨펌·휴가·놀금·팀 채팅 스위치가 따로 있어서, 받고 싶은 것만 켜 둘 수 있어요.</li><li>맨 위 <b>일괄 설정</b> 스위치로 모든 알림을 한 번에 켜고 꺼요. 모두 끄면 이 브라우저에서는 알림이 뜨지 않아요.</li><li>설정은 쓰는 컴퓨터의 브라우저마다 따로 저장돼요.</li></ul>
+  <h3 class="h3">꼭 알아 두세요</h3><ul><li>보드 탭이 열려 있을 때만 알림이 와요. 탭을 닫으면 오지 않아요. 다른 탭을 보고 있어도 보드 탭만 열려 있으면 돼요.</li><li>알림을 못 봤어도 왼쪽 메뉴 빨간 점과 알림함에 그대로 남아 있어요.</li></ul>
+  <h3 class="h3">알림이 안 뜰 때</h3><ol><li>브라우저 주소창 왼쪽 자물쇠(또는 설정 아이콘)를 눌러 <b>알림</b>을 <b>허용</b>으로 바꾸고 새로고침해요.</li><li>윈도우 <b>설정 &gt; 시스템 &gt; 알림</b>에서 알림이 켜져 있고, 쓰는 브라우저(크롬·엣지)도 켜져 있는지 봐요.</li><li>윈도우 <b>방해 금지</b>(집중 지원)가 켜져 있으면 꺼요.</li><li>맥은 <b>시스템 설정 &gt; 알림</b>에서 브라우저 알림을 허용해요.</li></ol></div>`;
 const pcBanner = () => typeof Notification !== 'undefined' && Notification.permission === 'default' && !(() => { try { return localStorage.getItem('pcn'); } catch (_) { return '1'; } })()
-  ? `<div class="banner">PC 알림을 켜면 보드 탭이 열려 있을 때 새 공지, 내게 배정된 업무, 컨펌 요청·결과, 휴가 결과를 윈도우 알림으로 알려 드려요. <button class="btn s pr" data-a="pcnoti">알림 켜기</button> <button class="btn s gh" data-a="pcnlater">다음에</button></div>` : '';
+  ? `<div class="banner">PC 알림을 켜면 보드 탭이 열려 있을 때 새 공지, 내게 배정된 업무, 컨펌 요청·결과, 휴가·놀금 결과, 팀 채팅 새 메시지를 윈도우 알림으로 알려 드려요. <button class="btn s pr" data-a="pcnoti">알림 켜기</button> <button class="btn s so" data-a="pcguide">사용법</button> <button class="btn s gh" data-a="pcnlater">다음에</button></div>` : '';
 function msgScroll() { const l = document.getElementById('mlist'); if (l) l.scrollTop = l.scrollHeight; }
 function render() {
   mergeAllow(); pcCheck(); if (S.phase === 'app') dotVisit(S.view);
@@ -657,8 +671,8 @@ function card(t) {
 function viewPlusB() {
   const on = bcfg();
   return `<span class="vplus"><button class="fc" data-a="vplus" aria-expanded="${!!S.vmenu}">View+</button>${S.vmenu ? `<div class="vmenu" role="menu"><div class="note">카드에 보일 항목 고르기</div>
-    <label class="vmi dis"><input type="checkbox" checked disabled> 업무명</label>
-    ${BCOLS.map(([k, n]) => `<label class="vmi"><input type="checkbox" data-bcol="${k}"${on.includes(k) ? ' checked' : ''}> ${n}</label>`).join('')}
+    <label class="vmi dis"><input type="checkbox" class="tg" checked disabled> 업무명</label>
+    ${BCOLS.map(([k, n]) => `<label class="vmi"><input type="checkbox" class="tg" data-bcol="${k}"${on.includes(k) ? ' checked' : ''}> ${n}</label>`).join('')}
     <button class="btn s gh" data-a="breset">처음 설정으로</button></div>` : ''}</span>`;
 }
 function boardView() {
@@ -682,8 +696,8 @@ const lcolsOn = () => { const c = lcfg(); return ['who', ...c.order].filter(k =>
 function viewPlus() {
   const c = lcfg();
   return `<span class="vplus"><button class="fc" data-a="vplus" aria-expanded="${!!S.vmenu}">View+</button>${S.vmenu ? `<div class="vmenu" role="menu"><div class="note">보일 열 고르기</div>
-    <label class="vmi dis"><input type="checkbox" checked disabled> 업무명</label>
-    ${['who', ...c.order].map(k => `<label class="vmi"><input type="checkbox" data-lcol="${k}"${c.on.includes(k) ? ' checked' : ''}> ${LCOLS[k][0]}</label>`).join('')}
+    <label class="vmi dis"><input type="checkbox" class="tg" checked disabled> 업무명</label>
+    ${['who', ...c.order].map(k => `<label class="vmi"><input type="checkbox" class="tg" data-lcol="${k}"${c.on.includes(k) ? ' checked' : ''}> ${LCOLS[k][0]}</label>`).join('')}
     <div class="note">머리줄에서 열 이름을 끌어 순서를 바꿔요. 업무명·담당은 맨 앞에 고정돼요.</div><button class="btn s gh" data-a="lreset">처음 설정으로</button></div>` : ''}</span>`;
 }
 function lcell(k, t) {
@@ -908,7 +922,7 @@ VIEWS.leave = () => {
   const apprBody = qLv.map(l => qCard('휴가 신청', '', l.user_id, l.type, `${lvRange(l)} · ${num(leaveDays(l))}일`, `${rr(l.id).reason ? `<div class="rs">사유: ${esc(rr(l.id).reason)}</div>` : ''}${warns(l).map(w => `<div class="wtxt">${esc(w)}</div>`).join('')}`, `<button class="btn s" data-lvno="${l.id}">반려</button><button class="btn s pr" data-lvok="${l.id}">승인</button>`)).join('')
     + qCancel.map(l => qCard('취소 요청', 'warn', l.user_id, l.type, `${lvRange(l)} · 승인됐던 휴가`, `${rr(l.id).cancel_reason ? `<div class="rs">취소 사유: ${esc(rr(l.id).cancel_reason)}</div>` : ''}`, `<button class="btn s" data-lvcno="${l.id}">취소 반려</button><button class="btn s pr" data-lvcok="${l.id}">취소 승인</button>`)).join('')
     + qOt.map(o => { const c = otCalc(o.work_date, o.start_hour, o.end_hour); return qCard('야근·특근', 'ot', o.user_id, null, `${fmtW(o.work_date)} ${o.start_hour}시~${o.end_hour <= o.start_hour ? '다음 날 ' : ''}${o.end_hour}시`, `<div class="rs">${esc(otLabel(c))} → 대체휴가 <b>${num(o.comp_days ?? c.days)}일</b></div>${o.note ? `<div class="rs">${esc(o.note)}</div>` : ''}`, `<button class="btn s" data-otno="${o.id}">반려</button><button class="btn s pr" data-otok="${o.id}">승인</button>`); }).join('');
-  const autoSw = `<label class="autosw" title="켜면 팀원·파트장의 새 휴가 신청이 바로 승인돼요. 취소 요청과 야근·특근은 지금처럼 승인해요."><input type="checkbox" id="autoLv" ${feat('autoLeave') ? 'checked' : ''}><span>휴가 자동 승인</span></label>`;
+  const autoSw = `<label class="autosw" title="켜면 팀원·파트장의 새 휴가 신청이 바로 승인돼요. 취소 요청과 야근·특근은 지금처럼 승인해요."><input type="checkbox" class="tg" id="autoLv" ${feat('autoLeave') ? 'checked' : ''}><span>휴가 자동 승인</span></label>`;
   const strip = isManager() ? (qN ? `<div class="panel qpanel"><div class="ph"><h2>승인 기다리는 신청</h2><span class="pill bad">${qN}건</span><span class="m">관리자·팀장만 보여요</span>${isOwner() ? autoSw : ''}</div><div class="qrow">${apprBody}</div></div>` : `<div class="panel qpanel slim"><div class="ph"><h2>승인 기다리는 신청</h2><span class="m">없어요</span>${isOwner() ? autoSw : ''}</div></div>`) : '';
   // 팀장 전용: 팀원별 남은 휴가와 쓴 날짜 (사유·대체휴가는 서버에서도 팀장만 읽어요)
   const teamUse = isManager() ? (() => {
@@ -982,6 +996,21 @@ VIEWS.notice = () => {
    방 관리자: 이름·초대 바꾸기, 방 지우기(메시지도 지워짐), 아무 메시지 지우기. 초대된 사람: 내 메시지 지우기, 방 나가기.
    @이름을 쓰면 그 방 사람에게 알림함으로 알려요. 평가 자료는 여기 오지 않아요. */
 const MSG_MAX = 2000;
+const EMOJI = {
+  '표정': '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😝 🤗 🤭 🫢 🤫 🤔 🫡 🤐 🤨 😐 😑 😶 🫥 😏 😒 🙄 😬 😮‍💨 😌 😔 😪 😴 😷 🤒 🥵 🥶 🥴 😵 🤯 🥳 😎 🤓 🧐 😕 🫤 😟 🙁 😮 😯 😲 😳 🥺 🥹 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 🤡 👻 👽 🤖 💩'.split(' '),
+  '손·사람': '👍 👎 👏 🙌 🫶 👐 🤲 🙏 🤝 💪 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 ✍️ 💅 🙋 🙆 🙅 🤷 🤦 🙇 💁 🏃 🚶 🧑‍💻 🧑‍🎨 👀 👁️ 🧠'.split(' '),
+  '하트': '❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 🩷 🩵 💕 💞 💓 💗 💖 💘 💝 💟 ❣️ 💔 ❤️‍🔥 ❤️‍🩹 💋 💯 💢 💥 💫 💦 💨 💬 💭 💤'.split(' '),
+  '축하·사물': '🎉 🎊 🥳 🎁 🎈 🎂 🏆 🥇 🏅 🎯 ✨ ⭐ 🌟 🔥 ⚡ 🌈 ☀️ 🌙 ☁️ ❄️ ☔ 📌 📎 ✏️ 🖌️ 🎨 🖼️ 💻 🖥️ 📱 ⌨️ 🖱️ 📷 📅 📆 ⏰ ⏳ 📝 📄 📁 📊 📈 📉 🔍 🔑 🔒 💡 📢 📣 🔔 💰 ☕ 🍵 🧋 🍺 🍻 🥂 🍕 🍔 🍟 🍗 🍜 🍣 🍰 🍩 🍪 🍫 🍎 🍓'.split(' '),
+  '동물': '🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐔 🐧 🐦 🐤 🦆 🦉 🐺 🐴 🦄 🐝 🦋 🐌 🐢 🐍 🐙 🐬 🐳 🐟 🦀 🌸 🌷 🌹 🌻 🌼 🍀 🌿 🌵 🌳'.split(' '),
+  '기호': '✅ ☑️ ✔️ ❌ ❎ ⭕ ❗ ❓ ‼️ ⁉️ ⚠️ 🚫 ⛔ 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🔺 🔻 ➡️ ⬅️ ⬆️ ⬇️ 🔄 🔁 ➕ ➖ ✖️ 🆗 🆕 🆙 🔝 🆘 ℹ️ 🔟 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣'.split(' ') };
+const EMOJI_T = Object.keys(EMOJI);
+const emGrid = k => EMOJI[k].map(x => `<button type="button" class="emb" data-emo="${x}" aria-label="${x}">${x}</button>`).join('');
+/* @부르기: 입력칸에서 @(또는 ＠) 뒤 글자로 그 방 사람을 찾아 띄워요. 화면 전체를 다시 그리지 않고 상자만 바꿔요. */
+function mentState(ta) { const pre = ta.value.slice(0, ta.selectionStart), m = pre.match(/(^|\s)[@＠]([^\s@＠]{0,12})$/); if (!m) return null; const r = curRoom(); if (!r) return null; const q = m[2]; const l = roomPeople(r).filter(u => u !== S.me).map(u => M(u)).filter(p => p && p.name && (!q || p.name.includes(q))); return { q, start: pre.length - q.length - 1, l }; }
+function mentShow(ta) { const box = document.getElementById('mentBox'); if (!box) return; const st = mentState(ta); if (!st || !st.l.length) { box.hidden = true; S.ment = null; return; } S.ment = st; S.mentI = Math.min(S.mentI || 0, st.l.length - 1);
+  box.innerHTML = `<div class="note" style="margin-bottom:6px">이 방 사람 부르기</div><div class="pkgrid">${st.l.map((p, i) => `<button type="button" class="pkc" data-ment="${esc(p.name)}" aria-pressed="${i === S.mentI}">${av(p.user_id, 's')}<span class="wn">${esc(p.name)}</span></button>`).join('')}</div>`; box.hidden = false; }
+function mentPick(name) { const ta = document.getElementById('msgT'), st = S.ment; if (!ta || !st) return; const a = ta.value.slice(0, st.start), b = ta.value.slice(ta.selectionStart); ta.value = a + '@' + name + ' ' + b; const c = (a + '@' + name + ' ').length; ta.focus(); ta.setSelectionRange(c, c); S.ment = null; S.mentI = 0; const box = document.getElementById('mentBox'); if (box) box.hidden = true; }
+function insAt(ta, t) { const s0 = ta.selectionStart ?? ta.value.length, e0 = ta.selectionEnd ?? s0; ta.value = ta.value.slice(0, s0) + t + ta.value.slice(e0); const c = s0 + t.length; ta.focus(); ta.setSelectionRange(c, c); }
 const linkify = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
 const rooms = () => (D.chat_rooms || []).filter(r => r.created_by === S.me || (r.members || []).includes(S.me)).sort((a, b) => (a.sort || 0) - (b.sort || 0) || String(a.created_at).localeCompare(String(b.created_at)));
 const curRoom = () => { const l = rooms(); return l.find(r => r.id === S.room) || l[0] || null; };
@@ -1023,7 +1052,7 @@ VIEWS.msg = () => {
       <span class="a">${adm ? `<button class="btn s so" data-a="roomedit">이름·초대 바꾸기</button><button class="btn s gh dgt" data-a="roomdel">방 지우기</button>` : `<button class="btn s gh" data-a="roomleave">나가기</button>`}</span></div>
     <div class="mlist" id="mlist">${all.length > lim ? `<div class="mmore"><button class="btn s gh" data-a="msgmore">이전 메시지 더 보기</button></div>` : ''}${rows || '<div class="empty">아직 메시지가 없어요. 첫 메시지를 남겨 보세요.</div>'}</div>
     ${S.msgTask && T(S.msgTask) ? `<div class="mtatt"><span class="note">보낼 업무</span>${mtCard(S.msgTask)}<button type="button" class="x" data-a="mtclear" aria-label="업무 빼기">${ic('x')}</button></div>` : ''}
-    <form id="msgForm" class="mcomp"><span class="pkin"><button type="button" class="btn so mtbtn" data-a="mtopen" aria-expanded="${!!S.mtOpen}" title="업무를 골라 카드로 보내요">${ic('list')}업무 불러오기</button>${S.mtOpen ? mtPick() : ''}</span><textarea id="msgT" rows="2" maxlength="${MSG_MAX}" placeholder="메시지 입력 · Enter 보내기, Shift+Enter 줄바꿈 · @이름으로 부르기"></textarea><button class="btn pr">보내기</button></form></div>`;
+    <form id="msgForm" class="mcomp"><span class="pkin"><button type="button" class="btn so mtbtn" data-a="mtopen" aria-expanded="${!!S.mtOpen}" title="업무를 골라 카드로 보내요">${ic('list')}업무 불러오기</button>${S.mtOpen ? mtPick() : ''}</span><span class="pkin mtin"><textarea id="msgT" rows="1" maxlength="${MSG_MAX}" placeholder="메시지 입력 · Enter 보내기, Shift+Enter 줄바꿈 · @이름으로 부르기" autocomplete="off"></textarea><div class="picker pop mentbox" id="mentBox" hidden></div></span><span class="pkin"><button type="button" class="btn so embtn" data-a="emopen" title="표정 이모티콘" aria-label="표정 이모티콘 넣기">😊</button><div class="picker pop embox" id="emBox" hidden><div class="emtabs" role="tablist">${EMOJI_T.map((k, i) => `<button type="button" class="emt" data-emt="${esc(k)}" aria-selected="${i === 0}">${EMOJI[k][0]} ${esc(k)}</button>`).join('')}</div><div class="emgrid" id="emGrid">${emGrid(EMOJI_T[0])}</div></div></span><button class="btn pr">보내기</button></form></div>`;
 };
 VIEWS.assets = () => {
   if (S.acat !== '전체' && !acats().includes(S.acat)) S.acat = '전체';
@@ -1062,9 +1091,9 @@ VIEWS.team = () => {
     <div class="dsum"><div class="dsumr dsumh note"><span></span><span>사이트</span><span>하위 부서</span><span>담당자</span><span>업무 대체자</span></div>
     ${dTree().map(s => { const x = dInfo(s.n); return `<div class="dsumr" draggable="true" data-rd="d|${esc(s.n)}" title="끌어서 순서 바꾸기"><span class="dgrip" aria-hidden="true">⋮⋮</span><span>${tag(s.n)}</span><span>${s.subs.length ? `<span class="dsubs">${s.subs.map(b => esc(b)).join(' · ')}</span>` : '<span class="note">-</span>'}</span><span>${dAvs(dOwners(x))}</span><span>${dAvs(dBacks(x))}</span></div>`; }).join('') || '<p class="note">요청 부서가 없어요.</p>'}</div></div>
     <div class="sblk">
-    <label class="l">메뉴 보이기</label><div class="feat"><label><input type="checkbox" id="fReq" ${feat('req') ? 'checked' : ''}> 요청 접수함</label><label><input type="checkbox" id="fRev" ${feat('review') ? 'checked' : ''}> 시안 리뷰</label></div><p class="note">끄면 모든 사람의 왼쪽 메뉴에서 숨겨져요. 기존 기록은 그대로 남아요.</p>
-    <label class="l">컨펌자</label><div class="feat"><label><input type="checkbox" id="fConf" ${feat('confirm') ? 'checked' : ''}> 컨펌자 쓰기 (UI개선·UI신규 업무만)</label></div><p class="note">켜면 UI개선·UI신규 업무에서만 컨펌자를 고르고, 담당자보다 윗사람만 고를 수 있어요(팀원 → 팀장·파트장, 파트장 → 팀장). 팀장 본인 업무는 자동 통과예요.</p>
-    <label class="l">휴가 자동 승인</label><div class="feat"><label><input type="checkbox" id="fAuto" ${feat('autoLeave') ? 'checked' : ''}> 팀원·파트장의 새 휴가 신청을 바로 승인</label></div><p class="note">기본은 꺼짐이에요. 취소 요청과 야근·특근은 켜져 있어도 팀장이 승인해요.</p>
+    <label class="l">메뉴 보이기</label><div class="feat"><label><input type="checkbox" class="tg" id="fReq" ${feat('req') ? 'checked' : ''}> 요청 접수함</label><label><input type="checkbox" class="tg" id="fRev" ${feat('review') ? 'checked' : ''}> 시안 리뷰</label></div><p class="note">끄면 모든 사람의 왼쪽 메뉴에서 숨겨져요. 기존 기록은 그대로 남아요.</p>
+    <label class="l">컨펌자</label><div class="feat"><label><input type="checkbox" class="tg" id="fConf" ${feat('confirm') ? 'checked' : ''}> 컨펌자 쓰기 (UI개선·UI신규 업무만)</label></div><p class="note">켜면 UI개선·UI신규 업무에서만 컨펌자를 고르고, 담당자보다 윗사람만 고를 수 있어요(팀원 → 팀장·파트장, 파트장 → 팀장). 팀장 본인 업무는 자동 통과예요.</p>
+    <label class="l">휴가 자동 승인</label><div class="feat"><label><input type="checkbox" class="tg" id="fAuto" ${feat('autoLeave') ? 'checked' : ''}> 팀원·파트장의 새 휴가 신청을 바로 승인</label></div><p class="note">기본은 꺼짐이에요. 취소 요청과 야근·특근은 켜져 있어도 팀장이 승인해요.</p>
     <label class="l">업무 상태 색</label><div class="stc">${STAGES.map(([k, n]) => `<label class="stcl st-${k}"><input type="color" id="stc_${k}" value="${esc(stageHex(k))}" aria-label="${esc(n)} 색"><span>${esc(n)}</span></label>`).join('')}<button type="button" class="btn s gh" data-a="stcreset">기본 색으로</button></div>
     <label class="l" for="sH">회사 휴무일 (한 줄에 "YYYY-MM-DD 이름")</label><p class="note">2026~2027년 법정 공휴일과 대체공휴일은 이미 들어 있어요. 창립기념일 같은 회사 휴무일만 더해 주세요.</p><textarea id="sH" rows="5">${esc(hol)}</textarea></div>
     <div class="mact"><button class="btn pr">저장</button></div></form>` : ''}
@@ -1167,9 +1196,8 @@ function renderModal() {
       <div class="mact"><button type="button" class="btn" data-a="mclose">닫기</button><button class="btn dg">수정 요청 보내기</button></div></form>`;
   } else if (m.k === 'me') {
     const me = M(S.me), img = m.img === undefined ? me.avatar : m.img;
-    const pcs = typeof Notification === 'undefined' ? '이 브라우저는 지원하지 않아요' : Notification.permission === 'granted' ? '켜져 있어요' : Notification.permission === 'denied' ? '브라우저에서 막혀 있어요. 주소창 왼쪽 자물쇠에서 알림을 허용해 주세요' : '꺼져 있어요';
+    const pcs = typeof Notification === 'undefined' ? '이 브라우저는 지원하지 않아요' : Notification.permission === 'granted' ? (PCK.every(([k]) => pcPref()[k]) ? '모두 켜져 있어요' : PCK.some(([k]) => pcPref()[k]) ? '일부만 켜져 있어요' : '모두 꺼 두었어요') : Notification.permission === 'denied' ? '브라우저에서 막혀 있어요. 주소창 왼쪽 자물쇠에서 알림을 허용해 주세요' : '꺼져 있어요';
     body = `<form id="meForm"><h2>내 정보</h2>
-      <div class="rep"><span>PC 알림 <span class="note">· ${pcs}</span></span>${typeof Notification !== 'undefined' && Notification.permission === 'default' ? '<button type="button" class="btn s so" data-a="pcnoti">알림 켜기</button>' : ''}</div>
       <div class="mepic"><span class="av xl" style="--a:${esc(me.color || '#7C5CFA')}">${okImg(img) ? `<img src="${img}" alt="">` : esc((me.name || '?').slice(0, 1))}</span>
         <label class="btn s so" for="meImg">사진 바꾸기</label><input type="file" id="meImg" accept="image/png,image/jpeg,image/webp" class="vh">${okImg(img) ? '<button type="button" class="btn s gh" data-a="meimgdel">사진 빼기</button>' : ''}</div>
       <div class="fields"><div><label class="l" for="meN">이름</label><input class="f" id="meN" required maxlength="20" value="${esc(me.name)}"></div>
@@ -1178,6 +1206,10 @@ function renderModal() {
       ${S.realRole === 'owner' || BE.kind === 'demo' ? `<div><label class="l" for="meR">역할</label><input class="f" id="meR" readonly value="${ROLE_N[S.role] || '팀원1'}"></div>` : ''}</div>
       <label class="l" for="mePw">새 비밀번호 (바꿀 때만, 8자 이상)</label><input class="f" type="password" id="mePw" minlength="8" autocomplete="new-password" ${BE.kind === 'sb' ? '' : 'disabled placeholder="예시 화면에서는 바꾸지 않아요"'}>
       <p class="note">이메일과 역할은 팀장이 수파베이스 관리 화면에서 바꿔요.</p>
+      <h3 class="h3 pch3">PC 알림 <span class="note">· ${pcs}</span></h3>
+      <div class="pcset"><label class="tgrow"><span class="tgt"><b>일괄 설정</b><span class="note">모든 알림을 한 번에 켜고 꺼요</span></span><input type="checkbox" class="tg" data-pcall="tog" ${pcGranted() && PCK.every(([k]) => pcPref()[k]) ? 'checked' : ''} ${typeof Notification === 'undefined' ? 'disabled' : ''} aria-label="PC 알림 일괄 설정"></label>
+      <div class="pckinds">${PCK.map(([k, n, ds]) => `<label class="tgrow s"><span class="tgt"><b>${n}</b><span class="note">${ds}</span></span><input type="checkbox" class="tg" data-pck="${k}" ${pcGranted() && pcPref()[k] ? 'checked' : ''} ${typeof Notification === 'undefined' ? 'disabled' : ''} aria-label="${n} 알림"></label>`).join('')}</div></div>
+      <details class="pcgd"><summary>PC 알림 사용법 보기</summary>${pcGuide()}</details>
       <div class="mact">${BE.kind === 'sb' ? '<button type="button" class="btn gh" data-a="logout">로그아웃</button>' : ''}<button type="button" class="btn" data-a="mclose">닫기</button><button class="btn pr">저장</button></div></form>`;
   } else if (m.k === 'info') {
     body = `<h2>${esc(m.title)}</h2>${m.lines.map(x => `<p class="note" style="font-size:14px;color:var(--t2)">${esc(x)}</p>`).join('')}<div class="mact"><button class="btn pr" data-a="mclose">확인</button></div>`;
@@ -1190,9 +1222,11 @@ function renderModal() {
       <div class="dsubl">${x.subs.map((b, j) => `<span class="dsub"><input class="f" data-dsn="${i}.${j}" maxlength="20" value="${esc(b.n)}" placeholder="하위 부서 이름" aria-label="${esc(x.n)} 하위 부서 이름"><button type="button" class="btn s gh" data-dsdel="${i}.${j}" aria-label="${esc(b.n || '하위 부서')} 지우기">${ic('x')}</button></span>`).join('')}<button type="button" class="btn s gh" data-dsadd="${i}">${ic('plus')}하위 부서</button></div></div>`).join('')}
     <div class="addrow" style="margin-top:8px"><input class="f" id="dNew" maxlength="20" placeholder="새 사이트 이름"><button type="button" class="btn" data-a="dadd">추가</button></div>
     <h3 class="h3" style="margin-top:16px">업무 칩</h3><p class="note">새 업무를 만들 때 고르는 업무 성격이에요. "PC·모바일"을 켜면 PC시안과 모바일 시안 하위 업무가 자동으로 생겨요.</p>
-    ${m.kl.map((x, i) => `<div class="krow"><input class="f" data-kn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="칩 이름"><label class="note"><input type="checkbox" data-kp="${i}"${x.pcmo ? ' checked' : ''}> PC·모바일</label><button type="button" class="btn s gh" data-kdel="${i}" aria-label="${esc(x.n)} 지우기">${ic('x')}</button></div>`).join('')}
+    ${m.kl.map((x, i) => `<div class="krow"><input class="f" data-kn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="칩 이름"><label class="note"><input type="checkbox" class="tg" data-kp="${i}"${x.pcmo ? ' checked' : ''}> PC·모바일</label><button type="button" class="btn s gh" data-kdel="${i}" aria-label="${esc(x.n)} 지우기">${ic('x')}</button></div>`).join('')}
     <div class="addrow" style="margin-top:8px"><input class="f" id="kNew" maxlength="20" placeholder="새 업무 칩 이름"><button type="button" class="btn" data-a="kadd">추가</button></div>
     <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="dsave">저장</button></div>`;
+  } else if (m.k === 'pcguide') {
+    body = `<h2>PC 알림 사용법</h2>${pcGuide()}<div class="mact">${typeof Notification !== 'undefined' && Notification.permission === 'default' ? '<button class="btn pr" data-a="pcnoti">알림 켜기</button>' : ''}<button class="btn" data-a="mclose">닫기</button></div>`;
   } else if (m.k === 'room') {
     const ppl = people().filter(p => p.user_id !== S.me);
     body = `<h2>${m.id ? '대화방 이름·초대 바꾸기' : '대화방 만들기'}</h2><p class="note">만든 사람이 방 관리자예요. 초대한 사람만 이 방을 보고 채팅할 수 있어요.</p>
@@ -1372,8 +1406,9 @@ async function setWho(ctx, list, removed) {
 const val = id => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
 const go = v => { S.view = v === 'cal' ? 'work' : v; if (v === 'cal') S.tab = 'calendar'; else if (v === 'work' && S.tab === 'calendar') S.tab = 'board'; S.open = null; render(); window.scrollTo(0, 0); };
 document.addEventListener('click', async e => {
+  { const eb = document.getElementById('emBox'); if (eb && !eb.hidden && !e.target.closest('.embox,.embtn')) eb.hidden = true; const mb = document.getElementById('mentBox'); if (mb && !mb.hidden && !e.target.closest('.mentbox,#msgT')) { mb.hidden = true; S.ment = null; } }
   if (S.vmenu && !e.target.closest('.vplus')) { S.vmenu = false; render(); }
-  const el = e.target.closest('[data-y1],[data-ddel],[data-msgdel],[data-mtpick],[data-roomed],[data-room],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
+  const el = e.target.closest('[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
   const d = el.dataset;
   if (d.y1) { if (!isManager()) return; const [sid, y] = d.y1.split('|'); S.modal = { k: 'y1', sid, y }; return render(); }
@@ -1465,6 +1500,17 @@ document.addEventListener('click', async e => {
   if (d.nedit) { const n = D.notices.find(x => x.id === d.nedit); S.nedit = n.id; S.natt = people().filter(p => (n.attendees || '').split(/[,\s·]+/).includes(p.name)).map(p => p.user_id); render(); $('#nT')?.focus(); return; }
   if (d.natt) { S.natt = (S.natt || []).includes(d.natt) ? S.natt.filter(x => x !== d.natt) : [...(S.natt || []), d.natt]; el.classList.toggle('on'); el.setAttribute('aria-pressed', S.natt.includes(d.natt)); return; }
   if (d.nread) return BE.ups('notice_reads', { notice_id: d.nread, user_id: S.me, read_at: new Date().toISOString() }, ['notice_id', 'user_id']);
+  if (d.pck || d.pcall !== undefined) {
+    const all = d.pcall !== undefined, val = all ? (d.pcall === 'tog' ? !(pcGranted() && PCK.every(([k]) => pcPref()[k])) : d.pcall === '1') : !(pcGranted() && pcPref()[d.pck]);
+    const apply = () => { if (all) PCK.forEach(([k]) => pcSet(k, val)); else pcSet(d.pck, val); if (!S.modal || S.modal.k !== 'me') { S.modal = { k: 'me' }; } render(); toast(all ? (val ? 'PC 알림을 모두 켰어요' : 'PC 알림을 모두 껐어요. 이 브라우저에서는 알림이 뜨지 않아요') : `${PCK.find(([k]) => k === d.pck)[1]} 알림을 ${val ? '켰어요' : '껐어요'}`); };
+    if (!val) return apply();
+    if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
+    if (Notification.permission === 'denied') { toast('브라우저에서 알림이 막혀 있어요. 주소창 왼쪽 자물쇠에서 알림을 허용한 뒤 다시 켜 주세요'); return render(); }
+    if (Notification.permission === 'default') { if (!all) PCK.forEach(([k]) => pcSet(k, k === d.pck)); return pcAsk(apply); }
+    return apply(); }
+  if (d.ment) return mentPick(d.ment);
+  if (d.emt) { const g = $('#emGrid'); if (g && EMOJI[d.emt]) { g.innerHTML = emGrid(d.emt); g.scrollTop = 0; document.querySelectorAll('.emt').forEach(x => x.setAttribute('aria-selected', x.dataset.emt === d.emt)); } return; }
+  if (d.emo) { const ta = $('#msgT'); if (ta) insAt(ta, d.emo); const b = $('#emBox'); if (b) b.hidden = true; return; }
   if (d.mtpick) { S.msgTask = d.mtpick; S.mtOpen = false; render(); const i = $('#msgT'); if (i) i.focus(); return; }
   if (d.roomed) return roomEdit((D.chat_rooms || []).find(x => x.id === d.roomed));
   if (d.room) { S.room = d.room; S.msgMore = 0; try { localStorage.setItem('room', d.room); } catch (_) {} go('msg'); setTimeout(msgScroll, 0); return; }
@@ -1492,10 +1538,12 @@ async function act(a, el) {
   if (a === 'acedit' && isOwner()) { const l = acats().filter(c => c !== ACAT_ETC); S.modal = { k: 'acats', list: l.map(c => ({ old: c, name: c })), gone: [] }; return render(); }
   if (a === 'deptedit') { if (!isOwner()) return; S.modal = { k: 'depts', dl: dTree().map(s => ({ old: s.n, n: s.n, ...dInfo(s.n), owners: [...dOwners(dInfo(s.n))], backups: [...dBacks(dInfo(s.n))], owner: undefined, backup: undefined, subs: s.subs.map(b => ({ old: b, n: b })) })), kl: kindList().map(k => ({ old: k.n, ...k })) }; return render(); }
   if (a === 'dadd' || a === 'kadd' || a === 'dsave') return deptEdit(a);
-  if (a === 'pcnoti') return pcAsk();
+  if (a === 'pcnoti') { if (S.modal && S.modal.k === 'pcguide') S.modal = null; return pcAsk(); }
+  if (a === 'pcguide') { S.modal = { k: 'pcguide' }; return render(); }
   if (a === 'pcnlater') { try { localStorage.setItem('pcn', '1'); } catch (_) {} toast('내 정보에서 언제든 켤 수 있어요'); return render(); }
   if (a === 'asave') { const m = S.modal; if (!m || m.k !== 'asset') return; const x = D.assets.find(y => y.id === m.id); if (!x || !(isLeader() || x.created_by === S.me)) return; const v = (($('#aEdN') || {}).value || '').trim(); if (v === (x.note || '')) return toast('바뀐 내용이 없어요'); if (await BE.upd('assets', { id: x.id }, { note: v || null })) toast('메모를 저장했어요'); return render(); }
   if (a === 'vplus') { S.vmenu = !S.vmenu; return render(); }
+  if (a === 'emopen') { const b = $('#emBox'); if (b) b.hidden = !b.hidden; return; }
   if (a === 'mtopen') { S.mtOpen = !S.mtOpen; S.mtq = ''; render(); if (S.mtOpen) setTimeout(() => { const i = $('#mtq'); if (i) i.focus(); }, 0); return; }
   if (a === 'mtclose') { S.mtOpen = false; return render(); }
   if (a === 'mtclear') { S.msgTask = null; return render(); }
@@ -1587,8 +1635,12 @@ document.addEventListener('change', e => {
 });
 const otSync = () => { S.ot = { d: val('otD'), s: ($('#otS') || {}).value ?? '', e: ($('#otE') || {}).value ?? '' }; const c = otCalc(S.ot.d, S.ot.s, S.ot.e), el = $('#otPrev'); if (el) el.innerHTML = c.h ? `${c.h}시간 (${esc(otLabel(c))}) → 대체휴가 <b>${num(c.days)}일</b>` : '날짜와 시간을 고르면 대체휴가가 계산돼요'; };
 document.addEventListener('toggle', e => { const c = e.target.dataset && e.target.dataset.card; if (!c) return; S.cards[c] = e.target.open; try { localStorage.setItem('cards', JSON.stringify(S.cards)); } catch (_) {} }, true);
-document.addEventListener('input', e => { if (e.target.id === 'mtq') { S.mtq = e.target.value; clearTimeout(S.mtt); S.mtt = setTimeout(render, 150); return; } if (['otD', 'otS', 'otE'].includes(e.target.id)) otSync(); if (e.target.id === 'q') { S.q = e.target.value; if (S.view !== 'work') { S.view = 'work'; S.tab = 'list'; } clearTimeout(S.qt); S.qt = setTimeout(render, 200); } });
-document.addEventListener('keydown', e => { if (e.target && e.target.id === 'msgT' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const f = $('#msgForm'); if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); return; } if (e.key === 'Enter' && e.target.dataset && e.target.dataset.aopen) { e.target.click(); return; } if (e.key === 'Escape') { if (S.modal) { S.modal = null; render(); } else if (S.open) { S.open = null; render(); } } if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('#q')?.focus(); } if (e.key === 'Enter' && e.target.classList.contains('lrow')) e.target.click(); });
+document.addEventListener('input', e => { if (e.target.id === 'msgT') { S.mentI = 0; return mentShow(e.target); } if (e.target.id === 'mtq') { S.mtq = e.target.value; clearTimeout(S.mtt); S.mtt = setTimeout(render, 150); return; } if (['otD', 'otS', 'otE'].includes(e.target.id)) otSync(); if (e.target.id === 'q') { S.q = e.target.value; if (S.view !== 'work') { S.view = 'work'; S.tab = 'list'; } clearTimeout(S.qt); S.qt = setTimeout(render, 200); } });
+document.addEventListener('keydown', e => { if (e.target && e.target.id === 'msgT' && S.ment && !e.isComposing) { const n = S.ment.l.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); S.mentI = ((S.mentI || 0) + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; return mentShow(e.target); }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return mentPick(S.ment.l[S.mentI || 0].name); }
+    if (e.key === 'Escape') { e.preventDefault(); S.ment = null; const b = document.getElementById('mentBox'); if (b) b.hidden = true; return; } }
+  if (e.target && e.target.id === 'msgT' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const f = $('#msgForm'); if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); return; } if (e.key === 'Enter' && e.target.dataset && e.target.dataset.aopen) { e.target.click(); return; } if (e.key === 'Escape') { if (S.modal) { S.modal = null; render(); } else if (S.open) { S.open = null; render(); } } if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('#q')?.focus(); } if (e.key === 'Enter' && e.target.classList.contains('lrow')) e.target.click(); });
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, t = S.open && T(S.open);
   S.skip = f.id; setTimeout(() => { if (S.skip === f.id) S.skip = null; }, 1500);
@@ -1630,7 +1682,7 @@ document.addEventListener('submit', async e => {
     case 'cmForm': { if (!t) return; const body = val('cmT'); const ment = people().filter(p => body.includes('@' + p.name)).map(p => p.user_id);
       const r = await BE.ins('comments', { task_id: t.id, author: S.me, body, mentions: ment });
       if (r) { if (ment.length) notify('mention', t.id, ment, `${M(S.me).name}님이 나를 멘션했어요 · ${t.title}: "${body.slice(0, 40)}"`); notify('comment', t.id, [...(t.assignees || []), t.confirmer].filter(x => !ment.includes(x)), `${M(S.me).name}님이 댓글을 남겼어요 · ${t.title}`); const a = $('#cmT'); if (a) a.value = ''; } return; }
-    case 'msgForm': { const ta = $('#msgT'), v = (ta.value || '').trim(), tk = S.msgTask && T(S.msgTask) ? S.msgTask : null; if (!v && !tk) return; if (v.length > MSG_MAX) return toast(`${MSG_MAX}자까지 쓸 수 있어요`);
+    case 'msgForm': { S.ment = null; const mb = $('#mentBox'); if (mb) mb.hidden = true; const ta = $('#msgT'), v = (ta.value || '').replace(/＠/g, '@').trim(), tk = S.msgTask && T(S.msgTask) ? S.msgTask : null; if (!v && !tk) return; if (v.length > MSG_MAX) return toast(`${MSG_MAX}자까지 쓸 수 있어요`);
       const room = curRoom(); if (!room) return;
       const r = await BE.ins('team_msgs', { room_id: room.id, author: S.me, body: v, ...(tk ? { task_id: tk } : {}) }); if (!r) return; const t2 = $('#msgT'); if (t2) t2.value = ''; S.msgTask = null;
       const men = people().filter(p => p.user_id !== S.me && roomPeople(room).includes(p.user_id) && v.includes('@' + p.name)).map(p => p.user_id);
