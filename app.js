@@ -471,9 +471,9 @@ function pcCheck() {
   if (!PCN.ok()) return;
   const show = (title, body, tag, fn) => { try { const n = new Notification(title, { body: String(body || '').slice(0, 140), tag }); n.onclick = () => { window.focus(); fn && fn(); n.close(); }; } catch (_) {} };
   const pf = pcPref();
-  fresh.filter(a => pcWant(a) && pf[pcKind(a)]).slice(0, 3).forEach(a => show(a.kind === 'ngdone' ? '놀금 배치가 끝났어요' : setting().team_name || '디자인 업무 보드', a.kind === 'ngdone' ? String(a.text || '').split('\n\n')[0].split('\n').slice(1).join(' ') : a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }));
-  if (pf.notice) nn.filter(n => n.kind === 'notice' && n.author !== S.me).slice(0, 2).forEach(n => show('새 공지 · ' + (setting().team_name || ''), n.title, 'n' + n.id, () => go('notice')));
-  if (pf.chat) nm.filter(m => m.author !== S.me && (S.view !== 'msg' || document.hidden || (curRoom() || {}).id !== m.room_id)).slice(-2).forEach(m => { const rm = (D.chat_rooms || []).find(x => x.id === m.room_id); show((rm ? rm.name : '팀 채팅') + ' · ' + M(m.author).name, m.body, 'm' + m.id, () => { S.room = m.room_id; go('msg'); }); });
+  fresh.filter(a => pcWant(a) && pf[pcKind(a)]).slice(0, 3).forEach(a => show(actEmo(a) + ' ' + (a.kind === 'ngdone' ? '놀금 배치가 끝났어요' : setting().team_name || '디자인 업무 보드'), a.kind === 'ngdone' ? String(a.text || '').split('\n\n')[0].split('\n').slice(1).join(' ') : a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }));
+  if (pf.notice) nn.filter(n => n.kind === 'notice' && n.author !== S.me).slice(0, 2).forEach(n => show('📢 새 공지 · ' + (setting().team_name || ''), n.title, 'n' + n.id, () => go('notice')));
+  if (pf.chat) nm.filter(m => m.author !== S.me && (S.view !== 'msg' || document.hidden || (curRoom() || {}).id !== m.room_id)).slice(-2).forEach(m => { const rm = (D.chat_rooms || []).find(x => x.id === m.room_id); show('💬 ' + (rm ? rm.name : '팀 채팅') + ' · ' + M(m.author).name, m.body, 'm' + m.id, () => { S.room = m.room_id; go('msg'); }); });
 }
 async function pcAsk(after) {
   if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
@@ -546,7 +546,27 @@ function inbox() {
   return D.activity.filter(a => (a.targets || []).includes(S.me)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(a => ({ ...a, new: !seen.has(a.id) }));
 }
 const goOf = a => a.task_id && T(a.task_id) ? `data-open="${a.task_id}"` : `data-go="${a.kind === 'leave' || a.kind === 'ngdone' ? 'leave' : a.kind === 'notice' ? 'notice' : a.kind === 'chat' ? 'msg' : a.kind === 'request' ? (feat('req') ? 'req' : 'my') : 'inbox'}"`;
-const inbItem = (a, btn = true) => `<div class="inb${a.new ? ' new' : ''}"><span class="it" data-seen="${a.id}" ${goOf(a)}>${av(a.actor, 's')}<span class="tx${a.kind === 'ngdone' ? ' ml' : ''}">${esc(a.text)}</span><span class="w">${when(a.created_at)}</span></span>${btn && a.new ? `<button class="btn s so" data-ack="${a.id}">확인</button>` : ''}</div>`;
+/* 알림 이모지 (12/22 LUX "텍스트 뜨니까 너무 밋밋해"): 알림함과 PC 알림창 문구 앞에 종류에 맞게 붙여요 */
+function actEmo(a) {
+  const x = String(a.text || ''), k = a.kind;
+  if (/테스트 알림/.test(x)) return '🔔';
+  if (k === 'ngdone') return '🎈';
+  if (k === 'notice' || k === 'minutes') return '📢';
+  if (k === 'chat') return /불렀어요/.test(x) ? '📣' : '💬';
+  if (k === 'mention') return '🙋';
+  if (k === 'comment') return '🗨️';
+  if (k === 'assign') return /더는 맡지/.test(x) ? '🔄' : '📋';
+  if (k === 'stage') return /→ 완료/.test(x) ? '🎉' : '🚦';
+  if (k === 'review') return '👀';
+  if (k === 'confirm') return '📌';
+  if (k === 'fix') return '✏️';
+  if (k === 'ask') return '⏰';
+  if (k === 'nudge') return '⏳';
+  if (k === 'request') return /반려/.test(x) ? '❌' : /업무가 됐/.test(x) ? '✅' : '📥';
+  if (k === 'leave') return /반려/.test(x) ? '❌' : /취소/.test(x) ? '↩️' : /야근|특근/.test(x) ? '🌙' : /놀금/.test(x) ? (/바뀌었/.test(x) ? '🔁' : '🎈') : /승인/.test(x) ? '🏝️' : '📅';
+  return '🔔';
+}
+const inbItem = (a, btn = true) => `<div class="inb${a.new ? ' new' : ''}"><span class="it" data-seen="${a.id}" ${goOf(a)}>${av(a.actor, 's')}<span class="tx${a.kind === 'ngdone' ? ' ml' : ''}"><span class="aemo" aria-hidden="true">${actEmo(a)}</span>${esc(a.text)}</span><span class="w">${when(a.created_at)}</span></span>${btn && a.new ? `<button class="btn s so" data-ack="${a.id}">확인</button>` : ''}</div>`;
 /* 왼쪽 메뉴 알림 점 (12/22 LUX): 그 메뉴에 안 읽은 알림이 있으면 오른쪽 위에 작은 빨간 점. 메뉴를 열면 사라져요. */
 const DOTK = { work: a => !!a.task_id || ['assign', 'stage', 'fix', 'review', 'confirm', 'comment', 'mention', 'ask', 'nudge'].includes(a.kind), leave: a => a.kind === 'leave' || a.kind === 'ngdone', notice: a => a.kind === 'notice', msg: a => a.kind === 'chat' };
 const dotSeen = () => { if (!S.dotSeen) { try { S.dotSeen = JSON.parse(localStorage.getItem('dots') || '{}'); } catch (_) { S.dotSeen = {}; } } return S.dotSeen; };
@@ -1685,7 +1705,7 @@ async function act(a, el) {
   if (a === 'dadd' || a === 'kadd' || a === 'dsave') return deptEdit(a);
   if (a === 'pctest') { // v25: 이 컴퓨터에 바로 시험 알림을 띄워요 (서버·팀원과 상관없음)
     if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
-    const fire = () => { try { const n = new Notification('테스트 알림이에요', { body: 'PC 알림이 잘 와요. 이 알림을 누르면 보드로 돌아가요.', tag: 'pctest' }); n.onclick = () => { window.focus(); n.close(); }; toast('보냈어요. 화면 오른쪽 아래를 확인해 주세요. 안 보이면 윈도우 알림 설정과 집중 모드를 확인해 주세요'); } catch (_) { toast('알림을 띄우지 못했어요'); } };
+    const fire = () => { try { const n = new Notification('🔔 테스트 알림이에요', { body: 'PC 알림이 잘 와요. 이 알림을 누르면 보드로 돌아가요.', tag: 'pctest' }); n.onclick = () => { window.focus(); n.close(); }; toast('보냈어요. 화면 오른쪽 아래를 확인해 주세요. 안 보이면 윈도우 알림 설정과 집중 모드를 확인해 주세요'); } catch (_) { toast('알림을 띄우지 못했어요'); } };
     if (Notification.permission === 'granted') return fire();
     if (Notification.permission === 'denied') return toast('브라우저에서 알림이 막혀 있어요. 주소창 왼쪽 자물쇠 > 알림을 허용으로 바꾸고 새로고침해 주세요');
     return pcAsk(fire);

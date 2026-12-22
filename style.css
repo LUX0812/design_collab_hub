@@ -902,3 +902,5 @@ img.emo{display:block;width:20px;height:20px;flex:none}
 /* v25 PC 알림 상태·테스트 */
 .pctest{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--sunk);border:1px solid var(--line)}
 .pcst{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--t2)}.pcst b{margin-left:2px}.pcst b.okt{color:var(--ok)}.pcst b.wt{color:var(--warn)}
+/* v26 알림 이모지 */
+.inb .aemo{display:inline-block;margin-right:6px;font-size:15px;line-height:1;vertical-align:-1px}
