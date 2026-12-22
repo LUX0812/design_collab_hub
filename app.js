@@ -1937,7 +1937,7 @@ document.addEventListener('submit', async e => {
     case 'recForm': { const who = val('rcP'); const r = await BE.ins('recurring', { title: val('rcT'), weekday: +val('rcW'), assignees: who ? [who] : [], subtasks: val('rcS').split(',').map(s => s.trim()).filter(Boolean), pri: 'normal', lead_days: 2, active: true }); if (r) toast('반복 업무를 추가했어요'); return; }
     case 'pwForm': { const { error } = await BE.sb.auth.updateUser({ password: val('pw1') }); toast(error ? '바꾸지 못했어요: ' + error.message : '비밀번호를 바꿨어요'); if (!error) f.reset(); return; }
     case 'loginForm': return login();
-    case 'resetForm': { const { error } = await BE.sb.auth.updateUser({ password: val('np1') }); if (error) return authMsg('바꾸지 못했어요: ' + error.message); history.replaceState(null, '', location.pathname); return start(); }
+    case 'resetForm': { if ($('#np2') && val('np1') !== val('np2')) return authMsg('두 비밀번호가 달라요. 같게 적어 주세요'); const { error } = await BE.sb.auth.updateUser({ password: val('np1') }); if (error) return authMsg('바꾸지 못했어요: ' + error.message); history.replaceState(null, '', location.pathname); return start(); }
   }
 });
 /* 보드 끌어 놓기 */
@@ -2074,11 +2074,16 @@ async function boot() {
   if (DEMO) { BE = demoBackend(); S.me = 'u_lux'; S.role = 'owner'; S.ownerId = 'u_lux'; S.phase = 'app'; S.view = 'dash'; render(); loadExt(); return; }
   if (!window.supabase) { authScreen('<h1>불러오지 못했어요</h1><p class="note">Supabase 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); return; }
   BE = sbBackend();
-  const setPw = () => authScreen(`<h1>비밀번호 정하기</h1><p class="note">앞으로 로그인할 때 쓸 비밀번호를 정해 주세요.</p><form id="resetForm"><label class="l" for="np1">새 비밀번호 (8자 이상)</label><input class="f" id="np1" type="password" minlength="8" autocomplete="new-password" required><div class="mact"><button class="btn pr">저장하고 들어가기</button></div></form>`);
+  // v30 (12/22 LUX "초대받은 사람은 입장화면은 어떻게 보여?"): 초대 메일로 처음 오면 환영 문구 + 비밀번호 두 번 입력
+  const isInvite = /type=invite/.test(location.hash);
+  const setPw = async () => { let em = ''; try { const { data: u } = await BE.sb.auth.getUser(); em = (u && u.user && u.user.email) || ''; } catch (_) {}
+    authScreen(`<h1>${isInvite ? '처음 오셨네요, 반가워요' : '비밀번호 다시 정하기'}</h1><p class="note">${isInvite ? `${esc(setting().team_name || '팀')} 디자인 업무 보드에 초대받았어요. 앞으로 로그인할 때 쓸 비밀번호를 정해 주세요.` : '앞으로 로그인할 때 쓸 새 비밀번호를 정해 주세요.'}</p>${em ? `<p class="note">로그인 이메일: <b>${esc(em)}</b></p>` : ''}<form id="resetForm"><label class="l" for="np1">비밀번호 (8자 이상)</label><input class="f" id="np1" type="password" minlength="8" autocomplete="new-password" required><label class="l" for="np2">비밀번호 한 번 더</label><input class="f" id="np2" type="password" minlength="8" autocomplete="new-password" required><div class="mact"><button class="btn pr">저장하고 들어가기</button></div></form>`); };
+  const linkErr = /error_code=|error_description=/.test(location.hash) ? decodeURIComponent((location.hash.match(/error_description=([^&]*)/) || [])[1] || '').replace(/\+/g, ' ') : '';
   const fromLink = /type=(recovery|invite)/.test(location.hash);
   BE.sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') setPw(); });
   const { data } = await BE.sb.auth.getSession();
   if (fromLink && data.session) return setPw();
+  if (linkErr && !data.session) { history.replaceState(null, '', location.pathname); loginScreen(); return authMsg(/expired|invalid/i.test(linkErr) ? '메일의 링크가 만료됐거나 이미 쓰였어요. 팀장에게 초대 메일을 다시 보내 달라고 하거나, 이메일을 적고 "비밀번호를 잊었어요"를 눌러 새 링크를 받아 주세요.' : '메일의 링크로 들어오지 못했어요. 팀장에게 다시 보내 달라고 해 주세요.'); }
   start();
 }
 boot();
