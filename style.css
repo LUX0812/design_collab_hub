@@ -589,3 +589,34 @@ textarea.memo{min-height:72px;max-height:72px;resize:none;overflow-y:auto;line-h
 .dpk .av{width:22px;height:22px;font-size:11px}
 .dpk[aria-pressed="true"]{border-color:var(--p5);background:var(--p1);color:var(--p7);font-weight:700}
 .davs{display:inline-flex;align-items:center}.davs .av{width:24px;height:24px;font-size:11px;margin-right:-6px;box-shadow:0 0 0 2px var(--card)}.davs .av:last-child{margin-right:0}
+/* v19 팀 정보 구획·요청 부서 줄·입력칸 여백 */
+#setForm .sblk{padding:14px 0 16px;border-top:1px solid var(--line)}
+#setForm .ph+.sblk{border-top:0;padding-top:0}
+#setForm .sblk>label.l:first-child{margin-top:0}
+.dsec{display:flex;flex-direction:column;gap:10px}
+.dsech{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dsech .l{font-size:12px;font-weight:700;color:var(--sub)}
+.dsech .btn{margin-left:auto}
+.dsum{display:flex;flex-direction:column;gap:0;margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.dsumr{display:grid;grid-template-columns:22px 90px minmax(120px,1.2fr) minmax(140px,1fr) minmax(140px,1fr);gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);background:var(--card)}
+.dsumr:first-child{border-top:0}
+.dsumh{background:var(--p0);font-size:12px;font-weight:700;padding:8px 14px}
+.dsumr[draggable=true]{cursor:grab}.dsumr.rdover{box-shadow:inset 0 2px 0 var(--p5)}
+.dsumr[draggable=true]:hover{background:var(--p0)}
+.dgrip{color:var(--meta);font-size:12px;letter-spacing:-2px;user-select:none}
+.dchips{display:inline-flex;flex-wrap:wrap;gap:4px}
+.dol{min-width:72px;font-weight:700}
+@media (max-width:760px){.dsumr{grid-template-columns:18px 80px 1fr;row-gap:6px}.dsumr>span:nth-child(4),.dsumr>span:nth-child(5){grid-column:2/-1}.dsumh{display:none}}
+/* 입력칸·선택칸: 오른쪽 화살표·달력도 왼쪽 여백만큼 띄우기 */
+input.f,textarea.f,textarea{padding-left:12px;padding-right:12px}
+select.f,.rtbl td select{-webkit-appearance:none;appearance:none;padding-left:12px;padding-right:36px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%238A86A3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:12px 12px;text-overflow:ellipsis}
+select.f::-ms-expand{display:none}
+.rtbl td input{padding:0 12px}
+input[type=date].f,.rtbl td input[type=date]{padding-right:12px}
+/* 팀원 이름 칸 좁게, 역할 선택칸 넓게 */
+.rtbl .mname input{width:96px;flex:none}
+.rtbl td select[data-mf=role]{min-width:100px}
+/* v19 업무 리스트 담당: 한 명이면 넓은 화면에서 아이콘+이름, 좁은 화면은 아이콘만. 여러 명은 아이콘 겹침 */
+.who1{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0}
+.who1 .wn1{font-size:13px;font-weight:600;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+@media (max-width:1100px){.who1 .wn1{display:none}}
