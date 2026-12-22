@@ -300,8 +300,13 @@ function sbBackend() {
     async loadAll() { await Promise.all(TABLES.map(fetchT)); },
     live() {
       const ch = sb.channel('board');
-      TABLES.forEach(t => ch.on('postgres_changes', { event:'*', schema:'public', table:t }, () => { clearTimeout(timers[t]); timers[t] = setTimeout(() => after(t), 250); }));
-      ch.subscribe();
+      // v25: 실시간 목록(publication)에 없는 표까지 구독하면 채널 전체가 실패해서 새 알림·변경이 아예 안 왔어요.
+      // inbox_reads·leave_reasons·lead_notes는 빼고, 이 셋은 1분마다 다시 받는 것으로 대신해요.
+      const RT_OFF = ['inbox_reads', 'leave_reasons', 'lead_notes'];
+      TABLES.filter(t => !RT_OFF.includes(t)).forEach(t => ch.on('postgres_changes', { event:'*', schema:'public', table:t }, () => { clearTimeout(timers[t]); timers[t] = setTimeout(() => after(t), 250); }));
+      ch.subscribe(st => { S.rt = st; }); // 실시간 연결 상태 (내 정보 > PC 알림에 보여요)
+      setInterval(() => { after('activity'); RT_OFF.forEach(t => fetchT(t)); }, 60000); // 실시간 연결이 끊겨도 1분마다 새 알림을 다시 받아요 (v25)
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) after('activity'); });
       setInterval(() => after('leaves'), 120000); // 다른 사람 휴가는 실시간 알림이 오지 않아 2분마다 새로 받아요
     },
     async ins(t, row) { const r = await sb.from(t).insert(row).select().single(); if (bad(r, '저장하지')) return null; await after(t); return r.data; },
@@ -458,7 +463,7 @@ const pcKind = a => a.kind === 'leave' || a.kind === 'ngdone' ? 'leave' : ['revi
 const pcWant = a => (a.targets || []).includes(S.me) && a.kind === 'ngdone' || (a.targets || []).includes(S.me) && a.actor !== S.me && (
   ['assign', 'review', 'confirm', 'fix'].includes(a.kind) || (a.kind === 'stage' && /→ 완료/.test(a.text || '')) || (a.kind === 'leave' && /승인|반려/.test(a.text || '')));
 function pcCheck() {
-  if (!S.me || !D.activity) return;
+  if (!S.me || !D.activity || S.phase !== 'app') return;
   if (!PCN.seen) { PCN.seen = new Set(D.activity.map(a => a.id)); PCN.notes = new Set(D.notices.map(n => n.id)); PCN.msgs = new Set((D.team_msgs || []).map(m => m.id)); return; }
   const nm = (D.team_msgs || []).filter(m => !PCN.msgs.has(m.id)); nm.forEach(m => PCN.msgs.add(m.id));
   const fresh = D.activity.filter(a => !PCN.seen.has(a.id)), nn = D.notices.filter(n => !PCN.notes.has(n.id));
@@ -1336,6 +1341,7 @@ function renderModal() {
       <h3 class="h3 pch3">PC 알림 <span class="note">· ${pcs}</span></h3>
       <div class="pcset"><label class="tgrow"><span class="tgt"><b>일괄 설정</b><span class="note">모든 알림을 한 번에 켜고 꺼요</span></span><input type="checkbox" class="tg" data-pcall="tog" ${pcGranted() && PCK.every(([k]) => pcPref()[k]) ? 'checked' : ''} ${typeof Notification === 'undefined' ? 'disabled' : ''} aria-label="PC 알림 일괄 설정"></label>
       <div class="pckinds">${PCK.map(([k, n, ds]) => `<label class="tgrow s"><span class="tgt"><b>${n}</b><span class="note">${ds}</span></span><input type="checkbox" class="tg" data-pck="${k}" ${pcGranted() && pcPref()[k] ? 'checked' : ''} ${typeof Notification === 'undefined' ? 'disabled' : ''} aria-label="${n} 알림"></label>`).join('')}</div></div>
+      <div class="pctest"><div class="pcst"><span>브라우저 허용: <b class="${pcGranted() ? 'okt' : 'wt'}">${typeof Notification === 'undefined' ? '지원 안 함' : Notification.permission === 'granted' ? '허용됨' : Notification.permission === 'denied' ? '막힘' : '아직 안 물어봄'}</b></span>${BE.kind === 'sb' ? `<span>실시간 연결: <b class="${S.rt === 'SUBSCRIBED' ? 'okt' : 'wt'}">${S.rt === 'SUBSCRIBED' ? '연결됨' : '끊김 (1분마다 다시 받아요)'}</b></span>` : ''}</div><button type="button" class="btn s so" data-a="pctest">테스트 알림 보내기</button></div>
       <details class="pcgd"><summary>PC 알림 사용법 보기</summary>${pcGuide()}</details>
       <div class="mact">${BE.kind === 'sb' ? '<button type="button" class="btn gh" data-a="logout">로그아웃</button>' : ''}<button type="button" class="btn" data-a="mclose">닫기</button><button class="btn pr">저장</button></div></form>`;
   } else if (m.k === 'info') {
@@ -1677,6 +1683,13 @@ async function act(a, el) {
   if (a === 'acedit' && isOwner()) { const l = acats().filter(c => c !== ACAT_ETC); S.modal = { k: 'acats', list: l.map(c => ({ old: c, name: c })), gone: [] }; return render(); }
   if (a === 'deptedit') { if (!isOwner()) return; S.modal = { k: 'depts', dl: dTree().map(s => ({ old: s.n, n: s.n, ...dInfo(s.n), owners: [...dOwners(dInfo(s.n))], backups: [...dBacks(dInfo(s.n))], owner: undefined, backup: undefined, subs: s.subs.map(b => ({ old: b, n: b })) })), kl: kindList().map(k => ({ old: k.n, ...k })) }; return render(); }
   if (a === 'dadd' || a === 'kadd' || a === 'dsave') return deptEdit(a);
+  if (a === 'pctest') { // v25: 이 컴퓨터에 바로 시험 알림을 띄워요 (서버·팀원과 상관없음)
+    if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
+    const fire = () => { try { const n = new Notification('테스트 알림이에요', { body: 'PC 알림이 잘 와요. 이 알림을 누르면 보드로 돌아가요.', tag: 'pctest' }); n.onclick = () => { window.focus(); n.close(); }; toast('보냈어요. 화면 오른쪽 아래를 확인해 주세요. 안 보이면 윈도우 알림 설정과 집중 모드를 확인해 주세요'); } catch (_) { toast('알림을 띄우지 못했어요'); } };
+    if (Notification.permission === 'granted') return fire();
+    if (Notification.permission === 'denied') return toast('브라우저에서 알림이 막혀 있어요. 주소창 왼쪽 자물쇠 > 알림을 허용으로 바꾸고 새로고침해 주세요');
+    return pcAsk(fire);
+  }
   if (a === 'pcnoti') { if (S.modal && S.modal.k === 'pcguide') S.modal = null; return pcAsk(); }
   if (a === 'tifull') { S.tiFull = true; toast(`아이콘은 ${TI_MAX}개까지 등록할 수 있어요. 기존 아이콘 하나를 지워 주세요`); return render(); }
   if (a === 'tirestore') { const l = tiList(); return tiSave([...l, ...TICON_DEF.filter(k => !l.includes(k))].slice(0, TI_MAX), tIcon(), '기본 동물을 다시 넣었어요'); }
