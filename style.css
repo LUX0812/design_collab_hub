@@ -908,3 +908,16 @@ img.emo{display:block;width:20px;height:20px;flex:none}
 .inb .adel{flex:none;margin-left:4px;opacity:.55}.inb:hover .adel,.inb .adel:focus-visible{opacity:1}
 .inb .adel .i{width:14px;height:14px}
 @media (hover:none){.inb .adel{opacity:1}}
+/* v29 메뉴 이름 바꾸기 */
+.navnl{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.navni{display:flex;gap:8px;align-items:center}.navni .f{flex:1;min-width:0}
+.navchips{display:flex;gap:6px;flex-wrap:wrap}
+.navchip{display:inline-flex;align-items:baseline;gap:6px;font-size:13px;padding:5px 12px;border-radius:999px;background:var(--sunk);border:1px solid var(--line);color:var(--t2)}
+.navchip.on{background:var(--p0);border-color:var(--p3);color:var(--p7);font-weight:600}.navchip small{font-size:11px;color:var(--meta);font-weight:400}
+/* v29 메뉴 이름 바꾸기: … 버튼(관리자, 마우스 올리면 보임), 상단 제목 연필 */
+.navrow .nvm{opacity:0;transition:opacity .12s}.navrow:hover .nvm,.navrow .nvm:focus-visible{opacity:1}
+@media (hover:none){.navrow .nvm{opacity:1}}
+.h1ed{font:inherit;color:inherit;letter-spacing:inherit;background:none;border:0;padding:0 4px;margin:0 -4px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;text-align:left}
+.h1ed .i{width:16px;height:16px;color:var(--meta);opacity:0;transition:opacity .12s}
+.h1ed:hover{background:var(--p0)}.h1ed:hover .i,.h1ed:focus-visible .i{opacity:1}
+@media (hover:none){.h1ed .i{opacity:.6}}

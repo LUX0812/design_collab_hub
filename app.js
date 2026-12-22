@@ -414,11 +414,17 @@ function railItems() {
   const lvq = isManager() ? D.leaves.filter(l => l.status === 'wait' || l.status === 'cancel_wait').length + D.overtime.filter(o => o.status === 'wait').length : 0;
   return [['my','home','홈',unread,S.view === 'my' || S.view === 'inbox'],['work','board','업무',0,w && !cal],['cal','cal','일정',0,cal],['leave','plane','휴가',lvq,S.view === 'leave'],['notice','mega','공지',0,S.view === 'notice'],['msg','chat','채팅',0,S.view === 'msg']];
 }
+/* 왼쪽 메뉴 이름 바꾸기 (12/22 LUX "LNB 메뉴명 직접 수정할수 있게 해줘"): 관리자가 바꾸고 팀 전체에 같게 보여요.
+   팀 설정(features.navNames)에 저장해요. 비우면 기본 이름으로 돌아가요. */
+const NAVDEF = { my: '내 작업', dash: '업무현황', inbox: '알림함', notice: '공지·회의록', assets: '자료실', req: '요청 접수함', review: '시안 리뷰', team: '팀 설정', perf: '활동 내역' };
+const navN = (k, d) => { const v = (((setting().features || {}).navNames) || {})[k]; return v && String(v).trim() ? String(v).trim() : (NAVDEF[k] || d || ''); };
+const NAVLIST = () => [['my', 1], ['dash', 1], ['inbox', 1], ['notice', 1], ['assets', 1], ['req', feat('req')], ['review', feat('review')], ['team', 1], ...(EXT.nav.length ? [['perf', 1]] : [])].filter(x => x[1]).map(x => x[0]);
+async function navSave(names) { const f = setting().features || {}; const clean = {}; Object.entries(names).forEach(([k, v]) => { v = String(v || '').trim().slice(0, 20); if (v && v !== NAVDEF[k]) clean[k] = v; }); const ok = await BE.upd('settings', { id: 1 }, { features: { ...f, navNames: clean } }); if (ok) toast('메뉴 이름을 저장했어요'); return ok; }
 function navItems() {
   const unread = inbox().filter(a => a.new).length;
   const items = [['my','home','내 작업','내 작업'],['dash','grid','업무현황','현황',0,!isLeader()],['tree'],['inbox','bell','알림함','알림',unread],['notice','mega','공지·회의록','공지'],['assets','assets','자료실','자료실'],
     ['req','inbox','요청 접수함','요청',D.requests.filter(r => r.status === 'new').length,!feat('req')],['review','eye','시안 리뷰','리뷰',0,!feat('review')],['chat'],isOwner() ? ['team','gear','팀 설정','설정',0,false] : ['team','repeat','반복 업무','반복',0,!isLeader()], ...(isOwner() ? EXT.nav : [])];
-  return items.filter(x => !x[5]);
+  return items.filter(x => !x[5]).map(x => x.length > 2 && (NAVDEF[x[0]] && !(x[0] === 'team' && !isOwner())) ? [x[0], x[1], navN(x[0], x[2]), ...x.slice(3)] : x);
 }
 /* 연차·여름휴가·입사일은 member_allow(본인과 팀장만 읽음)에서 가져와 팀원 정보에 붙여요 */
 function mergeAllow() {
@@ -515,23 +521,24 @@ function render() {
   <aside class="side"${simple ? ' hidden' : ''} aria-label="메뉴">
     <div class="team">${esc(st.team_name)} ${BE.kind === 'demo' ? `<button class="rolechip" data-a="role" title="예시 화면에서 팀장·파트장·팀원 화면을 바꿔 봐요">${roleName} ▾</button>` : S.realRole === 'owner' ? `<button class="rolechip" data-a="viewas" title="파트장·팀원에게 보이는 화면으로 바꿔 봐요">${roleName}${S.role !== 'owner' ? ' 화면' : ''} ▾</button>` : ''}</div>
     <label class="search">${ic('search')}<input id="q" placeholder="업무·사람 검색" value="${esc(S.q)}" aria-label="업무 검색"></label>
-    ${navItems().map(([k, i, n, sn, c]) => k === 'tree' ? spTree() : k === 'chat' ? chatNav() : `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${emo(i)}${n}${c ? `<span class="cnt">${c}</span>` : dot(dotOn(k))}</button>`).join('')}
+    ${navItems().map(([k, i, n, sn, c]) => k === 'tree' ? spTree() : k === 'chat' ? chatNav() : `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}${isOwner() && NAVDEF[k] ? '<div class="trow navrow">' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${emo(i)}${esc(n)}${c ? `<span class="cnt">${c}</span>` : dot(dotOn(k))}</button>${isOwner() && NAVDEF[k] ? `<button type="button" class="tbtn nvm" data-navm="${k}" title="메뉴 이름 바꾸기" aria-label="${esc(n)} 메뉴 이름 바꾸기">…</button></div>` : ''}`).join('')}
     <div class="sec sp">내 정보</div>
     <button class="nav sp" data-a="me">${av(S.me)}${esc(me.name)}</button>
     ${BE.kind === 'sb' ? `<button class="nav sp" data-a="logout">로그아웃</button>` : ''}
   </aside>
   <main>
-    <header class="top"><button type="button" class="mbtn" data-a="mnav" aria-label="메뉴 열기" aria-expanded="${!!S.mnav}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="tw"><div class="crumb">${esc(st.team_name)} / ${crumb()}</div><h1>${title()}${S.view === 'team' ? (() => { const n = D.members.length, off = D.members.filter(m => m.active === false).length; return `<span class="hcnt">총 ${n}명${off ? ` · 활동 ${n - off}명 · 쉬는 중 ${off}명` : ''}</span>`; })() : ''}</h1></div>
+    <header class="top"><button type="button" class="mbtn" data-a="mnav" aria-label="메뉴 열기" aria-expanded="${!!S.mnav}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="tw"><div class="crumb">${esc(st.team_name)} / ${crumb()}</div><h1>${(() => { const ed = (S.view === 'work' || S.view === 'leave') && isManager() ? 'leaf' : isOwner() && NAVDEF[S.view] && !(S.view === 'team' && !isOwner()) ? S.view : ''; return ed ? `<button type="button" class="h1ed" data-h1ed="${ed}" title="눌러서 메뉴 이름 바꾸기">${title()}<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>` : title(); })()}${S.view === 'team' ? (() => { const n = D.members.length, off = D.members.filter(m => m.active === false).length; return `<span class="hcnt">총 ${n}명${off ? ` · 활동 ${n - off}명 · 쉬는 중 ${off}명` : ''}</span>`; })() : ''}</h1></div>
       <div class="r">${avs(people().slice(0, 7).map(p => p.user_id))}<button class="btn pr" data-a="new">${ic('plus')}새 업무</button></div></header>
     ${S.view === 'work' ? `<div class="tabs" role="tablist">${[['list','리스트'],['board','보드'],['timeline','타임라인'],['calendar','캘린더']].map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>` : ''}
     <section class="view">${banner()}${VIEWS[S.view]()}</section>
   </main>`;
   renderDrawer(); renderModal();
+  if (S.view === 'perf') { const h = document.querySelector('.evlock .ph h2'); if (h) h.textContent = navN('perf'); } // 활동 내역 잠금 화면 제목도 메뉴 이름을 따라가요
   for (const [id, v, cb] of kept) { const x = document.getElementById(id); if (x && x.form) { if (cb) x.checked = v; else if (x.value !== v) x.value = v; } }
   if (keep) { const e = document.getElementById(keep.id); if (e) { e.value = keep.v; e.focus(); try { e.setSelectionRange(keep.s, keep.e); } catch (_) {} } }
 }
 const crumb = () => ({ my: esc(M(S.me).name), work: `${esc(curSp().name)} / ${esc(yName(curYO()))}`, leave: `${esc(curSp().name)} / ${esc(yName(curYO()))}`, dash: esc(M(S.me).name), team: '설정' })[S.view] || title();
-const title = () => ({ my:'내 작업', inbox:'알림함', dash:'업무현황', work: esc(curYO().work || '업무'), req:'요청 접수함', review:'시안 리뷰', leave: esc(curYO().leave || '휴가'), notice:'공지·회의록', assets:'자료실', team: isOwner() ? '팀 설정' : '반복 업무' })[S.view] || EXT.titles[S.view] || '';
+const title = () => ({ my: esc(navN('my')), inbox: esc(navN('inbox')), dash: esc(navN('dash')), work: esc(curYO().work || '업무'), req: esc(navN('req')), review: esc(navN('review')), leave: esc(curYO().leave || '휴가'), notice: esc(navN('notice')), assets: esc(navN('assets')), team: isOwner() ? esc(navN('team')) : '반복 업무', perf: esc(navN('perf')) })[S.view] || EXT.titles[S.view] || '';
 function banner() {
   if (BE.kind !== 'demo' && S.realRole === 'owner' && S.role !== 'owner') return `<div class="banner w viewas">${ROLE_N[S.role]} 화면으로 보는 중이에요. 화면만 바뀌고 권한과 데이터는 팀장 그대로라, 여기서 바꾼 내용도 팀장으로 저장돼요. <button class="btn s pr" data-vas="owner">팀장 화면으로 돌아가기</button></div>`;
   if (BE.kind !== 'demo') return '';
@@ -1176,6 +1183,7 @@ VIEWS.team = () => {
     <p class="note">총 휴가 = 연차 + 여름휴가. 여름휴가는 비워 두면 입사일로 정해져요: 입사한 해 1~4월 입사 4일, 5~7월 2일, 8월 이후 0일, 그다음 해부터 4일.</p>
     <form id="linkForm" class="addrow" style="margin-top:14px"><input class="f" id="lkE" type="email" required placeholder="팀원 이메일 (Supabase에 계정이 있어야 해요)"><input class="f" id="lkN" required placeholder="이름"><select class="f" id="lkR" style="flex:0 0 110px">${opts(ROLE_OPTS, 'member')}</select><button class="btn pr">팀원 연결</button></form>
     <p class="note">계정 만들기·비밀번호 초기화는 앱이 아니라 Supabase 관리 화면(Authentication)에서만 해요. 그래서 파트장이 팀장 계정을 건드릴 길이 없어요.</p></div>
+  ${own ? `<div class="panel"><div class="ph"><h2>메뉴 이름</h2><span class="m">왼쪽 메뉴 이름을 팀에 맞게 바꿔요 · 메뉴를 두 번 눌러도 돼요</span><button class="btn s so a" data-a="navn">메뉴 이름 바꾸기</button></div><div class="navchips">${NAVLIST().map(k => `<span class="navchip${navN(k) !== NAVDEF[k] ? ' on' : ''}">${esc(navN(k))}${navN(k) !== NAVDEF[k] ? `<small>기본: ${esc(NAVDEF[k])}</small>` : ''}</span>`).join('')}</div></div>` : ''}
   <div class="panel"><div class="ph"><h2>팀 아이콘</h2><span class="m">팀원 누구나 바꿀 수 있어요</span></div><div class="tinote">${tIconImg(null, 'tibig')}<p class="note">팀 아이콘은 왼쪽 메뉴 맨 위 로고를 눌러 바꿔요. 고르기·올리기·지우기 모두 거기서 해요.</p><button type="button" class="btn s so" data-a="ticon">팀 아이콘 바꾸기</button></div></div>
   <div class="panel"><div class="ph"><h2>팀공간</h2><span class="m">관리자만 추가·삭제·이름 변경</span><button class="btn s so a" data-a="spedit">팀공간 편집</button></div>
     ${spaces().map(sp => `<div class="rep"><span>${esc(sp.name)}</span><b class="note">${(sp.years || []).map(o => esc(yName(o))).join(' · ')}</b></div>`).join('')}
@@ -1411,6 +1419,21 @@ function renderModal() {
     body = `<h2>놀금 나눠 쓰기</h2><p class="note">같은 줄 사람끼리 두 회차를 반반 나눠 써요 (홀수면 2:1 또는 1:2). 한 회차가 차면 남은 사람은 다른 회차로 자동 배치되고, 모두 배치되면 줄에 든 모든 사람에게 알림이 가요. 이 구분은 관리자에게만 보여요.</p>
     ${m.g.map((g, r) => `<div class="nggrp"><span class="gn">${r + 1}줄</span>${people().map(p => { const other = m.g.some((y, i) => i !== r && y.includes(p.user_id)); return `<label${other ? ' class="note"' : ''}><input type="checkbox" data-ngg="${r}|${esc(p.user_id)}"${g.includes(p.user_id) ? ' checked' : ''}${other ? ' disabled' : ''}> ${esc(p.name)}</label>`; }).join('')}</div>`).join('')}
     <div class="mact"><button class="btn gh" data-a="nggadd">줄 추가</button><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="nggsave">저장</button></div>`;
+  } else if (m.k === 'navn' && m.one) {
+    const k = m.one, cur = navN(k);
+    body = `<h2>${esc(cur)}</h2><div class="fields"><div><label class="l" for="nvn_${k}">메뉴 이름</label><input class="f" id="nvn_${k}" data-nvk="${k}" maxlength="20" value="${esc(cur === NAVDEF[k] ? '' : cur)}" placeholder="${esc(NAVDEF[k])}"></div></div>
+    <p class="note">기본 이름은 '${esc(NAVDEF[k])}'예요. 바꾼 이름은 왼쪽 메뉴와 화면 제목에 팀 전체가 같게 보여요. 메뉴는 지울 수 없어요.</p>
+    <div class="mact"><button class="btn" data-a="navndef"${cur === NAVDEF[k] ? ' disabled' : ''}>기본 이름으로</button><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="navnsave">이름 저장</button></div>`;
+  } else if (m.k === 'leafn') {
+    const o = ((spaces().find(x => x.id === m.sid) || {}).years || []).find(x => x.y === m.y) || { y: m.y }, def = m.f === 'work' ? '업무' : '휴가', cur = o[m.f] || def;
+    body = `<h2>${esc(cur)}</h2><div class="fields"><div><label class="l" for="lfN">메뉴 이름</label><input class="f" id="lfN" maxlength="20" value="${esc(o[m.f] || '')}" placeholder="${def}"></div></div>
+    <p class="note">${esc(yName(o))} 폴더 안 '${def}' 메뉴 이름이에요. 기록은 그대로예요. 메뉴는 지울 수 없어요.</p>
+    <div class="mact"><button class="btn" data-a="leafdef"${o[m.f] ? '' : ' disabled'}>기본 이름으로</button><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="leafsave">이름 저장</button></div>`;
+  } else if (m.k === 'navn') {
+    const ks = NAVLIST();
+    body = `<h2>${m.one ? '메뉴 이름 바꾸기' : '메뉴 이름'}</h2><p class="note">관리자만 바꿀 수 있고, 바꾼 이름은 팀 전체에 같게 보여요. 비워 두면 기본 이름으로 돌아가요. 20자까지예요.</p>
+    <div class="navnl">${ks.map(k => `<div class="navnr"><label class="l" for="nvn_${k}">기본: ${esc(NAVDEF[k])}</label><div class="navni"><input class="f" id="nvn_${k}" data-nvk="${k}" maxlength="20" value="${esc(navN(k) === NAVDEF[k] ? '' : navN(k))}" placeholder="${esc(NAVDEF[k])}"><button type="button" class="btn s so" data-nvreset="${k}">기본 이름으로</button></div></div>`).join('')}</div>
+    <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="navnsave">저장</button></div>`;
   } else if (m.k === 'y1') {
     const o = ((spaces().find(x => x.id === m.sid) || {}).years || []).find(x => x.y === m.y) || { y: m.y }, c = yearData(m.sid, m.y);
     body = `<h2>${esc(yName(o))}</h2><div class="fields"><div><label class="l" for="y1N">폴더 이름</label><input class="f" id="y1N" maxlength="40" value="${esc(o.name || '')}" placeholder="${esc(m.y)}년"></div></div>
@@ -1566,7 +1589,7 @@ document.addEventListener('click', async e => {
   { const eb = document.getElementById('emBox'); if (eb && !eb.hidden && !e.target.closest('.embox,.embtn')) eb.hidden = true; const mb = document.getElementById('mentBox'); if (mb && !mb.hidden && !e.target.closest('.mentbox,#msgT')) { mb.hidden = true; S.ment = null; } }
   if (S.vmenu && !e.target.closest('.vplus')) { S.vmenu = false; render(); }
   if (S.mnav && e.target.closest('.side button.nav:not([data-sptog]):not([data-ytog]), .side [data-room]')) { S.mnav = false; const ap = document.getElementById('app'); if (ap) ap.classList.remove('mopen'); } // 모바일 메뉴: 화면을 고르면 닫아요
-  const el = e.target.closest('[data-adel],[data-tidel],[data-lsall],[data-lsx],[data-lsdone],[data-myper],[data-myf],[data-brq],[data-ti],[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
+  const el = e.target.closest('[data-navm],[data-h1ed],[data-nvreset],[data-adel],[data-tidel],[data-lsall],[data-lsx],[data-lsdone],[data-myper],[data-myf],[data-brq],[data-ti],[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
   if (el.dataset.ti != null) return tIconSave(el.dataset.ti);
   if (el.dataset.tidel != null) return tIconDel(el.dataset.tidel);
@@ -1597,6 +1620,9 @@ document.addEventListener('click', async e => {
   if (d.lcol) { const c = lcfg(), k = d.lcol; c.on = c.on.includes(k) ? c.on.filter(x => x !== k) : [...c.on, k]; lsave(c); return render(); }
   const seenIt = id => BE.ups('activity_seen', { activity_id: id, user_id: S.me, seen_at: new Date().toISOString() }, ['activity_id', 'user_id']);
   if (d.ack) { e.stopPropagation(); return seenIt(d.ack); }
+  if (d.navm) { if (!isOwner() || !NAVDEF[d.navm]) return; S.modal = { k: 'navn', one: d.navm }; render(); setTimeout(() => { const i = document.getElementById('nvn_' + d.navm); if (i) { i.focus(); i.select(); } }, 0); return; }
+  if (d.h1ed) { if (d.h1ed === 'leaf') { if (!isManager()) return; S.modal = { k: 'leafn', sid: spId(), y: curYr(), f: S.view === 'leave' ? 'leave' : 'work' }; render(); setTimeout(() => { const i = document.getElementById('lfN'); if (i) i.focus(); }, 0); return; } if (!isOwner() || !NAVDEF[d.h1ed]) return; S.modal = { k: 'navn', one: d.h1ed }; render(); setTimeout(() => { const i = document.getElementById('nvn_' + d.h1ed); if (i) { i.focus(); i.select(); } }, 0); return; }
+  if (d.nvreset) { const i = document.getElementById('nvn_' + d.nvreset); if (i) { i.value = ''; i.focus(); } return; }
   if (d.adel) { e.stopPropagation(); return BE.clearAct([d.adel]).then(ok => ok && toast('알림을 지웠어요')); }
   if (d.seen) { const a = D.activity.find(x => x.id === d.seen); if (a && !D.activity_seen.some(x => x.activity_id === a.id && x.user_id === S.me)) seenIt(a.id); }
   if (d.wadd) { const ctx = d.wadd, cur = curWho(ctx); S.pick = S.pick && S.pick.ctx === ctx && S.pick.mode === 'add' ? null : { ctx, mode: 'add', sel: [...cur] }; return render(); }
@@ -1706,6 +1732,12 @@ async function act(a, el) {
   if (a === 'acedit' && isOwner()) { const l = acats().filter(c => c !== ACAT_ETC); S.modal = { k: 'acats', list: l.map(c => ({ old: c, name: c })), gone: [] }; return render(); }
   if (a === 'deptedit') { if (!isOwner()) return; S.modal = { k: 'depts', dl: dTree().map(s => ({ old: s.n, n: s.n, ...dInfo(s.n), owners: [...dOwners(dInfo(s.n))], backups: [...dBacks(dInfo(s.n))], owner: undefined, backup: undefined, subs: s.subs.map(b => ({ old: b, n: b })) })), kl: kindList().map(k => ({ old: k.n, ...k })) }; return render(); }
   if (a === 'dadd' || a === 'kadd' || a === 'dsave') return deptEdit(a);
+  if (a === 'navn') { if (!isOwner()) return; S.modal = { k: 'navn' }; return render(); }
+  if (a === 'navndef') { if (!isOwner() || !S.modal || !S.modal.one) return; const names = { ...(((setting().features || {}).navNames) || {}) }; delete names[S.modal.one]; S.modal = null; render(); await navSave(names); return render(); }
+  if (a === 'leafsave' || a === 'leafdef') { const m = S.modal; if (!m || m.k !== 'leafn' || !isManager()) return; const v = a === 'leafdef' ? '' : String(($('#lfN') || {}).value || '').trim().slice(0, 20);
+    const list = spaces().map(sp => sp.id !== m.sid ? sp : { ...sp, years: (sp.years || []).map(o => o.y !== m.y ? o : (() => { const r = { ...o }; if (v) r[m.f] = v; else delete r[m.f]; return r; })()) });
+    S.modal = null; await saveSpaces(list, '메뉴 이름을 바꿨어요'); return render(); }
+  if (a === 'navnsave') { if (!isOwner() || !S.modal) return; const names = { ...(((setting().features || {}).navNames) || {}) }; document.querySelectorAll('[data-nvk]').forEach(i => { names[i.dataset.nvk] = i.value; }); S.modal = null; render(); await navSave(names); return render(); }
   if (a === 'aclear') { const n = inbox().length; S.modal = { k: 'confirm', title: `알림 기록 ${n}건을 모두 지울까요?`, sub: '내 알림만 지워지고, 같은 알림을 받은 다른 팀원의 알림은 그대로예요. 지운 알림은 되돌릴 수 없어요.', ok: '모두 지우기', danger: 1, fn: async () => { if (await BE.clearAct(null)) toast('알림 기록을 모두 지웠어요'); } }; return render(); }
   if (a === 'pctest') { // v25: 이 컴퓨터에 바로 시험 알림을 띄워요 (서버·팀원과 상관없음)
     if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
