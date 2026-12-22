@@ -583,3 +583,9 @@ textarea.memo{min-height:72px;max-height:72px;resize:none;overflow-y:auto;line-h
 .dsubs{font-size:12px;color:var(--t2)}
 .dsum{display:flex;flex-direction:column;gap:6px;margin:4px 0 4px}
 .dsumr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.drow2{grid-template-columns:minmax(0,1.2fr) 80px minmax(0,1fr) 32px}
+.downs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 0 18px}
+.dpk{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px 0 4px;border:1px solid var(--line);border-radius:999px;background:var(--card);font:inherit;font-size:13px;color:var(--t2);cursor:pointer}
+.dpk .av{width:22px;height:22px;font-size:11px}
+.dpk[aria-pressed="true"]{border-color:var(--p5);background:var(--p1);color:var(--p7);font-weight:700}
+.davs{display:inline-flex;align-items:center}.davs .av{width:24px;height:24px;font-size:11px;margin-right:-6px;box-shadow:0 0 0 2px var(--card)}.davs .av:last-child{margin-right:0}
