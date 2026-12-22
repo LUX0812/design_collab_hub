@@ -26,7 +26,7 @@ const ICON = {
   inbox:'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5', eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   cal:'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4', plane:'M21 3L3 10l7 3 3 7zM10 13l11-10', mega:'M3 10v4h4l8 5V5L7 10zM18 9a3 3 0 0 1 0 6',
   folder:'M3 6h6l2 2h10v11H3z', gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4',
-  flag:'M5 21V4h11l-2 4 2 4H5', lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3', link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  flag:'M5 21V4h11l-2 4 2 4H5', lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3', list:'M9 6h11M9 12h11M9 18h11M4.5 6h.5M4.5 12h.5M4.5 18h.5', link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
   plus:'M12 5v14M5 12h14', x:'M6 6l12 12M18 6L6 18', search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', check:'M5 12l5 5 9-10',
   tl:'M4 6h10M8 12h12M6 18h8', repeat:'M4 9a7 7 0 0 1 12-3l3 3M20 15a7 7 0 0 1-12 3l-3-3M19 4v5h-5M5 20v-5h5'
 };
@@ -36,6 +36,7 @@ const STAGES = [['todo','할 일'],['draft','시안 진행'],['confirm','컨펌�
 const SN = { ...Object.fromEntries(STAGES), fix: '컨펌수정' };
 const OPEN = k => k !== 'done' && k !== 'hold';
 const PRI = [['urgent','긴급'],['high','높음'],['normal','보통'],['low','낮음']];
+const PRIN = Object.fromEntries(PRI);
 const PN = Object.fromEntries(PRI); const PR = {urgent:0, high:1, normal:2, low:3};
 // r: 여러 날 신청 가능(평일 수만큼 사용), p: 어느 휴가에서 빠지는지 (a 연차, c 대체휴가, s 여름휴가)
 const LT = {annual:{n:'연차',v:1,r:1,p:'a'}, am:{n:'오전반차',v:.5,p:'a'}, pm:{n:'오후반차',v:.5,p:'a'}, qam:{n:'오전반반차',v:.25,p:'a'}, qpm:{n:'오후반반차',v:.25,p:'a'}, summer:{n:'여름휴가',v:1,r:1,p:'s'}, fri:{n:'놀금',v:0,p:''}, comp:{n:'대체휴가',v:1,r:1,p:'c'}, off:{n:'휴가',v:0,r:1,p:''}};
@@ -60,7 +61,7 @@ const TABLES = ['members','settings','tasks','comments','activity','activity_see
 const D = Object.fromEntries(TABLES.map(t => [t, []]));
 const S = { phase:'boot', view:'my', tab:'board', me:null, role:'none', filter:'all', q:'', tz:'week', tlStart:null, calM:null, lvM:null, calV:'all', calK:null, calW:null,
   yr: (() => { try { return localStorage.getItem('yr') || null; } catch (_) { return null; } })(),
-  open:null, modal:null, ntab:'notice', acat:'전체', rq:'new', lvType:'annual', email:'', lnb: (() => { try { return localStorage.getItem('lnb') || 'full'; } catch (_) { return 'full'; } })(), cards: (() => { try { return JSON.parse(localStorage.getItem('cards') || '{}'); } catch (_) { return {}; } })() };
+  space: (() => { try { return localStorage.getItem('sp'); } catch (_) { return null; } })(), open:null, modal:null, ntab:'notice', acat:'전체', rq:'new', lvType:'annual', email:'', lnb: (() => { try { return localStorage.getItem('lnb') || 'full'; } catch (_) { return 'full'; } })(), cards: (() => { try { return JSON.parse(localStorage.getItem('cards') || '{}'); } catch (_) { return {}; } })() };
 let BE = null, toastT = null;
 
 const M = id => D.members.find(m => m.user_id === id) || { user_id:id, name:'(알 수 없음)', color:'#9C98B8' };
@@ -80,30 +81,36 @@ const approvers = () => uniq([S.ownerId, ...D.members.filter(m => m.active !== f
 // 여름휴가: 입사한 해는 1~4월 입사 4일, 5~7월 2일, 8월 이후 0일. 그다음 해부터 4일. 팀장이 사람마다 직접 정할 수도 있어요.
 const summerAuto = (m, yr) => { const h = m.hired; if (!h || h.slice(0, 4) < yr) return 4; if (h.slice(0, 4) > yr) return 0; const mo = +h.slice(5, 7); return mo <= 4 ? 4 : mo <= 7 ? 2 : 0; };
 const summerAllow = (u, yr) => { const m = M(u); return m.summer != null && m.summer !== '' ? Number(m.summer) : summerAuto(m, yr); };
-/* 연도 구분: 업무는 마감일(없으면 시작일·만든 날) 기준. 올해를 볼 때는 지난해에서 넘어온 진행 중 업무도 함께 보여요. */
+/* 연도 구분: 업무는 연도 칸(year_tag)이 있으면 그 연도, 없으면 마감일(없으면 시작일·만든 날) 기준. 올해를 볼 때는 지난해에서 넘어온 진행 중 업무도 함께 보여요. */
 const thisYr = () => today().slice(0, 4);
 const curYr = () => S.yr || thisYr();
-const tYear = t => String(t.due || t.start_date || t.created_at || today()).slice(0, 4);
-const inYr = t => { const y = curYr(), ty = tYear(t); return ty === y || (y === thisYr() && ty < y && OPEN(t.stage)); };
+const tYear = t => String(t.year_tag || t.due || t.start_date || t.created_at || today()).slice(0, 4); // year_tag: 연도를 따로 정한 업무 (예: 작년 12월 마감이지만 올해 업무)
+const inYr = t => { const y = curYr(), ty = tYear(t); if (tSp(t) !== spId()) return false; return ty === y || (y === thisYr() && ty < y && OPEN(t.stage)); };
 const yrOf = d => String(d || '').slice(0, 4);
-const YR_VIEWS = ['work', 'leave', 'notice', 'req'];
-// 연도는 2025~2027년이 기본이고, 팀장이 "연도 추가"로 늘려요 (팀 설정 features.years에 저장)
+/* 팀공간 > 연도 > 업무·휴가 (12/22 LUX, 클릭업처럼). 팀 설정 features.spaces에 저장해요.
+   연도 만들기·이름 바꾸기·지우기는 관리자·팀장, 팀공간 추가·삭제·이름은 관리자만 (서버 set_spaces에서도 막아요). */
 const BASE_YEARS = ['2025', '2026', '2027'];
-function yearList() {
-  const ys = new Set([...BASE_YEARS, ...((setting().features || {}).years || []), thisYr()]);
-  return [...ys].filter(y => /^\d{4}$/.test(y)).sort().reverse();
+function spaces() {
+  const f = setting().features || {};
+  if (Array.isArray(f.spaces) && f.spaces.length) return f.spaces;
+  const ys = [...new Set([...BASE_YEARS, ...(f.years || []), thisYr()])].filter(y => /^\d{4}$/.test(y)).sort();
+  return [{ id: 's1', name: '팀공간', years: ys.map(y => ({ y })) }];
 }
-async function addYear() {
-  const ys = yearList(), next = String(Math.max(...ys.map(Number)) + 1), f = setting().features || { req: true, review: true };
-  S.modal = { k: 'confirm', title: `${next}년을 추가할까요?`, sub: `연도 선택에 ${next}년이 생겨요. 공휴일은 ${next}년 월력요항이 나오면 팀 설정의 회사 휴무일 칸에 더해 주세요.`, ok: '추가하기', fn: async () => { if (await BE.upd('settings', { id: 1 }, { features: { ...f, years: [...(f.years || []), next] } })) { toast(`${next}년을 추가했어요`); setYear(next); } } };
-  render();
-}
-function setYear(y) {
+const firstSp = () => spaces()[0].id;
+const spId = () => { const l = spaces(); return l.some(x => x.id === S.space) ? S.space : l[0].id; };
+const curSp = () => spaces().find(x => x.id === spId());
+const tSp = t => t.space || firstSp();
+const yName = o => (o && o.name) || `${o ? o.y : curYr()}년`;
+const curYO = () => (curSp().years || []).find(o => o.y === curYr()) || { y: curYr() };
+function yearList() { return [...new Set([...(curSp().years || []).map(o => o.y), thisYr()])].sort().reverse(); }
+const yearData = (sid, y) => ({ t: D.tasks.filter(t => tSp(t) === sid && tYear(t) === y).length, l: sid === firstSp() ? D.leaves.filter(l => yrOf(l.from_date) === y).length : 0 });
+async function saveSpaces(list, msg) { const ok = await BE.spaces(list); if (ok) toast(msg); return ok; }
+function setYear(y, quiet) {
   S.yr = y === thisYr() ? null : y; try { if (S.yr) localStorage.setItem('yr', y); else localStorage.removeItem('yr'); } catch (_) {}
   // 지난 연도는 12월부터, 다음 연도는 1월부터 보여요
   const ym = y === thisYr() ? null : y < thisYr() ? y + '-12' : y + '-01';
   S.calM = ym; S.lvM = ym; S.tlStart = ym ? monday(ym + '-01') : null;
-  render();
+  if (!quiet) render();
 }
 const canEdit = t => isLeader() || t.created_by === S.me || (t.assignees || []).includes(S.me) || t.confirmer === S.me;
 const canDel = t => isLeader() || t.created_by === S.me;
@@ -149,13 +156,19 @@ const stamp = iso => { const d = new Date(iso), h = d.getHours(); return `${Stri
 const when = iso => { if (!iso) return ''; const d = new Date(iso), dd = diff(ds(d), today()); if (dd <= 0) return ago(iso); if (dd === 1) { const h = d.getHours(); return `어제 ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(d.getMinutes())}`; } return stamp(iso); };
 const avs = ids => `<span class="avs">${(ids || []).map(i => av(i)).join('')}</span>`;
 const stChip = k => `<span class="chip st-${k}"><i></i>${SN[k]}</span>`;
-const tag = n => n ? `<span class="tag tg-${DEPTC[n] || 'gy'}">${esc(n)}</span>` : '';
+/* 요청 부서 색·담당자·업무 대체자와 업무 칩은 업무현황 > 요청 부서·업무 칩에서 고쳐요 (팀 설정 features에 저장, 관리자만) */
+const TAGC = [['hs', '파랑'], ['dc', '빨강'], ['ma', '청록'], ['en', '주황'], ['el', '자주'], ['ip', '보라'], ['gy', '회색']];
+const dInfo = n => ((setting().features || {}).deptInfo || {})[n] || {};
+const tag = n => n ? `<span class="tag tg-${dInfo(n).c || DEPTC[n] || 'gy'}">${esc(n)}</span>` : '';
+const kindList = () => { const k = (setting().features || {}).kinds; return Array.isArray(k) && k.length ? k : Object.entries(KINDS).map(([n, v]) => ({ n, pcmo: !!v.length })); };
+const kindNames = () => kindList().map(k => k.n);
+const kindSubs = n => { const k = kindList().find(x => x.n === n); return k && k.pcmo ? PCMO : []; };
 const flag = p => `<span class="fl pr-${p}">${ic('flag')}${p === 'urgent' || p === 'high' ? `<b>${PN[p]}</b>` : ''}</span>`;
 function dateChip(t, long) {
   if (t.stage === 'done') return `<span class="dt ok">${ic('cal')}${fmt(t.done_at || t.due)}</span>`;
   if (!t.due) return `<span class="dt">${ic('cal')}마감 미정</span>`;
   const d = diff(today(), t.due);
-  if (d < 0) return `<span class="dt bad">${ic('cal')}${fmt(t.due)}${long ? ` · ${-d}일 지남` : ''}</span>`;
+  if (d < 0) return `<span class="dt bad">${ic('cal')}${long ? `${-d}일 지남` : fmt(t.due)}</span>`;
   if (d === 0) return `<span class="dt warn">${ic('cal')}오늘</span>`;
   if (d === 1) return `<span class="dt warn">${ic('cal')}내일</span>`;
   return `<span class="dt">${ic('cal')}${long ? fmtW(t.due) : fmt(t.due)}</span>`;
@@ -238,6 +251,9 @@ function demoBackend() {
     async ins(t, row) { const r = { id: uid(), created_at: new Date().toISOString(), ...row }; if (t === 'tasks' && !r.created_by) r.created_by = S.me; D[t].push(r); done(); return r; },
     async upd(t, m, p) { D[t] = D[t].map(r => matchR(r, m) ? { ...r, ...p } : r); done(); return true; },
     async del(t, m) { D[t] = D[t].filter(r => !matchR(r, m)); done(); return true; },
+    async log(rows) { D.task_log = [...(D.task_log || []), ...rows.map(r => ({ id: uid(), created_at: new Date().toISOString(), ...r }))]; },
+    async spaces(v) { const s0 = D.settings[0]; s0.features = { ...(s0.features || {}), spaces: v }; done(); return true; },
+    async logs(id) { return (D.task_log || []).filter(r => r.task_id === id).sort((a, b) => a.created_at < b.created_at ? -1 : 1); },
     async ups(t, row, keys) { const m = Object.fromEntries(keys.map(k => [k, row[k]])); const i = D[t].findIndex(r => matchR(r, m)); if (i < 0) D[t].push(row); else D[t][i] = { ...D[t][i], ...row }; done(); return true; },
     async upsMany(t, rows, keys) { for (const row of rows) { const m = Object.fromEntries(keys.map(k => [k, row[k]])); const i = D[t].findIndex(r => matchR(r, m)); if (i < 0) D[t].push(row); else D[t][i] = { ...D[t][i], ...row }; } done(); return true; },
     async rpc(n, a) { if (n === 'link_member') { const id = 'u_' + uid().slice(0, 6); D.members.push({ user_id:id, email:a.p_email, name:a.p_name, role:a.p_role, color:a.p_color, annual:15, active:true }); done(); return id; } }
@@ -269,7 +285,10 @@ function sbBackend() {
     async del(t, m) { let q = sb.from(t).delete(); for (const [k, v] of Object.entries(m)) q = q.eq(k, v); const r = await q.select(); if (bad(r, '지우지')) return false; if (!r.data || !r.data.length) toast('권한이 없어 지워지지 않았어요'); await after(t); return true; },
     async ups(t, row, keys) { const r = await sb.from(t).upsert(row, { onConflict: keys.join(',') }); if (bad(r, '저장하지')) return false; await after(t); return true; },
     async upsMany(t, rows, keys) { if (!rows.length) return true; const r = await sb.from(t).upsert(rows, { onConflict: keys.join(','), ignoreDuplicates: true }); if (bad(r, '저장하지')) return false; await after(t); return true; },
-    async rpc(n, a) { const r = await sb.rpc(n, a); if (bad(r, '처리하지')) return null; await after('members'); return r.data; }
+    async rpc(n, a) { const r = await sb.rpc(n, a); if (bad(r, '처리하지')) return null; await after('members'); return r.data; },
+    async log(rows) { const r = await sb.from('task_log').insert(rows); return !r.error; },
+    async spaces(v) { const r = await sb.rpc('set_spaces', { p_spaces: v }); if (bad(r, '저장하지')) return false; await after('settings'); return true; },
+    async logs(id) { const r = await sb.from('task_log').select('*').eq('task_id', id).order('created_at').limit(300); return r.error ? null : (r.data || []); }
   };
 }
 
@@ -282,9 +301,43 @@ async function notify(kind, taskId, targets, text) {
 async function patchTask(id, p, quiet) {
   const t = T(id); if (!t) return;
   if (!canEdit(t)) { toast('이 업무는 담당자·만든 사람·컨펌자·팀장·파트장만 바꿀 수 있어요'); return; }
+  const before = { ...t };
   const ok = await BE.upd('tasks', { id }, { ...p, updated_at: new Date().toISOString() });
+  if (ok) logTask(id, before, p);
   if (ok && !quiet && p.assignees) { const added = p.assignees.filter(x => !(t.assignees || []).includes(x)); if (added.length) notify('assign', id, added, `${M(S.me).name}님이 업무를 맡겼어요 · ${t.title}`); }
   return ok;
+}
+/* 업무 활동 로그 (12/22 LUX): 누가·언제·무엇을 바꿨는지 업무 상세 맨 아래에 보여요 */
+const nm = ids => (ids || []).map(x => M(x).name).join(', ') || '없음';
+function logLines(b, p) {
+  const L = [];
+  if ('stage' in p && p.stage !== b.stage) L.push(`단계 ${SN[b.stage] || b.stage || '-'} → ${SN[p.stage] || p.stage}`);
+  if ('assignees' in p && nm(p.assignees) !== nm(b.assignees)) L.push(`담당자 ${nm(b.assignees)} → ${nm(p.assignees)}`);
+  if ('confirmer' in p && (p.confirmer || null) !== (b.confirmer || null)) L.push(`컨펌자 ${b.confirmer ? M(b.confirmer).name : '없음'} → ${p.confirmer ? M(p.confirmer).name : '없음'}`);
+  if ('due' in p && (p.due || null) !== (b.due || null)) L.push(`마감일 ${b.due ? fmtD(b.due) : '없음'} → ${p.due ? fmtD(p.due) : '없음'}`);
+  if ('start_date' in p && (p.start_date || null) !== (b.start_date || null)) L.push(`시작일 ${b.start_date ? fmtD(b.start_date) : '없음'} → ${p.start_date ? fmtD(p.start_date) : '없음'}`);
+  if ('pri' in p && p.pri !== b.pri) L.push(`우선순위 ${PRIN[b.pri] || '-'} → ${PRIN[p.pri] || '-'}`);
+  if ('title' in p && p.title !== b.title) L.push('업무명을 바꿨어요');
+  if ('versions' in p) {
+    const ov = b.versions || [], v = p.versions || [];
+    if (v.length > ov.length) L.push(`시안 v${v[v.length - 1].n || v.length}을 올렸어요`);
+    else v.forEach((x, i) => { const o = ov[i] || {}; if (x.result !== o.result && x.result) L.push(`시안 v${x.n || i + 1} ${x.result === 'ok' ? '컨펌 통과' : '수정 요청'}`); });
+  }
+  if ('fixes' in p && (p.fixes || []).length > (b.fixes || []).length) L.push(`${(p.fixes || []).length}회 수정 요청을 남겼어요`);
+  if ('fixes' in p && (p.fixes || []).length < (b.fixes || []).length) L.push('수정 요청 기록 하나를 지웠어요');
+  if ('block' in p && (p.block || null) !== (b.block || null)) L.push(p.block ? '지연 사유를 적었어요' : '지연 사유를 지웠어요');
+  return L;
+}
+function logTask(id, b, p, extra) {
+  const L = extra ? [extra] : logLines(b, p); if (!L.length || !BE.log) return;
+  const rows = L.map(text => ({ task_id: id, actor: S.me, text: text.slice(0, 300) }));
+  BE.log(rows).then(() => { if (S.tlog && S.tlog.id === id) { S.tlog = null; if (S.open === id) render(); } });
+}
+function logBlock(t) {
+  if (!S.tlog || S.tlog.id !== t.id) { if (!S.tlogBusy) { S.tlogBusy = t.id; BE.logs && BE.logs(t.id).then(r => { S.tlogBusy = null; S.tlog = { id: t.id, rows: r }; if (S.open === t.id) render(); }); } return '<div class="h3">활동 기록</div><p class="note">불러오는 중이에요…</p>'; }
+  const rows = S.tlog.rows;
+  if (rows === null) return '<div class="h3">활동 기록</div><p class="note">활동 기록을 불러오지 못했어요.</p>';
+  return `<div class="h3">활동 기록 <span class="m">${rows.length}</span></div>${rows.length ? `<ol class="tlog">${rows.slice().reverse().map(r => `<li><b>${esc(M(r.actor).name)}</b> ${esc(r.text)}<span class="note"> · ${stamp(r.created_at)}</span></li>`).join('')}</ol>` : '<p class="note">12월 22일 이후 바뀐 내용부터 남아요.</p>'}`;
 }
 async function setStage(id, k, undo = true) {
   const t = T(id); if (!t || t.stage === k) return;
@@ -301,11 +354,12 @@ async function setStage(id, k, undo = true) {
 }
 const linkName = u => /figma\.com/i.test(u) ? '피그마' : /drive\.google|docs\.google/i.test(u) ? '드라이브' : /^\\\\|^[a-z]:\\/i.test(u) ? '사내 서버' : isUrl(u) ? '링크' : '경로';
 async function createTask(f) {
-  const subs = (KINDS[f.kind] || []).map(([k, x]) => ({ id: uid(), k, t: x, done: false, who: f.assignees[0] || null, due: k === 'pc' ? (f.due || null) : null }));
+  const subs = kindSubs(f.kind).map(([k, x]) => ({ id: uid(), k, t: x, done: false, who: f.assignees[0] || null, due: k === 'pc' ? (f.due || null) : null }));
   const row = { title: f.title, dept: f.dept || null, stage: 'todo', pri: f.pri, assignees: f.assignees, start_date: f.start_date || null, due: f.due || null,
     confirmer: f.confirmer || null, links: (f.link || '').trim() ? [{ l: linkName(f.link.trim()), u: f.link.trim() }] : [], subtasks: subs, kind: f.kind || null, has_plan: !!f.has_plan, memo: null,
-    request_id: f.request_id || null, created_by: S.me, stage_at: today(), rework: 0, fixes: [], versions: [], block: null };
+    request_id: f.request_id || null, created_by: S.me, stage_at: today(), rework: 0, fixes: [], versions: [], block: null, ...(spId() !== firstSp() ? { space: spId() } : {}) };
   const r = await BE.ins('tasks', row);
+  if (r) logTask(r.id, {}, {}, '업무를 만들었어요');
   if (r) { if (f.assignees.length) notify('assign', r.id, f.assignees, `${M(S.me).name}님이 업무를 맡겼어요 · ${f.title}`); toast(f.assignees.length ? '새 업무를 만들었어요' : '새 업무를 만들었어요. 담당자는 아직 미지정이에요'); }
   return r;
 }
@@ -330,7 +384,7 @@ function railItems() {
 }
 function navItems() {
   const unread = inbox().filter(a => a.new).length;
-  const items = [['my','home','내 작업','내 작업'],['dash','grid','상황판','상황판',0,!isLeader()],['work','board','업무','업무'],['inbox','bell','알림함','알림',unread],['leave','plane','휴가','휴가'],['notice','mega','공지·회의록','공지'],['assets','folder','자료실','자료실'],
+  const items = [['my','home','내 작업','내 작업'],['dash','grid','업무현황','현황',0,!isLeader()],['tree'],['inbox','bell','알림함','알림',unread],['notice','mega','공지·회의록','공지'],['assets','folder','자료실','자료실'],
     ['req','inbox','요청 접수함','요청',D.requests.filter(r => r.status === 'new').length,!feat('req')],['review','eye','시안 리뷰','리뷰',0,!feat('review')],isOwner() ? ['team','gear','팀 설정','설정',0,false] : ['team','repeat','반복 업무','반복',0,!isLeader()], ...(isOwner() ? EXT.nav : [])];
   return items.filter(x => !x[5]);
 }
@@ -350,8 +404,43 @@ async function loadExt() {
     if (src) { new Function('X', src)({ D, S, EXT, VIEWS, ICON, render, esc, toast, M, HOL, today, addD, BE, isOwner, setting, LT }); EXT.ready = true; render(); }
   } catch (err) { console.warn('ext', err); } finally { EXT.busy = false; }
 }
+/* 왼쪽 메뉴의 팀공간 트리 */
+const treeSt = () => { if (!S.tree) { try { S.tree = JSON.parse(localStorage.getItem('tree') || '{}'); } catch (_) { S.tree = {}; } } return S.tree; };
+const treeSet = (k, v) => { treeSt()[k] = v; try { localStorage.setItem('tree', JSON.stringify(S.tree)); } catch (_) {} };
+function spTree() {
+  const T0 = treeSt(), car = o => `<svg class="i car${o ? ' o' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
+  return `<div class="tree">${spaces().map(sp => {
+    const so = T0[sp.id] !== false;
+    return `<div class="trow"><button class="nav tsp" data-sptog="${esc(sp.id)}" aria-expanded="${so}">${car(so)}${ic('board')}<span class="tn">${esc(sp.name)}</span></button>${isManager() ? `<button class="tbtn" data-ymenu="${esc(sp.id)}" title="연도 이름 바꾸기·지우기" aria-label="${esc(sp.name)} 연도 편집">…</button><button class="tbtn" data-yadd="${esc(sp.id)}" title="연도 만들기" aria-label="${esc(sp.name)}에 연도 만들기">+</button>` : ''}</div>
+    ${so ? (sp.years || []).slice().sort((a, b) => a.y.localeCompare(b.y)).map(o => {
+      const k = sp.id + '|' + o.y; if (T0[k] === undefined && sp.id === spId() && o.y === curYr()) T0[k] = true; const yo = !!T0[k];
+      const cur = v => S.view === v && spId() === sp.id && curYr() === o.y;
+      return `<button class="nav ty" data-ytog="${esc(k)}" aria-expanded="${yo}">${car(yo)}${ic('folder')}<span class="tn">${esc(yName(o))}</span></button>${yo ? `<button class="nav tl" data-spgo="${esc(k)}|work" aria-current="${cur('work')}">${ic('list')}<span class="tn">${esc(o.work || '업무')}</span></button><button class="nav tl" data-spgo="${esc(k)}|leave" aria-current="${cur('leave')}">${ic('plane')}<span class="tn">${esc(o.leave || '휴가')}</span></button>` : ''}`;
+    }).join('') : ''}`; }).join('')}</div>`;
+}
+/* PC 알림 (12/22 LUX): 보드 탭이 열려 있을 때 윈도우 오른쪽 아래로 알려요. 각자 한 번 알림을 허용해야 해요. */
+const PCN = { seen: null, notes: null, ok: () => typeof Notification !== 'undefined' && Notification.permission === 'granted' };
+const pcWant = a => (a.targets || []).includes(S.me) && a.actor !== S.me && (
+  ['assign', 'review', 'confirm', 'fix'].includes(a.kind) || (a.kind === 'stage' && /→ 완료/.test(a.text || '')) || (a.kind === 'leave' && /승인|반려/.test(a.text || '')));
+function pcCheck() {
+  if (!S.me || !D.activity) return;
+  if (!PCN.seen) { PCN.seen = new Set(D.activity.map(a => a.id)); PCN.notes = new Set(D.notices.map(n => n.id)); return; }
+  const fresh = D.activity.filter(a => !PCN.seen.has(a.id)), nn = D.notices.filter(n => !PCN.notes.has(n.id));
+  fresh.forEach(a => PCN.seen.add(a.id)); nn.forEach(n => PCN.notes.add(n.id));
+  if (!PCN.ok()) return;
+  const show = (title, body, tag, fn) => { try { const n = new Notification(title, { body: String(body || '').slice(0, 140), tag }); n.onclick = () => { window.focus(); fn && fn(); n.close(); }; } catch (_) {} };
+  fresh.filter(pcWant).slice(0, 3).forEach(a => show(setting().team_name || '디자인 업무 보드', a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }));
+  nn.filter(n => n.kind === 'notice' && n.author !== S.me).slice(0, 2).forEach(n => show('새 공지 · ' + (setting().team_name || ''), n.title, 'n' + n.id, () => go('notice')));
+}
+async function pcAsk() {
+  if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
+  const r = await Notification.requestPermission(); try { localStorage.setItem('pcn', '1'); } catch (_) {}
+  toast(r === 'granted' ? 'PC 알림을 켰어요. 보드 탭이 열려 있으면 알려 드려요' : '알림이 꺼져 있어요. 브라우저 주소창 왼쪽 자물쇠에서 알림을 허용해 주세요'); render();
+}
+const pcBanner = () => typeof Notification !== 'undefined' && Notification.permission === 'default' && !(() => { try { return localStorage.getItem('pcn'); } catch (_) { return '1'; } })()
+  ? `<div class="banner">PC 알림을 켜면 보드 탭이 열려 있을 때 새 공지, 내게 배정된 업무, 컨펌 요청·결과, 휴가 결과를 윈도우 알림으로 알려 드려요. <button class="btn s pr" data-a="pcnoti">알림 켜기</button> <button class="btn s gh" data-a="pcnlater">다음에</button></div>` : '';
 function render() {
-  mergeAllow();
+  mergeAllow(); pcCheck();
   if (S.phase !== 'app') return;
   const a = document.activeElement, keep = a && a.id && /INPUT|TEXTAREA|SELECT/.test(a.tagName) ? { id: a.id, v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
   const kept = [...document.querySelectorAll('form [id]')].filter(x => x.form && x.form.id !== S.skip && /INPUT|TEXTAREA|SELECT/.test(x.tagName) && x.type !== 'password').map(x => [x.id, x.type === 'checkbox' ? x.checked : x.value, x.type === 'checkbox']);
@@ -371,14 +460,14 @@ function render() {
   <aside class="side"${simple ? ' hidden' : ''}>
     <div class="team">${esc(st.team_name)} ${BE.kind === 'demo' ? `<button class="rolechip" data-a="role" title="예시 화면에서 팀장·파트장·팀원 화면을 바꿔 봐요">${roleName} ▾</button>` : S.realRole === 'owner' ? `<button class="rolechip" data-a="viewas" title="파트장·팀원에게 보이는 화면으로 바꿔 봐요">${roleName}${S.role !== 'owner' ? ' 화면' : ''} ▾</button>` : `<span class="rolechip">${roleName}</span>`}</div>
     <label class="search">${ic('search')}<input id="q" placeholder="업무·사람 검색" value="${esc(S.q)}" aria-label="업무 검색"></label>
-    ${navItems().map(([k, i, n, sn, c]) => `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${ic(i)}${n}${c ? `<span class="cnt">${c}</span>` : ''}</button>`).join('')}
+    ${navItems().map(([k, i, n, sn, c]) => k === 'tree' ? spTree() : `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${ic(i)}${n}${c ? `<span class="cnt">${c}</span>` : ''}</button>`).join('')}
     <div class="sec sp">내 정보</div>
     <button class="nav sp" data-a="me">${av(S.me)}${esc(me.name)}</button>
     ${BE.kind === 'sb' ? `<button class="nav sp" data-a="logout">로그아웃</button>` : ''}
   </aside>
   <main>
     <header class="top"><div><div class="crumb">${esc(st.team_name)} / ${crumb()}</div><h1>${title()}</h1></div>
-      <div class="r">${YR_VIEWS.includes(S.view) ? `<label class="yrsel">${ic('cal')}<select id="yrSel" aria-label="연도">${yearList().map(y => `<option value="${y}"${y === curYr() ? ' selected' : ''}>${y}년${y === thisYr() ? ' (올해)' : ''}</option>`).join('')}</select></label>${isOwner() ? '<button class="btn s gh" data-a="addyr" title="연도 추가 (팀장)">+ 연도</button>' : ''}` : ''}${avs(people().slice(0, 7).map(p => p.user_id))}<button class="btn pr" data-a="new">${ic('plus')}새 업무</button></div></header>
+      <div class="r">${avs(people().slice(0, 7).map(p => p.user_id))}<button class="btn pr" data-a="new">${ic('plus')}새 업무</button></div></header>
     ${S.view === 'work' ? `<div class="tabs" role="tablist">${[['list','리스트'],['board','보드'],['timeline','타임라인'],['calendar','캘린더']].map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>` : ''}
     <section class="view">${banner()}${VIEWS[S.view]()}</section>
   </main>`;
@@ -386,8 +475,8 @@ function render() {
   for (const [id, v, cb] of kept) { const x = document.getElementById(id); if (x && x.form) { if (cb) x.checked = v; else if (x.value !== v) x.value = v; } }
   if (keep) { const e = document.getElementById(keep.id); if (e) { e.value = keep.v; e.focus(); try { e.setSelectionRange(keep.s, keep.e); } catch (_) {} } }
 }
-const crumb = () => ({ my: esc(M(S.me).name), work: '26년 운영디자인', dash: '팀장·파트장 화면', team: '설정' })[S.view] || title();
-const title = () => ({ my:'내 작업', inbox:'알림함', dash:'상황판', work:'업무', req:'요청 접수함', review:'시안 리뷰', leave:'휴가', notice:'공지·회의록', assets:'자료실', team: isOwner() ? '팀 설정' : '반복 업무' })[S.view] || EXT.titles[S.view] || '';
+const crumb = () => ({ my: esc(M(S.me).name), work: `${esc(curSp().name)} / ${esc(yName(curYO()))}`, leave: `${esc(curSp().name)} / ${esc(yName(curYO()))}`, dash: '팀장·파트장 화면', team: '설정' })[S.view] || title();
+const title = () => ({ my:'내 작업', inbox:'알림함', dash:'업무현황', work: esc(curYO().work || '업무'), req:'요청 접수함', review:'시안 리뷰', leave: esc(curYO().leave || '휴가'), notice:'공지·회의록', assets:'자료실', team: isOwner() ? '팀 설정' : '반복 업무' })[S.view] || EXT.titles[S.view] || '';
 function banner() {
   if (BE.kind !== 'demo' && S.realRole === 'owner' && S.role !== 'owner') return `<div class="banner w viewas">${ROLE_N[S.role]} 화면으로 보는 중이에요. 화면만 바뀌고 권한과 데이터는 팀장 그대로라, 여기서 바꾼 내용도 팀장으로 저장돼요. <button class="btn s pr" data-vas="owner">팀장 화면으로 돌아가기</button></div>`;
   if (BE.kind !== 'demo') return '';
@@ -406,7 +495,8 @@ function inbox() {
 const goOf = a => a.task_id && T(a.task_id) ? `data-open="${a.task_id}"` : `data-go="${a.kind === 'leave' ? 'leave' : a.kind === 'notice' ? 'notice' : a.kind === 'request' ? (feat('req') ? 'req' : 'my') : 'inbox'}"`;
 const inbItem = (a, btn = true) => `<div class="inb${a.new ? ' new' : ''}"><span class="it" data-seen="${a.id}" ${goOf(a)}>${av(a.actor, 's')}<span class="tx">${esc(a.text)}</span><span class="w">${when(a.created_at)}</span></span>${btn && a.new ? `<button class="btn s so" data-ack="${a.id}">확인</button>` : ''}</div>`;
 const VIEWS = {};
-VIEWS.my = () => {
+VIEWS.my = () => pcBanner() + myView();
+function myView() {
   const mine = myTasks().filter(t => OPEN(t.stage)), td = today(), we = addD(wkFri(td), 2);
   const g = { 지연: mine.filter(t => t.due && t.due < td), 오늘: mine.filter(t => t.due === td), '이번 주': mine.filter(t => t.due > td && t.due <= we), 다음: mine.filter(t => t.due > we), '마감 미정': mine.filter(t => !t.due) };
   const col = { 지연: 'bad-t', 오늘: '', '이번 주': '' };
@@ -448,12 +538,12 @@ VIEWS.dash = () => {
   return `<p class="lede">${fmt(td)} ${DOW[pd(td).getDay()]}요일 · 이번 주 위험 신호</p>
   ${pendingRec() ? `<div class="banner w">이번 주 반복 업무 ${pendingRec()}건이 아직 만들어지지 않았어요. <button class="btn s pr" data-a="mkrec">지금 만들기</button></div>` : ''}
   <div class="grid g5">${kpis.map(([n, v, s, c, f, bad]) => `<button class="panel kpi${bad && v ? ' bad' : ''}" data-kpi="${f}" style="--d:${c}"><span class="k"><i></i>${n}</span><div class="v">${v}<small>건</small></div><div class="s">${esc(s)}</div></button>`).join('')}</div>
-  <div class="grid g2">
+  <div class="grid g2w">
     <div class="panel"><div class="ph"><h2>지연·이슈 업무</h2><span class="m">${lates.length}건 지연 · ${open.filter(t => t.block).length}건 지연 사유 있음${unassigned ? ` · 미배정 ${unassigned}건` : ''}</span><button class="btn gh a" data-kpi="late">전체 보기</button></div>
       <div class="scroll"><table><thead><tr><th>업무</th><th>담당</th><th>단계</th><th>지남</th><th>지연 사유</th></tr></thead><tbody>
-      ${issues.map(t => `<tr class="click" data-open="${t.id}"><td>${flag(t.pri)} <b>${esc(t.title)}</b></td><td>${(t.assignees || []).length ? `<span style="display:flex;gap:6px;align-items:center">${av(t.assignees[0])}${esc(M(t.assignees[0]).name)}${t.assignees.length > 1 ? ' 외 ' + (t.assignees.length - 1) : ''}</span>` : '<span class="pill bad">미배정</span>'}</td><td>${stChip(t.stage)}</td><td class="bad-t"><b>${late(t) ? 'D+' + diff(t.due, td) : t.stage === 'hold' ? '보류' : '-'}</b></td><td>${t.block ? esc(t.block) : t.stage === 'draft' && late(t) ? `<button class="btn s so" data-ask="${t.id}">사유 요청하기</button>` : '<span class="note">-</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="note">지연되거나 막힌 업무가 없어요.</td></tr>'}
+      ${issues.map(t => `<tr class="click" data-open="${t.id}"><td>${esc(t.title)}</td><td>${(t.assignees || []).length ? `<span style="display:flex;gap:6px;align-items:center">${av(t.assignees[0])}${esc(M(t.assignees[0]).name)}${t.assignees.length > 1 ? ' 외 ' + (t.assignees.length - 1) : ''}</span>` : '<span class="pill bad">미배정</span>'}</td><td>${stChip(t.stage)}</td><td class="bad-t"><b>${late(t) ? 'D+' + diff(t.due, td) : t.stage === 'hold' ? '보류' : '-'}</b></td><td>${t.block ? esc(t.block) : late(t) ? `<button class="btn s so" data-ask="${t.id}">사유요청</button>` : '<span class="note">-</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="note">지연되거나 막힌 업무가 없어요.</td></tr>'}
       </tbody></table></div></div>
-    <div class="panel"><div class="ph"><h2>사람별 업무량</h2><span class="m">이번 주 진행 중 · 빗금은 휴가</span></div>
+    <div class="panel"><div class="ph"><h2>팀원별 업무</h2><span class="m">이번 주 진행 중 · 빗금은 휴가</span></div>
       ${wl.map(({ p, n, lv }) => `<div class="wl"><span class="n">${av(p.user_id)}${esc(p.name)}</span><div class="track"><span class="f${n >= 6 ? ' hi' : ''}" style="width:${Math.min(100, n / 6 * 100)}%"></span>${lv.map((x, i) => x ? `<span class="h" style="left:${i * 20}%"></span>` : '').join('')}</div><span class="c${n >= 6 ? ' hi' : ''}">${n}건</span></div>`).join('')}
       <p class="note">6건 이상이면 빨강으로 보여요.</p></div>
   </div>
@@ -463,12 +553,17 @@ VIEWS.dash = () => {
       ${stages.map(s => `<div class="srow">${stChip(s.k)}${s.k === 'confirm' && c3.length ? `<b class="bad-t" style="margin-left:auto;margin-right:16px">3일+ ${c3.length}건</b>` : ''}<b>${s.c}건</b></div>`).join('')}</div>
     <div class="panel"><div class="ph"><h2>요청 부서별</h2><span class="m">진행 중 · 평균 수정 회차(최근 30일)</span></div>
       ${depts.map(x => `<div class="dbar">${tag(x.d)}<div class="track"><span class="f" style="width:${x.c / dmax * 100}%"></span></div><b>${x.c}건</b><span class="${x.r >= 2.5 ? 'bad-t' : 'note'}" style="font-weight:700">${x.r.toFixed(1)}회</span></div>`).join('') || '<p class="note">부서가 붙은 업무가 없어요.</p>'}</div>
-    <div class="panel"><div class="ph"><h2>이번 주 리포트</h2><button class="btn s so a" data-a="copyrep">리포트 복사</button></div>
+    <div class="panel"><div class="ph"><h2>이번 주 리포트</h2><button class="btn s gh a" data-a="repview">상세보기</button><button class="btn s so" data-a="copyrep">리포트 복사</button></div>
       <p class="note">금요일 기준 완료·지연·다음 주 예정·휴가를 한 장으로 정리해 보고 메일에 붙여요.</p>
       ${[['완료', rep.done.length + '건', 'ok-t'], ['지연', rep.late.length + '건', 'bad-t'], ['다음 주 예정', rep.next.length + '건', ''], ['휴가', rep.lvP + '명 · ' + rep.lvD + '일', '']].map(([k, v, c]) => `<div class="rep"><span>${k}</span><b class="${c}">${v}</b></div>`).join('')}
       ${isOwner() ? `<div class="lock"><div class="h">${ic('lock')}관리자 메모 · 관리자 전용</div><p class="note">서버 권한으로 팀장만 읽고 써요. 파트장·팀원에게는 데이터가 오지 않아요.</p><textarea id="memo" placeholder="면담 메모, 다음 주 배정 계획 등">${esc(memo ? memo.body : '')}</textarea><div class="mact" style="margin-top:6px"><button class="btn s so" data-a="memo">메모 저장</button></div></div>` : ''}
     </div>
-  </div>`;
+  </div>
+  <div class="panel"><div class="ph"><h2>요청 부서·업무 칩</h2><span class="m">${isOwner() ? '관리자만 고칠 수 있어요' : '관리자가 정해요'}</span>${isOwner() ? '<button class="btn s so a" data-a="deptedit">편집</button>' : ''}</div>
+    <div class="scroll"><table><thead><tr><th>요청 부서</th><th>담당자</th><th>업무 대체자</th><th>진행 중</th></tr></thead><tbody>
+    ${(setting().depts || []).map(dn => { const x = dInfo(dn); return `<tr><td>${tag(dn)}</td><td>${x.owner ? esc(M(x.owner).name) : '<span class="note">-</span>'}</td><td>${x.backup ? esc(M(x.backup).name) : '<span class="note">-</span>'}</td><td>${open.filter(t => t.dept === dn).length}건</td></tr>`; }).join('') || '<tr><td colspan="4" class="note">요청 부서가 없어요.</td></tr>'}
+    </tbody></table></div>
+    <div class="kchips"><span class="note">업무 칩</span>${kindList().map(k => `<span class="pill">${esc(k.n)}${k.pcmo ? ' <span class="note">PC·모바일</span>' : ''}</span>`).join('')}</div></div>`;
 };
 function weekly() {
   const td = today(), ws = monday(td), we = addD(ws, 6), nws = addD(ws, 7), nwe = addD(ws, 11);
@@ -520,12 +615,28 @@ function boardView() {
   return `<div class="board">${STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k); const shown = k === 'done' ? c.sort((a, b) => String(b.done_at).localeCompare(String(a.done_at))).slice(0, 12) : c;
     return `<div class="col st-${k}" data-col="${k}"><div class="colh">${stChip(k)}<span class="n">${c.length}</span><button class="btn gh s" data-a="new" data-stage="${k}" aria-label="${n}에 업무 추가">${ic('plus')}</button></div>${shown.map(card).join('')}${k === 'done' && c.length > 12 ? `<p class="note">최근 12건만 보여요 · 리스트에서 전체 보기</p>` : ''}<button class="addt" data-a="new" data-stage="${k}">+ 업무 추가</button></div>`; }).join('')}</div>`;
 }
+/* 리스트 열: 모든 단계 표의 열 너비를 같게 하고, 보일 열을 고를 수 있어요 (12/22 LUX). 우선순위·컨펌일·수정 횟수는 처음엔 숨겨요. */
+const LCOLS = [['who', '담당', 120], ['pri', '우선순위', 96], ['due', '마감', 130], ['conf', '컨펌일', 84], ['done', '완료', 84], ['rw', '수정 횟수', 84], ['dept', '요청 부서', 110]];
+const LCOL_DEF = ['who', 'due', 'done', 'dept'];
+const lcols = () => { try { const v = JSON.parse(localStorage.getItem('lcols') || 'null'); if (Array.isArray(v)) return v; } catch (_) {} return LCOL_DEF; };
+function lcell(k, t) {
+  if (k === 'who') return (t.assignees || []).length ? avs(t.assignees) : '<span class="pill bad">미배정</span>';
+  if (k === 'pri') return `${flag(t.pri)}${t.pri === 'normal' || t.pri === 'low' ? ' <span class="note">' + PN[t.pri] + '</span>' : ''}`;
+  if (k === 'due') return dateChip(t, true);
+  if (k === 'conf') return t.confirm_at ? `<span class="note">${fmt(t.confirm_at)}</span>` : '<span class="note">-</span>';
+  if (k === 'done') return t.done_at ? `<span class="note ok-t">${fmt(t.done_at)}</span>` : '<span class="note">-</span>';
+  if (k === 'rw') { const n = (t.fixes || []).length || +t.rework || 0; return n ? `<span class="note">${n}회</span>` : '<span class="note">-</span>'; }
+  if (k === 'dept') return tag(t.dept);
+  return '';
+}
 function listView() {
-  const l = filtered();
-  return STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k).sort((a, b) => k === 'done' ? String(b.done_at || '').localeCompare(String(a.done_at || '')) : PR[a.pri] - PR[b.pri] || String(a.due || '9').localeCompare(String(b.due || '9')));
+  const l = filtered(), on = lcols(), cols = LCOLS.filter(c => on.includes(c[0]));
+  const cg = `<colgroup><col>${cols.map(c => `<col style="width:${c[2]}px">`).join('')}</colgroup>`;
+  const bar = `<div class="lcols"><span class="note">보일 칸</span>${LCOLS.map(([k, n]) => `<button type="button" class="fc sm" data-lcol="${k}" aria-pressed="${on.includes(k)}">${n}</button>`).join('')}</div>`;
+  return bar + STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k).sort((a, b) => k === 'done' ? String(b.done_at || '').localeCompare(String(a.done_at || '')) : PR[a.pri] - PR[b.pri] || String(a.due || '9').localeCompare(String(b.due || '9')));
     return `<details class="panel lgrp st-${k}" data-col="${k}" ${c.length && k !== 'done' && k !== 'hold' ? 'open' : ''}><summary class="ph" style="cursor:pointer;margin:0">${stChip(k)}<span class="m">${c.length}건</span></summary>
-    ${c.length ? `<div class="scroll" style="margin-top:8px"><table class="ltbl"><thead><tr><th>업무</th><th>담당</th><th>우선순위</th><th>마감</th><th>컨펌일</th><th>완료</th><th>요청 부서</th></tr></thead><tbody>
-    ${c.map(t => `<tr class="click" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt">${planDot(t)}<b>${esc(t.title)}</b>${(t.subtasks || []).length ? ` <span class="note">하위 ${(t.subtasks || []).filter(s => s.done).length}/${t.subtasks.length}</span>` : ''}</span></td><td>${(t.assignees || []).length ? avs(t.assignees) : '<span class="pill bad">미배정</span>'}</td><td>${flag(t.pri)}${t.pri === 'normal' || t.pri === 'low' ? ' <span class="note">' + PN[t.pri] + '</span>' : ''}</td><td>${dateChip(t, true)}</td><td>${t.confirm_at ? `<span class="note">${fmt(t.confirm_at)}</span>` : '<span class="note">-</span>'}</td><td>${t.done_at ? `<span class="note ok-t">${fmt(t.done_at)}</span>` : '<span class="note">-</span>'}</td><td>${tag(t.dept)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note ldrop">여기로 끌어 놓으면 이 단계로 옮겨져요.</p>'}
+    ${c.length ? `<div class="scroll" style="margin-top:8px"><table class="ltbl">${cg}<thead><tr><th>업무</th>${cols.map(x => `<th>${x[1]}</th>`).join('')}</tr></thead><tbody>
+    ${c.map(t => `<tr class="click" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt">${planDot(t)}<b>${esc(t.title)}</b>${(t.subtasks || []).length ? ` <span class="note">하위 ${(t.subtasks || []).filter(s => s.done).length}/${t.subtasks.length}</span>` : ''}</span></td>${cols.map(x => `<td>${lcell(x[0], t)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="note ldrop">여기로 끌어 놓으면 이 단계로 옮겨져요.</p>'}
     <button class="addt" data-a="new" data-stage="${k}">+ ${esc(n)}에 업무 추가</button></details>`; }).join('') + '<p class="note">업무를 끌어서 다른 단계에 놓으면 단계가 바뀌어요. 컨펌일은 시안 진행에서 컨펌수정으로 처음 넘어간 날, 완료는 완료한 날이에요.</p>';
 }
 function timeline() {
@@ -598,7 +709,7 @@ const calHead = (key, ym, extra = '') => `<div class="ph"><h2>${ym.slice(0, 4)}�
 function workCal() {
   const ym = S.calM || ymOf(today()), lead = isLeader();
   if (!lead && (S.calV === 'kind' || S.calV === 'who')) S.calV = 'all';
-  const v = S.calV || 'all', kinds = Object.keys(KINDS), kd = S.calK || kinds[0], wh = S.calW || (people()[0] || {}).user_id;
+  const v = S.calV || 'all', kinds = kindNames(), kd = S.calK || kinds[0], wh = S.calW || (people()[0] || {}).user_id;
   const pick = t => v === 'mine' ? (t.assignees || []).includes(S.me) : v === 'kind' ? t.kind === kd : v === 'who' ? (t.assignees || []).includes(wh) : true;
   const ts = D.tasks.filter(t => tSpan(t) && inYr(t) && pick(t)).map(t => { const sp = tSpan(t); return { from: sp.s, to: sp.e, label: t.title, cls: `st-${t.stage}${t.stage === 'done' ? ' dim' : ''}`, open: t.id, o: 0, task: t, pat: 1, title: `${t.title} · ${fmt(sp.s)}~${fmt(sp.e)} · ${SN[t.stage]}${t.stage === 'done' ? '' : ' · 진행 ' + tPct(t, sp.s, sp.e) + '%'}` }; });
   const lvWho = v === 'mine' ? S.me : v === 'who' ? wh : null, lvs = leaveItems(lvWho);
@@ -612,7 +723,7 @@ function workCal() {
 
 /* ================= 요청 접수함 ================= */
 VIEWS.req = () => {
-  const RQ = D.requests.filter(r => yrOf(r.created_at) === curYr() || (r.status === 'new' && curYr() === thisYr()));
+  const RQ = D.requests.slice(); // 상단 연도 선택을 없애서 모든 연도를 보여요
   const l = RQ.filter(r => S.rq === 'all' || r.status === S.rq).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const cnt = k => RQ.filter(r => r.status === k).length;
   return `<div class="banner">다른 부서의 디자인 요청을 한곳에 받아요. 누구나 접수할 수 있고, 팀장·파트장이 업무로 만들면서 담당자를 정해요.</div>
@@ -766,7 +877,7 @@ VIEWS.leave = () => {
 VIEWS.notice = () => {
   const min = S.ntab === 'minutes', NMAX = 10;
   const all = D.notices.filter(n => n.kind === S.ntab);
-  const l = all.filter(n => yrOf(n.meet_date || n.created_at) === curYr()).sort((a, b) => min ? String(b.meet_date || b.created_at).localeCompare(String(a.meet_date || a.created_at)) : (b.must ? 1 : 0) - (a.must ? 1 : 0) || b.created_at.localeCompare(a.created_at));
+  const l = all.slice().sort((a, b) => min ? String(b.meet_date || b.created_at).localeCompare(String(a.meet_date || a.created_at)) : (b.must ? 1 : 0) - (a.must ? 1 : 0) || b.created_at.localeCompare(a.created_at));
   const nCount = D.notices.filter(n => n.kind === 'notice').length;
   const readers = id => D.notice_reads.filter(r => r.notice_id === id).map(r => r.user_id);
   const ed = S.nedit ? D.notices.find(n => n.id === S.nedit) : null;
@@ -799,12 +910,12 @@ VIEWS.assets = () => {
   const l = D.assets.filter(a => S.acat === '전체' || a.cat === S.acat).sort((a, b) => a.cat.localeCompare(b.cat) || a.title.localeCompare(b.title, 'ko'));
   return `<div class="banner">브랜드 가이드, 로고, 폰트, 템플릿 같은 자주 쓰는 자료의 위치를 모아 둬요. 파일은 원래 있던 드라이브·피그마·사내 서버에 두고 링크만 걸어요.</div>
   <div class="fbar">${['전체', ...acats()].map(c => `<button class="fc" data-ac="${esc(c)}" aria-pressed="${S.acat === c}">${esc(c)}</button>`).join('')}${isOwner() ? `<button class="btn s gh" data-a="acedit" style="margin-left:auto">${ic('gear')}분류 편집</button>` : ''}</div>
-  <div class="grid gside"><div class="asset">${l.map(a => `<div class="ac"><span class="pill p" style="align-self:flex-start">${esc(a.cat)}</span>${isUrl(a.url) ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a>` : `<b>${esc(a.title)}</b>`}${a.note ? `<span class="note">${esc(a.note)}</span>` : ''}${!isUrl(a.url) && a.url ? `<code class="note">${esc(a.url)}</code>` : ''}<span class="note">${esc(M(a.created_by).name)} · ${ago(a.created_at)}</span>${isLeader() || a.created_by === S.me ? `<button class="x" data-adel="${a.id}" aria-label="지우기">${ic('x')}</button>` : ''}</div>`).join('') || '<div class="empty">자료가 없어요.</div>'}</div>
+  <div class="grid gside"><div class="asset">${l.map(a => `<div class="ac click" data-aopen="${a.id}" role="button" tabindex="0" aria-label="${esc(a.title)} 상세보기"><span class="pill p" style="align-self:flex-start">${esc(a.cat)}</span><b class="act">${esc(a.title)}</b>${a.note ? `<span class="note acn">${esc(a.note)}</span>` : ''}<span class="note">${esc(M(a.created_by).name)} · ${ago(a.created_at)}</span>${isLeader() || a.created_by === S.me ? `<button class="x" data-adel="${a.id}" aria-label="지우기">${ic('x')}</button>` : ''}</div>`).join('') || '<div class="empty">자료가 없어요.</div>'}</div>
   <form class="panel" id="asForm"><div class="ph"><h2>자료 추가</h2></div>
     <label class="l" for="aC">분류</label><select class="f" id="aC">${acats().map(c => `<option>${esc(c)}</option>`).join('')}</select>
     <label class="l" for="aT">이름</label><input class="f" id="aT" required placeholder="예: EBSi 로고 세트">
     <label class="l" for="aU">링크 또는 사내 경로</label><input class="f" id="aU" placeholder="https:// 또는 \\\\서버\\폴더">
-    <label class="l" for="aN">메모</label><input class="f" id="aN" placeholder="언제 쓰는지, 주의할 점">
+    <label class="l" for="aN">메모</label><textarea class="f" id="aN" rows="5" placeholder="언제 쓰는지, 주의할 점, 계정 안내 등 여러 줄로 적어도 돼요"></textarea>
     <div class="mact"><button class="btn pr">추가하기</button></div></form></div>`;
 };
 
@@ -818,6 +929,9 @@ VIEWS.team = () => {
     <p class="note">총 휴가 = 연차 + 여름휴가. 여름휴가는 비워 두면 입사일로 정해져요: 입사한 해 1~4월 입사 4일, 5~7월 2일, 8월 이후 0일, 그다음 해부터 4일.</p>
     <form id="linkForm" class="addrow" style="margin-top:14px"><input class="f" id="lkE" type="email" required placeholder="팀원 이메일 (Supabase에 계정이 있어야 해요)"><input class="f" id="lkN" required placeholder="이름"><select class="f" id="lkR" style="flex:0 0 110px">${opts(ROLE_OPTS, 'member')}</select><button class="btn pr">팀원 연결</button></form>
     <p class="note">계정 만들기·비밀번호 초기화는 앱이 아니라 Supabase 관리 화면(Authentication)에서만 해요. 그래서 파트장이 팀장 계정을 건드릴 길이 없어요.</p></div>
+  <div class="panel"><div class="ph"><h2>팀공간</h2><span class="m">관리자만 추가·삭제·이름 변경</span><button class="btn s so a" data-a="spedit">팀공간 편집</button></div>
+    ${spaces().map(sp => `<div class="rep"><span>${esc(sp.name)}</span><b class="note">${(sp.years || []).map(o => esc(yName(o))).join(' · ')}</b></div>`).join('')}
+    <p class="note">연도는 왼쪽 메뉴에서 팀공간 이름 옆 + 와 … 로 만들고 이름을 바꿔요 (관리자·팀장).</p></div>
   <form class="panel" id="setForm"><div class="ph"><h2>팀 정보</h2></div>
     <label class="l" for="sN">팀 이름</label><input class="f" id="sN" value="${esc(st.team_name)}">
     <label class="l" for="sD">요청 부서 (쉼표로 구분)</label><input class="f" id="sD" value="${esc((st.depts || []).join(', '))}">
@@ -873,7 +987,7 @@ function renderDrawer() {
     </div>
     ${t.stage === 'draft' && late(t) ? `<label class="block${!t.block ? ' need' : ''}"><b>지연 사유</b><input id="dBlock" value="${esc(t.block || '')}" placeholder="시안 마감이 지났어요. 지연 사유를 적어 주세요" ${dis}></label>` : t.block ? `<p class="note blk">지난 지연 사유: ${esc(t.block)}</p>` : ''}
     <div class="h3">수정 요청 기록 <span class="m">${fixes.length}회 · 적을 때마다 수정 횟수가 1씩 올라가요</span></div>
-    ${fixes.length ? `<ol class="fixlog">${fixes.map((f, i) => `<li><span class="fn">${i + 1}회</span><div class="fb">${(f.items || []).map(x => `<span class="tag sm fi">${esc(x)}</span>`).join('')}${f.text ? `<span>${esc(f.text)}</span>` : ''}<div class="note">${f.by ? esc(M(f.by).name) : '기록 이전'}${f.at ? ' · ' + stamp(f.at) : ''}</div></div>${isLeader() ? `<button class="x" data-fxdel="${i}" aria-label="${i + 1}회 기록 지우기" title="잘못 적은 기록 지우기 (팀장·파트장)">${ic('x')}</button>` : ''}</li>`).join('')}</ol>` : '<p class="note">아직 수정 요청이 없어요.</p>'}
+    ${fixes.length ? `<ol class="fixlog">${fixes.map((f, i) => `<li><span class="fn">${i + 1}회</span><div class="fb">${esc([(f.items || []).join(', '), f.text].filter(Boolean).join(' · ') || '내용 없음')}<span class="note"> · ${f.by ? esc(M(f.by).name) : '기록 이전'}${f.at ? ' · ' + stamp(f.at) : ''}</span></div>${isLeader() ? `<button class="x" data-fxdel="${i}" aria-label="${i + 1}회 기록 지우기" title="잘못 적은 기록 지우기 (팀장·파트장)">${ic('x')}</button>` : ''}</li>`).join('')}</ol>` : '<p class="note">아직 수정 요청이 없어요.</p>'}
     ${ed ? `<form id="fixLine" class="fixline"><div class="seg sm" role="group" aria-label="수정 항목">${FIXITEMS.map(it => `<button type="button" data-dfi="${esc(it)}" aria-pressed="${(S.dfi || []).includes(it)}">${esc(it)}</button>`).join('')}</div><div class="addrow"><input class="f" id="fxL" maxlength="120" placeholder="수정 요청사항 한 줄 (예: 메인 카피 두 줄로 줄이기)"><button class="btn so">기록</button></div></form>` : ''}
     <div class="h3">하위 업무 <span class="m">${dn}/${subs.length}</span>${subs.length ? `<span class="prog" style="width:160px"><span class="b"><i style="width:${dn / subs.length * 100}%"></i></span></span>` : ''}</div>
     ${subs.map((s, i) => `<div class="sub${s.done ? ' done' : ''}"><button class="ck${s.done ? ' on' : ''}" data-sub="${i}" ${dis} aria-label="하위 업무 완료">${s.done ? ic('check') : ''}</button><span class="t">${esc(s.t)}</span><select data-subw="${i}" ${dis} aria-label="하위 담당">${pOpts(s.who, '담당')}</select><input type="date" data-subd="${i}" value="${esc(s.due || '')}" ${dis} aria-label="하위 마감"><button class="x" data-subx="${i}" ${dis} aria-label="하위 업무 지우기">${ic('x')}</button></div>`).join('')}
@@ -891,6 +1005,7 @@ function renderDrawer() {
     ${cms.map(c => `<div class="cm">${av(c.author)}<div style="flex:1"><b>${esc(M(c.author).name)}</b><span class="w">${ago(c.created_at)}</span><div class="tx">${mention(c.body)}</div></div>${c.author === S.me || isLeader() ? `<button class="x" data-cdel="${c.id}" aria-label="댓글 지우기">${ic('x')}</button>` : ''}</div>`).join('')}
     <form class="cbox" id="cmForm"><textarea id="cmT" placeholder="댓글 쓰기 · @이름으로 팀원 부르기" required></textarea><button class="btn pr">보내기</button></form>
     <div class="mlist">${people().map(p => `<button type="button" class="btn s gh" data-at="${esc(p.name)}">@${esc(p.name)}</button>`).join('')}</div>
+    ${logBlock(t)}
     <div class="note" style="margin-top:16px">만든 사람 ${esc(M(t.created_by).name)} · ${t.created_at ? hm(t.created_at) : ''}${t.request_id ? ' · 요청 접수함에서 옴' : ''}</div>
     ${canDel(t) ? `<div class="mact"><button class="btn dg" data-a="deltask">업무 지우기</button></div>` : ''}
   </aside>`;
@@ -904,7 +1019,7 @@ function renderModal() {
     const f = m.f || {};
     body = `<form id="newForm"><h2>새 업무</h2><p class="note">담당자는 처음엔 미지정이에요. 필요하면 "담당자 지정"으로 여러 명을 고를 수 있어요.</p>
       <label class="l" for="nwT">업무 이름</label><div class="nwt"><input class="f" id="nwT" required value="${esc(f.title || '')}" placeholder="예: 1월 프로모션 배너"><button type="button" class="pdot lab${m.plan ? ' on' : ''}" data-nwplan="1" role="radio" aria-checked="${!!m.plan}"></button><span class="note">기획서 있음</span></div>
-      <div class="fields"><div><label class="l" for="nwK">업무 성격 (하위 업무 자동)</label><select class="f" id="nwK"><option value="">선택</option>${Object.keys(KINDS).map(k => `<option${k === f.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
+      <div class="fields"><div><label class="l" for="nwK">업무 성격 (하위 업무 자동)</label><select class="f" id="nwK"><option value="">선택</option>${kindNames().map(k => `<option${k === f.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
       <div><label class="l" for="nwD">요청 부서</label><select class="f" id="nwD">${dOpts(f.dept)}</select></div>
       <div><label class="l" for="nwP">우선순위</label><select class="f" id="nwP">${opts(PRI, f.pri || 'normal')}</select></div>
       ${needConf(f.kind) ? (topRank(m.who, S.me) >= 4 ? '<div><label class="l">컨펌자</label><p class="note" style="margin-top:10px">팀장 본인 업무라 컨펌 없이 자동 통과돼요.</p></div>' : `<div><label class="l" for="nwC">컨펌자</label><select class="f" id="nwC"><option value="">선택</option>${confOpts(m.who, S.me).map(p => `<option value="${esc(p.user_id)}"${p.user_id === f.confirmer ? ' selected' : ''}>${esc(p.name)} (${rank(p.user_id) === 3 ? '팀장' : '파트장'})</option>`).join('')}</select></div>`) : ''}
@@ -925,7 +1040,9 @@ function renderModal() {
       <div class="mact"><button type="button" class="btn" data-a="mclose">닫기</button><button class="btn dg">수정 요청 보내기</button></div></form>`;
   } else if (m.k === 'me') {
     const me = M(S.me), img = m.img === undefined ? me.avatar : m.img;
+    const pcs = typeof Notification === 'undefined' ? '이 브라우저는 지원하지 않아요' : Notification.permission === 'granted' ? '켜져 있어요' : Notification.permission === 'denied' ? '브라우저에서 막혀 있어요. 주소창 왼쪽 자물쇠에서 알림을 허용해 주세요' : '꺼져 있어요';
     body = `<form id="meForm"><h2>내 정보</h2>
+      <div class="rep"><span>PC 알림 <span class="note">· ${pcs}</span></span>${typeof Notification !== 'undefined' && Notification.permission === 'default' ? '<button type="button" class="btn s so" data-a="pcnoti">알림 켜기</button>' : ''}</div>
       <div class="mepic"><span class="av xl" style="--a:${esc(me.color || '#7C5CFA')}">${okImg(img) ? `<img src="${img}" alt="">` : esc((me.name || '?').slice(0, 1))}</span>
         <label class="btn s so" for="meImg">사진 바꾸기</label><input type="file" id="meImg" accept="image/png,image/jpeg,image/webp" class="vh">${okImg(img) ? '<button type="button" class="btn s gh" data-a="meimgdel">사진 빼기</button>' : ''}</div>
       <div class="fields"><div><label class="l" for="meN">이름</label><input class="f" id="meN" required maxlength="20" value="${esc(me.name)}"></div>
@@ -937,6 +1054,50 @@ function renderModal() {
       <div class="mact">${BE.kind === 'sb' ? '<button type="button" class="btn gh" data-a="logout">로그아웃</button>' : ''}<button type="button" class="btn" data-a="mclose">닫기</button><button class="btn pr">저장</button></div></form>`;
   } else if (m.k === 'info') {
     body = `<h2>${esc(m.title)}</h2>${m.lines.map(x => `<p class="note" style="font-size:14px;color:var(--t2)">${esc(x)}</p>`).join('')}<div class="mact"><button class="btn pr" data-a="mclose">확인</button></div>`;
+  } else if (m.k === 'depts') {
+    const ppl = people(), opt = (v, none) => `<option value="">${none}</option>` + ppl.map(p => `<option value="${esc(p.user_id)}"${p.user_id === v ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+    body = `<h2>요청 부서·업무 칩 편집</h2><p class="note">이름을 바꾸면 그 이름이 붙은 업무도 새 이름으로 옮겨져요. 지운 부서·칩이 붙은 업무는 이름을 그대로 두고 회색으로 보여요.</p>
+    <h3 class="h3">요청 부서</h3><div class="drow note"><span>이름</span><span>색</span><span>담당자</span><span>업무 대체자</span><span></span></div>
+    ${m.dl.map((x, i) => `<div class="drow"><input class="f" data-dn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="부서 이름"><select class="f" data-dc="${i}" aria-label="색">${TAGC.map(([c, n]) => `<option value="${c}"${(x.c || DEPTC[x.n] || 'gy') === c ? ' selected' : ''}>${n}</option>`).join('')}</select><select class="f" data-do="${i}" aria-label="담당자">${opt(x.owner, '없음')}</select><select class="f" data-db="${i}" aria-label="업무 대체자">${opt(x.backup, '없음')}</select><button type="button" class="btn s gh" data-ddel="${i}" aria-label="${esc(x.n)} 지우기">${ic('x')}</button></div>`).join('')}
+    <div class="addrow" style="margin-top:8px"><input class="f" id="dNew" maxlength="20" placeholder="새 요청 부서 이름"><button type="button" class="btn" data-a="dadd">추가</button></div>
+    <h3 class="h3" style="margin-top:16px">업무 칩</h3><p class="note">새 업무를 만들 때 고르는 업무 성격이에요. "PC·모바일"을 켜면 PC시안과 모바일 시안 하위 업무가 자동으로 생겨요.</p>
+    ${m.kl.map((x, i) => `<div class="krow"><input class="f" data-kn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="칩 이름"><label class="note"><input type="checkbox" data-kp="${i}"${x.pcmo ? ' checked' : ''}> PC·모바일</label><button type="button" class="btn s gh" data-kdel="${i}" aria-label="${esc(x.n)} 지우기">${ic('x')}</button></div>`).join('')}
+    <div class="addrow" style="margin-top:8px"><input class="f" id="kNew" maxlength="20" placeholder="새 업무 칩 이름"><button type="button" class="btn" data-a="kadd">추가</button></div>
+    <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="dsave">저장</button></div>`;
+  } else if (m.k === 'rep') {
+    const r = weekly(), who = t => (t.assignees || []).length ? ' · ' + t.assignees.map(i => M(i).name).join(', ') : '';
+    const sec = (h, l, f) => `<h3 class="h3">${h} <span class="m">${l.length}</span></h3>${l.length ? `<ul class="replist">${l.map(f).join('')}</ul>` : '<p class="note">없어요.</p>'}`;
+    body = `<h2>이번 주 리포트</h2><p class="note">${fmt(r.ws)} ~ ${fmt(r.we)} · 금요일 기준</p><div class="repd">
+    ${sec('완료', r.done, t => `<li>${esc(t.title)}<span class="note">${esc(who(t))} · ${fmt(t.done_at)} 완료</span></li>`)}
+    ${sec('지연', r.late, t => `<li>${esc(t.title)}<span class="note">${esc(who(t))} · ${diff(t.due, today())}일 지남${t.block ? ' · ' + esc(t.block) : ''}</span></li>`)}
+    ${sec('다음 주 예정', r.next, t => `<li>${esc(t.title)}<span class="note">${esc(who(t))} · ${fmt(t.due)} 마감</span></li>`)}
+    ${sec('휴가', r.lv, l => `<li>${esc(M(l.user_id).name)}<span class="note"> · ${fmt(l.from_date)}${l.to_date !== l.from_date ? '~' + fmt(l.to_date) : ''}</span></li>`)}</div>
+    <div class="mact"><button class="btn" data-a="mclose">닫기</button><button class="btn pr" data-a="copyrep">리포트 복사</button></div>`;
+  } else if (m.k === 'asset') {
+    const x = D.assets.find(a => a.id === m.id);
+    body = x ? `<span class="pill p">${esc(x.cat)}</span><h2 style="margin-top:8px">${esc(x.title)}</h2>
+    ${x.note ? `<div class="anote">${esc(x.note)}</div>` : '<p class="note">메모가 없어요.</p>'}
+    ${x.url ? `<label class="l">주소</label><code class="aurl">${esc(x.url)}</code>` : '<p class="note">연결된 주소가 없어요.</p>'}
+    <p class="note">${esc(M(x.created_by).name)} · ${ago(x.created_at)}</p>
+    <div class="mact"><button class="btn" data-a="mclose">닫기</button>${x.url ? `<button class="btn so" data-acopy="${x.id}">주소 복사</button>` : ''}${isUrl(x.url) ? `<a class="btn pr" href="${esc(x.url)}" target="_blank" rel="noopener">링크 열기</a>` : ''}</div>` : '<p class="note">지워진 자료예요.</p><div class="mact"><button class="btn" data-a="mclose">닫기</button></div>';
+  } else if (m.k === 'yadd') {
+    const sp = spaces().find(x => x.id === m.sid) || curSp();
+    body = `<h2>${esc(sp.name)}에 연도 만들기</h2><p class="note">연도 아래에 업무와 휴가 메뉴가 생겨요. 이름은 나중에 바꿀 수 있어요.</p>
+    <div class="fields"><div><label class="l" for="yaY">연도</label><input class="f" id="yaY" inputmode="numeric" maxlength="4" value="${esc(m.next)}"></div>
+    <div><label class="l" for="yaN">메뉴 이름</label><input class="f" id="yaN" maxlength="40" placeholder="비우면 ${esc(m.next)}년 (예: ${esc(m.next.slice(2))}_EBS 운영디자인)"></div></div>
+    <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="yaddok">만들기</button></div>`;
+  } else if (m.k === 'yedit') {
+    const sp = spaces().find(x => x.id === m.sid) || curSp();
+    body = `<h2>${esc(sp.name)} 연도 편집</h2><p class="note">메뉴 이름만 바뀌고 업무·휴가 기록은 그대로예요. 업무나 휴가가 들어 있는 연도는 지울 수 없어요.</p>
+    <div class="yrow note"><span>연도</span><span>연도 이름</span><span>업무 메뉴</span><span>휴가 메뉴</span><span></span></div>
+    ${m.list.map((o, i) => { const c = yearData(m.sid, o.y); return `<div class="yrow"><b>${esc(o.y)}</b><input class="f" data-yn="${i}" maxlength="40" value="${esc(o.name || '')}" placeholder="${esc(o.y)}년" aria-label="${esc(o.y)}년 이름"><input class="f" data-yw="${i}" maxlength="20" value="${esc(o.work || '')}" placeholder="업무" aria-label="${esc(o.y)}년 업무 메뉴 이름"><input class="f" data-yl="${i}" maxlength="20" value="${esc(o.leave || '')}" placeholder="휴가" aria-label="${esc(o.y)}년 휴가 메뉴 이름"><button type="button" class="btn s gh" data-ydel="${i}" title="${c.t || c.l ? `업무 ${c.t}건${c.l ? `·휴가 ${c.l}건` : ''}이 있어 지울 수 없어요` : '이 연도 지우기'}" aria-label="${esc(o.y)}년 지우기"${c.t || c.l ? ' disabled' : ''}>${ic('x')}</button></div>`; }).join('')}
+    ${m.gone.length ? `<p class="note wtxt" style="margin-top:8px">저장하면 ${m.gone.map(esc).join(', ')}년 메뉴가 지워져요.</p>` : ''}
+    <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="ysave">저장</button></div>`;
+  } else if (m.k === 'spedit') {
+    body = `<h2>팀공간 편집</h2><p class="note">첫 팀공간은 지울 수 없어요. 업무가 들어 있는 팀공간도 지울 수 없어요. 휴가는 팀 전체 기록이라 모든 팀공간에서 같게 보여요.</p>
+    ${m.list.map((o, i) => { const n = i === 0 ? D.tasks.filter(t => !t.space || t.space === o.id).length : D.tasks.filter(t => t.space === o.id).length; return `<div class="sprow"><input class="f" data-spn="${i}" maxlength="40" value="${esc(o.name)}" aria-label="팀공간 이름"><span class="note">업무 ${n}건</span><button type="button" class="btn s gh" data-spdel="${i}" aria-label="${esc(o.name)} 지우기"${i === 0 || n ? ' disabled' : ''}>${ic('x')}</button></div>`; }).join('')}
+    <div class="addrow" style="margin-top:10px"><input class="f" id="spNew" maxlength="40" placeholder="새 팀공간 이름"><button type="button" class="btn" data-a="spadd">추가</button></div>
+    <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="spsave">저장</button></div>`;
   } else if (m.k === 'acats') {
     body = `<h2>자료실 분류 편집</h2><p class="note">이름을 고치면 그 분류의 자료도 새 이름으로 옮겨져요. 분류를 지우면 그 안의 자료는 지우지 않고 "기타"로 옮겨요. "기타"는 지울 수 없어요.</p>
     <div class="aclist">${m.list.map((c, i) => `<div class="acrow"><span class="note">${D.assets.filter(a => c.old && a.cat === c.old).length}개</span><input class="f" data-acn="${i}" value="${esc(c.name)}" aria-label="분류 이름">${`<button type="button" class="btn s gh" data-acdel="${i}" aria-label="${esc(c.name)} 지우기">${ic('x')}</button>`}</div>`).join('')}
@@ -983,6 +1144,30 @@ async function ngApply(d) {
   const r = await BE.ins('leaves', { user_id: S.me, type: 'fri', from_date: d, to_date: d, status: own || auto ? 'ok' : 'wait', ...(own ? { decided_by: S.me, decided_at: new Date().toISOString() } : {}) });
   if (r) { if (!own) notify('leave', null, approvers(), `${M(S.me).name}님이 놀금을 ${auto ? '등록했어요(자동 승인)' : '신청했어요'} · ${i}회차 ${fmt(d)}`); toast(own || auto ? `${i}회차 놀금을 등록했어요` : `${i}회차 놀금을 신청했어요. 승인되면 알림이 와요`); }
 }
+const yRead = m => document.querySelectorAll('[data-yn]').forEach(x => { const o = m.list[+x.dataset.yn]; if (!o) return; o.name = x.value.trim(); const w = document.querySelector(`[data-yw="${x.dataset.yn}"]`), l = document.querySelector(`[data-yl="${x.dataset.yn}"]`); o.work = w ? w.value.trim() : o.work; o.leave = l ? l.value.trim() : o.leave; });
+const spRead = m => document.querySelectorAll('[data-spn]').forEach(x => { const o = m.list[+x.dataset.spn]; if (o) o.name = x.value.trim(); });
+function deptRead(m) {
+  m.dl.forEach((x, i) => { const g = k => document.querySelector(`[data-d${k}="${i}"]`); if (g('n')) { x.n = g('n').value.trim(); x.c = g('c').value; x.owner = g('o').value || null; x.backup = g('b').value || null; } });
+  m.kl.forEach((x, i) => { const n = document.querySelector(`[data-kn="${i}"]`), p = document.querySelector(`[data-kp="${i}"]`); if (n) { x.n = n.value.trim(); x.pcmo = p.checked; } });
+}
+async function deptEdit(a, i) {
+  const m = S.modal; if (!m || m.k !== 'depts' || !isOwner()) return; deptRead(m);
+  if (a === 'ddel') { m.dl.splice(i, 1); return render(); }
+  if (a === 'kdel') { m.kl.splice(i, 1); return render(); }
+  if (a === 'dadd') { const v = (($('#dNew') || {}).value || '').trim(); if (!v) return toast('새 요청 부서 이름을 적어 주세요'); m.dl.push({ old: null, n: v, c: 'gy' }); return render(); }
+  if (a === 'kadd') { const v = (($('#kNew') || {}).value || '').trim(); if (!v) return toast('새 업무 칩 이름을 적어 주세요'); m.kl.push({ old: null, n: v, pcmo: false }); return render(); }
+  const dn = m.dl.map(x => x.n), kn = m.kl.map(x => x.n);
+  if (dn.some(x => !x) || kn.some(x => !x)) return toast('비어 있는 이름이 있어요');
+  if (new Set(dn).size !== dn.length || new Set(kn).size !== kn.length) return toast('같은 이름이 두 번 있어요');
+  if (m.dl.some(x => x.owner && x.owner === x.backup)) return toast('담당자와 업무 대체자는 다른 사람으로 골라 주세요');
+  const f = setting().features || {}, info = {}; m.dl.forEach(x => { info[x.n] = { c: x.c || 'gy', ...(x.owner ? { owner: x.owner } : {}), ...(x.backup ? { backup: x.backup } : {}) }; });
+  const ok = await BE.upd('settings', { id: 1 }, { depts: dn, features: { ...f, deptInfo: info, kinds: m.kl.map(x => ({ n: x.n, pcmo: !!x.pcmo })) } });
+  if (!ok) return;
+  let moved = 0;
+  for (const x of m.dl.filter(x => x.old && x.old !== x.n)) { const n = D.tasks.filter(t => t.dept === x.old).length; if (n) { moved += n; await BE.upd('tasks', { dept: x.old }, { dept: x.n }); } }
+  for (const x of m.kl.filter(x => x.old && x.old !== x.n)) { const n = D.tasks.filter(t => t.kind === x.old).length; if (n) { moved += n; await BE.upd('tasks', { kind: x.old }, { kind: x.n }); } }
+  S.modal = null; toast(moved ? `저장했어요. 이름이 바뀐 업무 ${moved}건도 새 이름으로 옮겼어요` : '저장했어요'); render();
+}
 async function acEdit(a, del) {
   if (!S.modal || S.modal.k !== 'acats') return;
     const m = S.modal; document.querySelectorAll('[data-acn]').forEach(x => { if (m.list[+x.dataset.acn]) m.list[+x.dataset.acn].name = x.value.trim(); });
@@ -1012,9 +1197,21 @@ async function setWho(ctx, list, removed) {
 const val = id => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
 const go = v => { S.view = v === 'cal' ? 'work' : v; if (v === 'cal') S.tab = 'calendar'; else if (v === 'work' && S.tab === 'calendar') S.tab = 'board'; S.open = null; render(); window.scrollTo(0, 0); };
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
+  const el = e.target.closest('[data-ddel],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
   const d = el.dataset;
+  if (d.ddel !== undefined) return deptEdit('ddel', +d.ddel);
+  if (d.kdel !== undefined) return deptEdit('kdel', +d.kdel);
+  if (d.adel === undefined && d.aopen) { if (e.target.closest('[data-adel]')) return; S.modal = { k: 'asset', id: d.aopen }; return render(); }
+  if (d.acopy) { const x = D.assets.find(a => a.id === d.acopy); if (!x || !x.url) return; try { await navigator.clipboard.writeText(x.url); toast('주소를 복사했어요'); } catch (_) { toast('복사하지 못했어요. 주소를 길게 눌러 복사해 주세요'); } return; }
+  if (d.sptog) { const T0 = treeSt(); treeSet(d.sptog, T0[d.sptog] === false); return render(); }
+  if (d.ytog) { const [sid, y] = d.ytog.split('|'), T0 = treeSt(), cur = T0[d.ytog] !== undefined ? T0[d.ytog] : (sid === spId() && y === curYr()); treeSet(d.ytog, !cur); return render(); }
+  if (d.spgo) { const [sid, y, v] = d.spgo.split('|'); S.space = sid; try { localStorage.setItem('sp', sid); } catch (_) {} treeSet(sid + '|' + y, true); setYear(y, true); return go(v); }
+  if (d.yadd) { if (!isManager()) return; const sp = spaces().find(x => x.id === d.yadd); const ys = (sp.years || []).map(o => +o.y); S.modal = { k: 'yadd', sid: sp.id, next: String(ys.length ? Math.max(...ys) + 1 : +thisYr()) }; return render(); }
+  if (d.ymenu) { if (!isManager()) return; const sp = spaces().find(x => x.id === d.ymenu); S.modal = { k: 'yedit', sid: sp.id, list: (sp.years || []).slice().sort((a, b) => a.y.localeCompare(b.y)).map(o => ({ ...o })), gone: [] }; return render(); }
+  if (d.ydel !== undefined) { const m = S.modal; if (!m || m.k !== 'yedit') return; yRead(m); const o = m.list[+d.ydel], c = yearData(m.sid, o.y); if (c.t || c.l) return toast(`${o.y}년에 업무 ${c.t}건${c.l ? `·휴가 ${c.l}건` : ''}이 있어 지울 수 없어요`); m.gone.push(o.y); m.list.splice(+d.ydel, 1); return render(); }
+  if (d.spdel !== undefined) { const m = S.modal; if (!m || m.k !== 'spedit' || !isOwner()) return; spRead(m); const o = m.list[+d.spdel]; if (+d.spdel === 0) return toast('첫 팀공간은 지울 수 없어요'); const n = D.tasks.filter(t => t.space === o.id).length; if (n) return toast(`${o.name}에 업무 ${n}건이 있어 지울 수 없어요`); m.list.splice(+d.spdel, 1); return render(); }
+  if (d.lcol) { const on = lcols(), k = d.lcol, nx = on.includes(k) ? on.filter(x => x !== k) : [...on, k]; try { localStorage.setItem('lcols', JSON.stringify(nx)); } catch (_) {} return render(); }
   const seenIt = id => BE.ups('activity_seen', { activity_id: id, user_id: S.me, seen_at: new Date().toISOString() }, ['activity_id', 'user_id']);
   if (d.ack) { e.stopPropagation(); return seenIt(d.ack); }
   if (d.seen) { const a = D.activity.find(x => x.id === d.seen); if (a && !D.activity_seen.some(x => x.activity_id === a.id && x.user_id === S.me)) seenIt(a.id); }
@@ -1029,7 +1226,7 @@ document.addEventListener('click', async e => {
     return setWho(ctx, picked, cur.filter(x => !picked.includes(x))); }
   if (d.fi) { const m = S.modal; m.sel = m.sel.includes(d.fi) ? m.sel.filter(x => x !== d.fi) : [...m.sel, d.fi]; el.setAttribute('aria-pressed', m.sel.includes(d.fi)); return; }
   if (d.done) { e.stopPropagation(); const t = T(d.done); if (t) setStage(t.id, t.stage === 'done' ? 'todo' : 'done'); return; }
-  if (d.ask) { e.stopPropagation(); const t = T(d.ask); await notify('ask', t.id, t.assignees || [], `${M(S.me).name}님이 지연 사유를 적어 달라고 해요 · ${t.title}`); toast('담당자에게 사유를 요청했어요'); return; }
+  if (d.ask) { e.stopPropagation(); if (!isLeader()) return; const t = T(d.ask); await notify('ask', t.id, t.assignees || [], `${M(S.me).name}님이 지연 사유를 적어 달라고 해요 · ${t.title}`); toast('담당자에게 사유를 요청했어요'); return; }
   if (d.acdel) return acEdit('del', d.acdel);
   if (d.ngap) return ngApply(d.ngap);
   if (d.ngcan) { const l = D.leaves.find(x => x.id === d.ngcan); if (!l || l.user_id !== S.me && !isManager()) return; const i = ngRound(ngCfg(), l.from_date);
@@ -1037,7 +1234,7 @@ document.addEventListener('click', async e => {
   if (d.a) return act(d.a, el);
   if (d.go) return go(d.go);
   if (d.tab) { S.tab = d.tab; return render(); }
-  if (d.open !== undefined && d.open) { if (S.open !== d.open) S.dfi = []; S.open = d.open; return render(); }
+  if (d.open !== undefined && d.open) { if (S.open !== d.open) S.dfi = []; S.open = d.open; S.tlog = null; return render(); }
   if (d.f) { S.filter = d.f; return render(); }
   if (d.kpi) { if (d.kpi === 'leave') return go('leave'); S.view = 'work'; S.tab = 'list'; S.filter = { late: 'late', today: 'today', week: 'week', c3: 'c3' }[d.kpi]; return render(); }
   const t = S.open && T(S.open);
@@ -1105,11 +1302,30 @@ async function act(a, el) {
   if (a === 'dock') { S.dock = !S.dock; return render(); }
   if (a === 'nedx') { S.nedit = null; S.natt = []; S.pick = null; return render(); }
   if (a === 'acedit' && isOwner()) { const l = acats().filter(c => c !== ACAT_ETC); S.modal = { k: 'acats', list: l.map(c => ({ old: c, name: c })), gone: [] }; return render(); }
+  if (a === 'deptedit') { if (!isOwner()) return; S.modal = { k: 'depts', dl: (setting().depts || []).map(n => ({ old: n, n, ...dInfo(n) })), kl: kindList().map(k => ({ old: k.n, ...k })) }; return render(); }
+  if (a === 'dadd' || a === 'kadd' || a === 'dsave') return deptEdit(a);
+  if (a === 'pcnoti') return pcAsk();
+  if (a === 'pcnlater') { try { localStorage.setItem('pcn', '1'); } catch (_) {} toast('내 정보에서 언제든 켤 수 있어요'); return render(); }
+  if (a === 'repview') { if (!isLeader()) return; S.modal = { k: 'rep' }; return render(); }
   if (a === 'acadd' || a === 'acsave') return acEdit(a);
+  if (a === 'yaddok') { const m = S.modal; if (!m || m.k !== 'yadd' || !isManager()) return; const y = String(($('#yaY') || {}).value || '').trim(), nmv = String(($('#yaN') || {}).value || '').trim().slice(0, 40);
+    if (!/^(20\d\d)$/.test(y)) return toast('연도는 2026처럼 네 자리로 적어 주세요');
+    const list = spaces().map(sp => ({ ...sp, years: [...(sp.years || [])] })), sp = list.find(x => x.id === m.sid);
+    if (sp.years.some(o => o.y === y)) return toast(`${y}년은 이미 있어요`);
+    sp.years.push({ y, ...(nmv ? { name: nmv } : {}) }); S.modal = null;
+    if (await saveSpaces(list, `${nmv || y + '년'}을 만들었어요`)) { treeSet(sp.id, true); treeSet(sp.id + '|' + y, true); }
+    return render(); }
+  if (a === 'ysave') { const m = S.modal; if (!m || m.k !== 'yedit' || !isManager()) return; yRead(m);
+    const list = spaces().map(sp => sp.id === m.sid ? { ...sp, years: m.list.map(o => { const r = { y: o.y }; if (o.name) r.name = o.name.slice(0, 40); if (o.work) r.work = o.work.slice(0, 20); if (o.leave) r.leave = o.leave.slice(0, 20); return r; }) } : sp);
+    S.modal = null; await saveSpaces(list, m.gone.length ? `${m.gone.join(', ')}년을 지우고 이름을 저장했어요` : '연도 이름을 저장했어요'); return render(); }
+  if (a === 'spedit') { if (!isOwner()) return; S.modal = { k: 'spedit', list: spaces().map(sp => ({ ...sp })) }; return render(); }
+  if (a === 'spadd') { const m = S.modal; if (!m || m.k !== 'spedit' || !isOwner()) return; spRead(m); const v = String(($('#spNew') || {}).value || '').trim().slice(0, 40); if (!v) return toast('새 팀공간 이름을 적어 주세요');
+    m.list.push({ id: 's' + uid().slice(0, 6), name: v, years: [{ y: thisYr() }] }); return render(); }
+  if (a === 'spsave') { const m = S.modal; if (!m || m.k !== 'spedit' || !isOwner()) return; spRead(m); if (m.list.some(x => !x.name)) return toast('비어 있는 팀공간 이름이 있어요');
+    S.modal = null; await saveSpaces(m.list.map(x => ({ id: x.id, name: x.name.slice(0, 40), years: x.years || [] })), '팀공간을 저장했어요'); if (!spaces().some(x => x.id === S.space)) S.space = null; return render(); }
   if (a === 'ngreset' && isOwner()) { const fut = D.leaves.filter(l => l.type === 'fri' && LIVE(l) && l.from_date >= today()).length;
     S.modal = { k: 'confirm', title: '놀금 일정을 지울까요?', sub: `회차 일정만 지워져요. 이미 신청·사용한 놀금 기록은 그대로 남고, 사용기록에는 "회차 밖"으로 보여요.${fut ? ` 앞으로 있을 놀금 신청 ${fut}건도 남아 있으니, 필요하면 휴가 승인에서 반려하거나 취소해 주세요.` : ''} 지운 뒤 첫 날짜부터 다시 만들 수 있어요.`, ok: '일정 지우기', danger: 1, fn: () => ngSave(null, 2, '놀금 일정을 지웠어요') }; return render(); }
   if (a === 'viewas') { if (S.realRole === 'owner') { S.modal = { k: 'viewas' }; render(); } return; }
-  if (a === 'addyr') return isOwner() && addYear();
   if (a === 'me') { S.modal = { k: 'me' }; return render(); }
   if (a === 'meimgdel') { S.modal.img = null; return render(); }
   if (a === 'mok') { const fn = S.modal.fn; S.modal = null; render(); return fn && fn(); }
@@ -1124,7 +1340,6 @@ async function act(a, el) {
 }
 document.addEventListener('change', e => {
   const el = e.target, t = S.open && T(S.open);
-  if (el.id === 'yrSel') return setYear(el.value);
   if (el.dataset.ngmv != null && isOwner()) return ngMove(+el.dataset.ngmv, el.value);
   if (el.id === 'autoLv' && isOwner()) { const on = el.checked; return BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), autoLeave: on } }).then(ok => ok && toast(on ? '휴가 자동 승인을 켰어요. 새 휴가 신청이 바로 승인돼요' : '휴가 자동 승인을 껐어요')); }
   if (el.id === 'nwK' && S.modal && S.modal.k === 'new') { S.modal.f = { ...S.modal.f, kind: el.value }; return render(); }
@@ -1152,7 +1367,7 @@ document.addEventListener('change', e => {
 const otSync = () => { S.ot = { d: val('otD'), s: ($('#otS') || {}).value ?? '', e: ($('#otE') || {}).value ?? '' }; const c = otCalc(S.ot.d, S.ot.s, S.ot.e), el = $('#otPrev'); if (el) el.innerHTML = c.h ? `${c.h}시간 (${esc(otLabel(c))}) → 대체휴가 <b>${num(c.days)}일</b>` : '날짜와 시간을 고르면 대체휴가가 계산돼요'; };
 document.addEventListener('toggle', e => { const c = e.target.dataset && e.target.dataset.card; if (!c) return; S.cards[c] = e.target.open; try { localStorage.setItem('cards', JSON.stringify(S.cards)); } catch (_) {} }, true);
 document.addEventListener('input', e => { if (['otD', 'otS', 'otE'].includes(e.target.id)) otSync(); if (e.target.id === 'q') { S.q = e.target.value; if (S.view !== 'work') { S.view = 'work'; S.tab = 'list'; } clearTimeout(S.qt); S.qt = setTimeout(render, 200); } });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (S.modal) { S.modal = null; render(); } else if (S.open) { S.open = null; render(); } } if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('#q')?.focus(); } if (e.key === 'Enter' && e.target.classList.contains('lrow')) e.target.click(); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.aopen) { e.target.click(); return; } if (e.key === 'Escape') { if (S.modal) { S.modal = null; render(); } else if (S.open) { S.open = null; render(); } } if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('#q')?.focus(); } if (e.key === 'Enter' && e.target.classList.contains('lrow')) e.target.click(); });
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, t = S.open && T(S.open);
   S.skip = f.id; setTimeout(() => { if (S.skip === f.id) S.skip = null; }, 1500);
