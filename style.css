@@ -904,3 +904,7 @@ img.emo{display:block;width:20px;height:20px;flex:none}
 .pcst{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--t2)}.pcst b{margin-left:2px}.pcst b.okt{color:var(--ok)}.pcst b.wt{color:var(--warn)}
 /* v26 알림 이모지 */
 .inb .aemo{display:inline-block;margin-right:6px;font-size:15px;line-height:1;vertical-align:-1px}
+/* v27 알림 기록 지우기 */
+.inb .adel{flex:none;margin-left:4px;opacity:.55}.inb:hover .adel,.inb .adel:focus-visible{opacity:1}
+.inb .adel .i{width:14px;height:14px}
+@media (hover:none){.inb .adel{opacity:1}}

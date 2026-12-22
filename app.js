@@ -280,6 +280,7 @@ function demoBackend() {
     async logs(id) { return (D.task_log || []).filter(r => r.task_id === id).sort((a, b) => a.created_at < b.created_at ? -1 : 1); },
     async ups(t, row, keys) { const m = Object.fromEntries(keys.map(k => [k, row[k]])); const i = D[t].findIndex(r => matchR(r, m)); if (i < 0) D[t].push(row); else D[t][i] = { ...D[t][i], ...row }; done(); return true; },
     async upsMany(t, rows, keys) { for (const row of rows) { const m = Object.fromEntries(keys.map(k => [k, row[k]])); const i = D[t].findIndex(r => matchR(r, m)); if (i < 0) D[t].push(row); else D[t][i] = { ...D[t][i], ...row }; } done(); return true; },
+    async clearAct(ids) { D.activity.forEach(a => { if ((a.targets || []).includes(S.me) && (!ids || ids.includes(a.id))) a.targets = a.targets.filter(u => u !== S.me); }); D.activity = D.activity.filter(a => (a.targets || []).length || a.actor === S.me); D.activity_seen = D.activity_seen.filter(x => x.user_id !== S.me || D.activity.some(a => a.id === x.activity_id && a.targets.includes(S.me))); done(); return true; },
     async rpc(n, a) { if (n === 'link_member') { const id = 'u_' + uid().slice(0, 6); D.members.push({ user_id:id, email:a.p_email, name:a.p_name, role:a.p_role, color:a.p_color, annual:15, active:true }); done(); return id; } }
   };
 }
@@ -314,6 +315,7 @@ function sbBackend() {
     async del(t, m) { let q = sb.from(t).delete(); for (const [k, v] of Object.entries(m)) q = q.eq(k, v); const r = await q.select(); if (bad(r, '지우지')) return false; if (!r.data || !r.data.length) toast('권한이 없어 지워지지 않았어요'); await after(t); return true; },
     async ups(t, row, keys) { const r = await sb.from(t).upsert(row, { onConflict: keys.join(',') }); if (bad(r, '저장하지')) return false; await after(t); return true; },
     async upsMany(t, rows, keys) { if (!rows.length) return true; const r = await sb.from(t).upsert(rows, { onConflict: keys.join(','), ignoreDuplicates: true }); if (bad(r, '저장하지')) return false; await after(t); return true; },
+    async clearAct(ids) { const r = await sb.rpc('clear_my_activity', { p_ids: ids || null }); if (bad(r, '지우지')) return false; await fetchT('activity_seen'); await after('activity'); return true; }, // v27: 내 알림만 지워요 (서버 함수)
     async rpc(n, a) { const r = await sb.rpc(n, a); if (bad(r, '처리하지')) return null; await after('members'); return r.data; },
     async teamIcons(l, c) { const r = await sb.rpc('set_team_icons', { p_list: l, p_cur: c }); if (bad(r, '팀 아이콘을 바꾸지')) return false; await after('settings'); return true; },
     async log(rows) { const r = await sb.from('task_log').insert(rows); return !r.error; },
@@ -566,7 +568,7 @@ function actEmo(a) {
   if (k === 'leave') return /반려/.test(x) ? '❌' : /취소/.test(x) ? '↩️' : /야근|특근/.test(x) ? '🌙' : /놀금/.test(x) ? (/바뀌었/.test(x) ? '🔁' : '🎈') : /승인/.test(x) ? '🏝️' : '📅';
   return '🔔';
 }
-const inbItem = (a, btn = true) => `<div class="inb${a.new ? ' new' : ''}"><span class="it" data-seen="${a.id}" ${goOf(a)}>${av(a.actor, 's')}<span class="tx${a.kind === 'ngdone' ? ' ml' : ''}"><span class="aemo" aria-hidden="true">${actEmo(a)}</span>${esc(a.text)}</span><span class="w">${when(a.created_at)}</span></span>${btn && a.new ? `<button class="btn s so" data-ack="${a.id}">확인</button>` : ''}</div>`;
+const inbItem = (a, btn = true) => `<div class="inb${a.new ? ' new' : ''}"><span class="it" data-seen="${a.id}" ${goOf(a)}>${av(a.actor, 's')}<span class="tx${a.kind === 'ngdone' ? ' ml' : ''}"><span class="aemo" aria-hidden="true">${actEmo(a)}</span>${esc(a.text)}</span><span class="w">${when(a.created_at)}</span></span>${btn && a.new ? `<button class="btn s so" data-ack="${a.id}">확인</button>` : ''}${!btn ? `<button type="button" class="tbtn adel" data-adel="${a.id}" title="이 알림 지우기" aria-label="이 알림 지우기">${ic('x')}</button>` : ''}</div>`;
 /* 왼쪽 메뉴 알림 점 (12/22 LUX): 그 메뉴에 안 읽은 알림이 있으면 오른쪽 위에 작은 빨간 점. 메뉴를 열면 사라져요. */
 const DOTK = { work: a => !!a.task_id || ['assign', 'stage', 'fix', 'review', 'confirm', 'comment', 'mention', 'ask', 'nudge'].includes(a.kind), leave: a => a.kind === 'leave' || a.kind === 'ngdone', notice: a => a.kind === 'notice', msg: a => a.kind === 'chat' };
 const dotSeen = () => { if (!S.dotSeen) { try { S.dotSeen = JSON.parse(localStorage.getItem('dots') || '{}'); } catch (_) { S.dotSeen = {}; } } return S.dotSeen; };
@@ -657,7 +659,7 @@ function myView() {
 };
 VIEWS.inbox = () => { const ib = inbox(), nw = ib.filter(a => a.new);
   return `<div class="panel"><div class="ph"><h2>확인할 알림</h2><span class="m">${nw.length}건 · "확인"을 누르거나 열어 봐야 사라져요</span>${nw.length ? '<button class="btn so s a" data-a="readall">모두 확인</button>' : ''}</div><div class="inbl">${nw.map(a => inbItem(a)).join('') || '<p class="note">확인할 알림이 없어요.</p>'}</div></div>
-  <div class="panel"><div class="ph"><h2>알림 기록</h2><span class="m">나에게 온 모든 알림 · 오늘은 몇 분 전, 어제는 시각, 그 전은 날짜·시각으로 보여요</span></div><div class="inbl log">${ib.slice(0, 200).map(a => inbItem(a, false)).join('') || '<p class="note">알림이 없어요.</p>'}</div></div>`; };
+  <div class="panel"><div class="ph"><h2>알림 기록</h2><span class="m">${ib.length}건 · 최근 20개까지 남고 오래된 것부터 저절로 지워져요</span>${ib.length ? '<button class="btn s so a" data-a="aclear">전체 지우기</button>' : ''}</div><div class="inbl log">${ib.slice(0, 200).map(a => inbItem(a, false)).join('') || '<p class="note">알림이 없어요.</p>'}</div></div>`; };
 
 /* ================= 상황판 (파트장) ================= */
 VIEWS.dash = () => {
@@ -1564,7 +1566,7 @@ document.addEventListener('click', async e => {
   { const eb = document.getElementById('emBox'); if (eb && !eb.hidden && !e.target.closest('.embox,.embtn')) eb.hidden = true; const mb = document.getElementById('mentBox'); if (mb && !mb.hidden && !e.target.closest('.mentbox,#msgT')) { mb.hidden = true; S.ment = null; } }
   if (S.vmenu && !e.target.closest('.vplus')) { S.vmenu = false; render(); }
   if (S.mnav && e.target.closest('.side button.nav:not([data-sptog]):not([data-ytog]), .side [data-room]')) { S.mnav = false; const ap = document.getElementById('app'); if (ap) ap.classList.remove('mopen'); } // 모바일 메뉴: 화면을 고르면 닫아요
-  const el = e.target.closest('[data-tidel],[data-lsall],[data-lsx],[data-lsdone],[data-myper],[data-myf],[data-brq],[data-ti],[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
+  const el = e.target.closest('[data-adel],[data-tidel],[data-lsall],[data-lsx],[data-lsdone],[data-myper],[data-myf],[data-brq],[data-ti],[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
   if (el.dataset.ti != null) return tIconSave(el.dataset.ti);
   if (el.dataset.tidel != null) return tIconDel(el.dataset.tidel);
@@ -1595,6 +1597,7 @@ document.addEventListener('click', async e => {
   if (d.lcol) { const c = lcfg(), k = d.lcol; c.on = c.on.includes(k) ? c.on.filter(x => x !== k) : [...c.on, k]; lsave(c); return render(); }
   const seenIt = id => BE.ups('activity_seen', { activity_id: id, user_id: S.me, seen_at: new Date().toISOString() }, ['activity_id', 'user_id']);
   if (d.ack) { e.stopPropagation(); return seenIt(d.ack); }
+  if (d.adel) { e.stopPropagation(); return BE.clearAct([d.adel]).then(ok => ok && toast('알림을 지웠어요')); }
   if (d.seen) { const a = D.activity.find(x => x.id === d.seen); if (a && !D.activity_seen.some(x => x.activity_id === a.id && x.user_id === S.me)) seenIt(a.id); }
   if (d.wadd) { const ctx = d.wadd, cur = curWho(ctx); S.pick = S.pick && S.pick.ctx === ctx && S.pick.mode === 'add' ? null : { ctx, mode: 'add', sel: [...cur] }; return render(); }
   if (d.wrep) { const [ctx, u] = d.wrep.split('|'); S.pick = { ctx, mode: 'replace', target: u, sel: [] }; return render(); }
@@ -1703,6 +1706,7 @@ async function act(a, el) {
   if (a === 'acedit' && isOwner()) { const l = acats().filter(c => c !== ACAT_ETC); S.modal = { k: 'acats', list: l.map(c => ({ old: c, name: c })), gone: [] }; return render(); }
   if (a === 'deptedit') { if (!isOwner()) return; S.modal = { k: 'depts', dl: dTree().map(s => ({ old: s.n, n: s.n, ...dInfo(s.n), owners: [...dOwners(dInfo(s.n))], backups: [...dBacks(dInfo(s.n))], owner: undefined, backup: undefined, subs: s.subs.map(b => ({ old: b, n: b })) })), kl: kindList().map(k => ({ old: k.n, ...k })) }; return render(); }
   if (a === 'dadd' || a === 'kadd' || a === 'dsave') return deptEdit(a);
+  if (a === 'aclear') { const n = inbox().length; S.modal = { k: 'confirm', title: `알림 기록 ${n}건을 모두 지울까요?`, sub: '내 알림만 지워지고, 같은 알림을 받은 다른 팀원의 알림은 그대로예요. 지운 알림은 되돌릴 수 없어요.', ok: '모두 지우기', danger: 1, fn: async () => { if (await BE.clearAct(null)) toast('알림 기록을 모두 지웠어요'); } }; return render(); }
   if (a === 'pctest') { // v25: 이 컴퓨터에 바로 시험 알림을 띄워요 (서버·팀원과 상관없음)
     if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
     const fire = () => { try { const n = new Notification('🔔 테스트 알림이에요', { body: 'PC 알림이 잘 와요. 이 알림을 누르면 보드로 돌아가요.', tag: 'pctest' }); n.onclick = () => { window.focus(); n.close(); }; toast('보냈어요. 화면 오른쪽 아래를 확인해 주세요. 안 보이면 윈도우 알림 설정과 집중 모드를 확인해 주세요'); } catch (_) { toast('알림을 띄우지 못했어요'); } };
