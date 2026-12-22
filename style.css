@@ -644,3 +644,52 @@ input[type=date].f,.rtbl td input[type=date]{padding-right:12px}
 .downs .dchips{margin-right:4px}
 /* v20 리스트 공통 머리줄과 첫 단계 표 사이 간격 줄이기 (화면 간격 16px → 6px) */
 .lhwrap{margin-bottom:-10px}
+/* v21 팀 채팅 */
+.csec{display:flex;align-items:center;gap:4px;margin-right:4px}
+.ctog{display:inline-flex;align-items:center;gap:2px;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+.ctog .car{width:14px;height:14px}
+.csec .tbtn{margin-left:auto}
+.cempty{margin:2px 12px 6px;font-size:12px}
+.mchat{display:flex;flex-direction:column;height:calc(100vh - 170px);min-height:420px;padding-bottom:14px}
+.mhead{flex-wrap:wrap;gap:8px}
+.mhead .davs{margin-left:4px}
+.mlist{flex:1;overflow-y:auto;padding:6px 4px 10px;display:flex;flex-direction:column;gap:4px}
+.mmore{text-align:center;margin-bottom:6px}
+.msep{display:flex;align-items:center;gap:10px;margin:12px 0 6px;color:var(--meta);font-size:12px}
+.msep::before,.msep::after{content:"";flex:1;height:1px;background:var(--line)}
+.msg{display:flex;flex-direction:column;align-items:flex-start;max-width:78%;margin-top:6px}
+.msg.cont{margin-top:0}
+.msg.me{align-self:flex-end;align-items:flex-end}
+.mhd{margin-bottom:3px}
+.mrow{display:flex;align-items:flex-end;gap:6px}
+.msg.me .mrow{flex-direction:row-reverse}
+.mbub{background:var(--sunk);border-radius:4px 14px 14px 14px;padding:8px 12px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word;color:var(--t1)}
+.msg.me .mbub{background:var(--p1);color:var(--p7);border-radius:14px 4px 14px 14px}
+.msg.cont .mbub{border-radius:14px}
+.mbub a{color:var(--p6);text-decoration:underline}
+.mmen{color:var(--p6);font-weight:700}
+.mtm{font-size:11px;color:var(--meta);white-space:nowrap}
+.mdel{opacity:0;width:22px;height:22px;border:0;background:none;border-radius:50%;display:grid;place-items:center;color:var(--meta);padding:0;cursor:pointer}
+.mdel .i{width:12px;height:12px}
+.msg:hover .mdel,.mdel:focus{opacity:1}.mdel:hover{background:var(--sunk);color:var(--bad)}
+.mcomp{display:flex;gap:8px;align-items:flex-end;border-top:1px solid var(--line);padding-top:12px}
+.mcomp textarea{flex:1;resize:none;min-height:44px;max-height:160px;border:1px solid var(--inp);border-radius:12px;background:var(--card);padding:10px 12px;font-size:14px}
+.mcomp textarea:focus{outline:0;border-color:var(--p5);box-shadow:0 0 0 3px rgba(124,92,250,.18)}
+@media (max-width:760px){.msg{max-width:92%}.mchat{height:calc(100vh - 140px)}}
+/* 채팅 업무 카드·업무 불러오기 */
+.mtc{display:flex;flex-direction:column;gap:6px;align-items:flex-start;text-align:left;width:100%;min-width:240px;max-width:420px;border:1px solid var(--line);border-left:3px solid var(--p5);border-radius:10px;background:var(--card);padding:9px 12px;margin:2px 0 4px;font:inherit;color:var(--t1);cursor:pointer}
+.mtc:hover{border-color:var(--p4)}
+.mtc.gone{cursor:default;color:var(--meta);font-size:13px;border-left-color:var(--line)}
+.mtt{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}.mtt b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mtm2{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.msg.me .mtc{background:var(--card)}
+.mtatt{display:flex;align-items:center;gap:8px;padding:8px 0 0;border-top:1px solid var(--line)}
+.mtatt .mtc{margin:0}
+.mcomp .pkin{align-self:flex-end}
+.mtbtn{height:44px;white-space:nowrap;gap:4px}
+.mcomp .picker.pop{top:auto;bottom:calc(100% + 6px);width:min(440px,calc(100vw - 40px))}
+.mtl{display:flex;flex-direction:column;gap:2px;max-height:300px;overflow-y:auto;margin-top:8px}
+.mtli{display:flex;align-items:center;gap:8px;border:0;background:none;padding:7px 6px;border-radius:8px;font:inherit;font-size:13px;color:var(--t1);text-align:left;cursor:pointer}
+.mtli:hover{background:var(--p0)}
+.mtn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:760px){.mtbtn{font-size:0;padding:0 10px}.mtbtn .i{font-size:14px}}

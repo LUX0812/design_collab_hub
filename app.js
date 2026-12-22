@@ -21,7 +21,7 @@ const ago = iso => { if (!iso) return ''; const m = Math.round((Date.now() - new
 const hm = iso => { const d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 
 const ICON = {
-  home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', bell:'M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0',
+  chat:'M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 10h8M8 13h5', home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', bell:'M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0',
   grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', board:'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z',
   inbox:'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5', eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   cal:'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4', plane:'M21 3L3 10l7 3 3 7zM10 13l11-10', mega:'M3 10v4h4l8 5V5L7 10zM18 9a3 3 0 0 1 0 6',
@@ -57,11 +57,11 @@ const COLORS = ['#7C5CFA','#3E63DD','#0A6FA8','#12A594','#46A758','#9AB821','#F5
 /* ================= 상태 ================= */
 const CFG = window.BOARD_CONFIG || {};
 const DEMO = !CFG.supabaseUrl || !CFG.supabaseAnonKey || /[?&]demo(=|&|$)/.test(location.search);
-const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','member_allow','overtime','requests','assets','recurring','lead_notes'];
+const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','member_allow','overtime','requests','assets','recurring','lead_notes','chat_rooms','team_msgs'];
 const D = Object.fromEntries(TABLES.map(t => [t, []]));
 const S = { phase:'boot', view:'my', tab:'board', me:null, role:'none', filter:'all', q:'', tz:'week', tlStart:null, calM:null, lvM:null, calV:'all', calK:null, calW:null,
   yr: null, // 처음 열면 올해 (12/22 LUX)
-  space: (() => { try { return localStorage.getItem('sp'); } catch (_) { return null; } })(), open:null, modal:null, ntab:'notice', acat:'전체', rq:'new', lvType:'annual', email:'', lnb: (() => { try { return localStorage.getItem('lnb') || 'full'; } catch (_) { return 'full'; } })(), cards: (() => { try { return JSON.parse(localStorage.getItem('cards') || '{}'); } catch (_) { return {}; } })() };
+  space: (() => { try { return localStorage.getItem('sp'); } catch (_) { return null; } })(), room: (() => { try { return localStorage.getItem('room'); } catch (_) { return null; } })(), chatOpen: (() => { try { return localStorage.getItem('chatOpen') !== '0'; } catch (_) { return true; } })(), open:null, modal:null, ntab:'notice', acat:'전체', rq:'new', lvType:'annual', email:'', lnb: (() => { try { return localStorage.getItem('lnb') || 'full'; } catch (_) { return 'full'; } })(), cards: (() => { try { return JSON.parse(localStorage.getItem('cards') || '{}'); } catch (_) { return {}; } })() };
 let BE = null, toastT = null;
 
 const M = id => D.members.find(m => m.user_id === id) || { user_id:id, name:'(알 수 없음)', color:'#9C98B8' };
@@ -403,12 +403,12 @@ const pendingRec = () => D.recurring.filter(x => x.active && (!x.last_made || x.
 function railItems() {
   const unread = inbox().filter(a => a.new).length, w = S.view === 'work', cal = w && S.tab === 'calendar';
   const lvq = isManager() ? D.leaves.filter(l => l.status === 'wait' || l.status === 'cancel_wait').length + D.overtime.filter(o => o.status === 'wait').length : 0;
-  return [['my','home','홈',unread,S.view === 'my' || S.view === 'inbox'],['work','board','업무',0,w && !cal],['cal','cal','일정',0,cal],['leave','plane','휴가',lvq,S.view === 'leave'],['notice','mega','공지',0,S.view === 'notice']];
+  return [['my','home','홈',unread,S.view === 'my' || S.view === 'inbox'],['work','board','업무',0,w && !cal],['cal','cal','일정',0,cal],['leave','plane','휴가',lvq,S.view === 'leave'],['notice','mega','공지',0,S.view === 'notice'],['msg','chat','채팅',0,S.view === 'msg']];
 }
 function navItems() {
   const unread = inbox().filter(a => a.new).length;
   const items = [['my','home','내 작업','내 작업'],['dash','grid','업무현황','현황',0,!isLeader()],['tree'],['inbox','bell','알림함','알림',unread],['notice','mega','공지·회의록','공지'],['assets','folder','자료실','자료실'],
-    ['req','inbox','요청 접수함','요청',D.requests.filter(r => r.status === 'new').length,!feat('req')],['review','eye','시안 리뷰','리뷰',0,!feat('review')],isOwner() ? ['team','gear','팀 설정','설정',0,false] : ['team','repeat','반복 업무','반복',0,!isLeader()], ...(isOwner() ? EXT.nav : [])];
+    ['req','inbox','요청 접수함','요청',D.requests.filter(r => r.status === 'new').length,!feat('req')],['review','eye','시안 리뷰','리뷰',0,!feat('review')],['chat'],isOwner() ? ['team','gear','팀 설정','설정',0,false] : ['team','repeat','반복 업무','반복',0,!isLeader()], ...(isOwner() ? EXT.nav : [])];
   return items.filter(x => !x[5]);
 }
 /* 연차·여름휴가·입사일은 member_allow(본인과 팀장만 읽음)에서 가져와 팀원 정보에 붙여요 */
@@ -447,13 +447,15 @@ const pcWant = a => (a.targets || []).includes(S.me) && a.kind === 'ngdone' || (
   ['assign', 'review', 'confirm', 'fix'].includes(a.kind) || (a.kind === 'stage' && /→ 완료/.test(a.text || '')) || (a.kind === 'leave' && /승인|반려/.test(a.text || '')));
 function pcCheck() {
   if (!S.me || !D.activity) return;
-  if (!PCN.seen) { PCN.seen = new Set(D.activity.map(a => a.id)); PCN.notes = new Set(D.notices.map(n => n.id)); return; }
+  if (!PCN.seen) { PCN.seen = new Set(D.activity.map(a => a.id)); PCN.notes = new Set(D.notices.map(n => n.id)); PCN.msgs = new Set((D.team_msgs || []).map(m => m.id)); return; }
+  const nm = (D.team_msgs || []).filter(m => !PCN.msgs.has(m.id)); nm.forEach(m => PCN.msgs.add(m.id));
   const fresh = D.activity.filter(a => !PCN.seen.has(a.id)), nn = D.notices.filter(n => !PCN.notes.has(n.id));
   fresh.forEach(a => PCN.seen.add(a.id)); nn.forEach(n => PCN.notes.add(n.id));
   if (!PCN.ok()) return;
   const show = (title, body, tag, fn) => { try { const n = new Notification(title, { body: String(body || '').slice(0, 140), tag }); n.onclick = () => { window.focus(); fn && fn(); n.close(); }; } catch (_) {} };
   fresh.filter(pcWant).slice(0, 3).forEach(a => show(a.kind === 'ngdone' ? '놀금 배치가 끝났어요' : setting().team_name || '디자인 업무 보드', a.kind === 'ngdone' ? String(a.text || '').split('\n\n')[0].split('\n').slice(1).join(' ') : a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }));
   nn.filter(n => n.kind === 'notice' && n.author !== S.me).slice(0, 2).forEach(n => show('새 공지 · ' + (setting().team_name || ''), n.title, 'n' + n.id, () => go('notice')));
+  nm.filter(m => m.author !== S.me && (S.view !== 'msg' || document.hidden || (curRoom() || {}).id !== m.room_id)).slice(-2).forEach(m => { const rm = (D.chat_rooms || []).find(x => x.id === m.room_id); show((rm ? rm.name : '팀 채팅') + ' · ' + M(m.author).name, m.body, 'm' + m.id, () => { S.room = m.room_id; go('msg'); }); });
 }
 async function pcAsk() {
   if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
@@ -462,6 +464,7 @@ async function pcAsk() {
 }
 const pcBanner = () => typeof Notification !== 'undefined' && Notification.permission === 'default' && !(() => { try { return localStorage.getItem('pcn'); } catch (_) { return '1'; } })()
   ? `<div class="banner">PC 알림을 켜면 보드 탭이 열려 있을 때 새 공지, 내게 배정된 업무, 컨펌 요청·결과, 휴가 결과를 윈도우 알림으로 알려 드려요. <button class="btn s pr" data-a="pcnoti">알림 켜기</button> <button class="btn s gh" data-a="pcnlater">다음에</button></div>` : '';
+function msgScroll() { const l = document.getElementById('mlist'); if (l) l.scrollTop = l.scrollHeight; }
 function render() {
   mergeAllow(); pcCheck(); if (S.phase === 'app') dotVisit(S.view);
   if (S.phase !== 'app') return;
@@ -483,7 +486,7 @@ function render() {
   <aside class="side"${simple ? ' hidden' : ''}>
     <div class="team">${esc(st.team_name)} ${BE.kind === 'demo' ? `<button class="rolechip" data-a="role" title="예시 화면에서 팀장·파트장·팀원 화면을 바꿔 봐요">${roleName} ▾</button>` : S.realRole === 'owner' ? `<button class="rolechip" data-a="viewas" title="파트장·팀원에게 보이는 화면으로 바꿔 봐요">${roleName}${S.role !== 'owner' ? ' 화면' : ''} ▾</button>` : ''}</div>
     <label class="search">${ic('search')}<input id="q" placeholder="업무·사람 검색" value="${esc(S.q)}" aria-label="업무 검색"></label>
-    ${navItems().map(([k, i, n, sn, c]) => k === 'tree' ? spTree() : `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${ic(i)}${n}${c ? `<span class="cnt">${c}</span>` : dot(dotOn(k))}</button>`).join('')}
+    ${navItems().map(([k, i, n, sn, c]) => k === 'tree' ? spTree() : k === 'chat' ? chatNav() : `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${ic(i)}${n}${c ? `<span class="cnt">${c}</span>` : dot(dotOn(k))}</button>`).join('')}
     <div class="sec sp">내 정보</div>
     <button class="nav sp" data-a="me">${av(S.me)}${esc(me.name)}</button>
     ${BE.kind === 'sb' ? `<button class="nav sp" data-a="logout">로그아웃</button>` : ''}
@@ -515,18 +518,19 @@ function inbox() {
   const seen = new Set(D.activity_seen.filter(x => x.user_id === S.me).map(x => x.activity_id));
   return D.activity.filter(a => (a.targets || []).includes(S.me)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(a => ({ ...a, new: !seen.has(a.id) }));
 }
-const goOf = a => a.task_id && T(a.task_id) ? `data-open="${a.task_id}"` : `data-go="${a.kind === 'leave' || a.kind === 'ngdone' ? 'leave' : a.kind === 'notice' ? 'notice' : a.kind === 'request' ? (feat('req') ? 'req' : 'my') : 'inbox'}"`;
+const goOf = a => a.task_id && T(a.task_id) ? `data-open="${a.task_id}"` : `data-go="${a.kind === 'leave' || a.kind === 'ngdone' ? 'leave' : a.kind === 'notice' ? 'notice' : a.kind === 'chat' ? 'msg' : a.kind === 'request' ? (feat('req') ? 'req' : 'my') : 'inbox'}"`;
 const inbItem = (a, btn = true) => `<div class="inb${a.new ? ' new' : ''}"><span class="it" data-seen="${a.id}" ${goOf(a)}>${av(a.actor, 's')}<span class="tx${a.kind === 'ngdone' ? ' ml' : ''}">${esc(a.text)}</span><span class="w">${when(a.created_at)}</span></span>${btn && a.new ? `<button class="btn s so" data-ack="${a.id}">확인</button>` : ''}</div>`;
 /* 왼쪽 메뉴 알림 점 (12/22 LUX): 그 메뉴에 안 읽은 알림이 있으면 오른쪽 위에 작은 빨간 점. 메뉴를 열면 사라져요. */
-const DOTK = { work: a => !!a.task_id || ['assign', 'stage', 'fix', 'review', 'confirm', 'comment', 'mention', 'ask', 'nudge'].includes(a.kind), leave: a => a.kind === 'leave' || a.kind === 'ngdone', notice: a => a.kind === 'notice' };
+const DOTK = { work: a => !!a.task_id || ['assign', 'stage', 'fix', 'review', 'confirm', 'comment', 'mention', 'ask', 'nudge'].includes(a.kind), leave: a => a.kind === 'leave' || a.kind === 'ngdone', notice: a => a.kind === 'notice', msg: a => a.kind === 'chat' };
 const dotSeen = () => { if (!S.dotSeen) { try { S.dotSeen = JSON.parse(localStorage.getItem('dots') || '{}'); } catch (_) { S.dotSeen = {}; } } return S.dotSeen; };
 function dotOn(k) {
   const f = DOTK[k]; if (!f) return false; const since = dotSeen()[k] || '';
   if (inbox().some(a => a.new && f(a) && a.created_at > since)) return true;
+  if (k === 'msg') return rooms().some(r => roomNew(r.id));
   if (k === 'notice') { const rd = new Set(D.notice_reads.filter(r => r.user_id === S.me).map(r => r.notice_id)); return D.notices.some(n => n.author !== S.me && !rd.has(n.id) && (n.created_at || '') > since); }
   return false;
 }
-function dotVisit(k) { if (!DOTK[k] || !dotOn(k)) return; dotSeen()[k] = new Date().toISOString(); try { localStorage.setItem('dots', JSON.stringify(S.dotSeen)); } catch (_) {} }
+function dotVisit(k) { if (k === 'msg') { const r = curRoom(); if (r && roomNew(r.id)) { dotSeen()['room:' + r.id] = new Date().toISOString(); try { localStorage.setItem('dots', JSON.stringify(S.dotSeen)); } catch (_) {} } return; } if (!DOTK[k] || !dotOn(k)) return; dotSeen()[k] = new Date().toISOString(); try { localStorage.setItem('dots', JSON.stringify(S.dotSeen)); } catch (_) {} }
 const dot = on => on ? '<i class="ndot" aria-label="새 알림"></i>' : '';
 const VIEWS = {};
 VIEWS.my = () => pcBanner() + myView();
@@ -973,6 +977,54 @@ VIEWS.notice = () => {
 };
 
 /* ================= 자료실 ================= */
+/* 팀 채팅 (12/22 LUX): 왼쪽 메뉴 '팀 채팅' 영역(접었다 펼치기). 대화방은 누구나 만들고, 만든 사람이 방 관리자예요.
+   방 관리자가 초대한 사람만 그 방이 보이고 채팅할 수 있어요(서버 권한 chat_rooms·team_msgs). 앱 관리자도 초대받지 않으면 안 보여요.
+   방 관리자: 이름·초대 바꾸기, 방 지우기(메시지도 지워짐), 아무 메시지 지우기. 초대된 사람: 내 메시지 지우기, 방 나가기.
+   @이름을 쓰면 그 방 사람에게 알림함으로 알려요. 평가 자료는 여기 오지 않아요. */
+const MSG_MAX = 2000;
+const linkify = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+const rooms = () => (D.chat_rooms || []).filter(r => r.created_by === S.me || (r.members || []).includes(S.me)).sort((a, b) => (a.sort || 0) - (b.sort || 0) || String(a.created_at).localeCompare(String(b.created_at)));
+const curRoom = () => { const l = rooms(); return l.find(r => r.id === S.room) || l[0] || null; };
+/* 업무 카드: 업무 표에서 지금 값을 읽어 보여요 (업무명·담당·마감·단계). 평가 자료는 담지 않아요 */
+const mtCard = id => { const t = T(id); if (!t) return '<div class="mtc gone">지워졌거나 볼 수 없는 업무예요</div>';
+  const who = t.assignees || [];
+  return `<button type="button" class="mtc" data-open="${t.id}" title="업무 상세 열기"><span class="mtt">${tag(t.dept)}<b>${esc(t.title)}</b></span><span class="mtm2">${stChip(t.stage)}${who.length ? (who.length === 1 ? pchip(who[0]) : avs(who)) : '<span class="pill bad">미배정</span>'}${dateChip(t)}</span></button>`; };
+function mtPick() {
+  const q = (S.mtq || '').trim().toLowerCase(), all = D.tasks.filter(t => !q || (t.title + ' ' + dName(t.dept) + ' ' + (t.assignees || []).map(i => M(i).name).join(' ')).toLowerCase().includes(q));
+  const l = all.sort((a, b) => (OPEN(b.stage) - OPEN(a.stage)) || String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 30);
+  return `<div class="picker pop mtpop" role="dialog" aria-label="업무 불러오기"><input class="f" id="mtq" placeholder="업무 이름·부서·담당자로 찾기" value="${esc(S.mtq || '')}" autocomplete="off">
+    <div class="mtl">${l.map(t => `<button type="button" class="mtli" data-mtpick="${t.id}">${stChip(t.stage)}<span class="mtn">${esc(t.title)}</span><span class="note">${esc(dName(t.dept))}</span></button>`).join('') || '<p class="note">찾는 업무가 없어요.</p>'}</div>
+    <div class="mact" style="margin-top:8px"><button type="button" class="btn s" data-a="mtclose">닫기</button></div></div>`;
+}
+const roomPeople = r => uniq([r.created_by, ...(r.members || [])]);
+const roomNew = id => { const sd = dotSeen(), since = sd['room:' + id] || sd.msg || ''; return (D.team_msgs || []).some(m => m.room_id === id && m.author !== S.me && (m.created_at || '') > since); };
+const car = o => `<svg class="i car${o ? ' o' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
+function roomEdit(r) { if (!r || r.created_by !== S.me) return; S.modal = { k: 'room', id: r.id, name: r.name, mem: (r.members || []).filter(u => u !== S.me) }; render(); setTimeout(() => { const i = document.getElementById('rmN'); if (i) { i.focus(); i.select(); } }, 0); }
+function chatNav() {
+  const open = S.chatOpen !== false;
+  return `<div class="sec sp csec"><button class="ctog" data-a="chattog" aria-expanded="${open}">${car(open)}팀 채팅</button><button class="tbtn" data-a="roomnew" title="대화방 만들기" aria-label="대화방 만들기">${ic('plus')}</button></div>
+  ${open ? rooms().map(r => `<div class="trow"><button class="nav croom" data-room="${r.id}" aria-current="${S.view === 'msg' && curRoom() && curRoom().id === r.id}"${r.created_by === S.me ? ' title="두 번 누르면 이름 바꾸기"' : ''}>${ic('chat')}<span class="tn">${esc(r.name)}</span>${dot(roomNew(r.id))}</button>${r.created_by === S.me ? `<button class="tbtn" data-roomed="${r.id}" title="이름 바꾸기·초대" aria-label="${esc(r.name)} 이름 바꾸기·초대">…</button>` : ''}</div>`).join('') || '<p class="note cempty">대화방이 없어요. + 로 만들어요.</p>' : ''}`;
+}
+VIEWS.msg = () => {
+  const r = curRoom();
+  if (!r) return `<div class="panel"><div class="empty">아직 들어간 대화방이 없어요. 대화방을 만들고 함께 이야기할 사람을 초대해 보세요.<div class="mact" style="justify-content:center;margin-top:12px"><button class="btn pr" data-a="roomnew">대화방 만들기</button></div></div></div>`;
+  const adm = r.created_by === S.me;
+  const all = (D.team_msgs || []).filter(m => m.room_id === r.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  const lim = S.msgMore || 150, l = all.slice(-lim);
+  let last = '', prevA = '', prevT = 0;
+  const rows = l.map(m => { const dd = ds(new Date(m.created_at)), mine = m.author === S.me, t = +new Date(m.created_at);
+    const sep = dd !== last ? `<div class="msep"><span>${fmtW(dd)}${dd === today() ? ' · 오늘' : ''}</span></div>` : '';
+    const cont = !sep && prevA === m.author && t - prevT < 5 * 60000; last = dd; prevA = m.author; prevT = t;
+    const h = new Date(m.created_at), tm = `${h.getHours() < 12 ? '오전' : '오후'} ${h.getHours() % 12 || 12}:${pad(h.getMinutes())}`;
+    const body = (m.task_id ? mtCard(m.task_id) : '') + (m.body ? `<div>${linkify(m.body).replace(/@([^\s@<]{1,12})/g, (x, n) => people().some(p => p.name === n) ? `<b class="mmen">@${n}</b>` : x)}</div>` : '');
+    return `${sep}<div class="msg${mine ? ' me' : ''}${cont ? ' cont' : ''}">${mine || cont ? '' : `<div class="mhd">${pchip(m.author)}</div>`}<div class="mrow"><div class="mbub">${body}</div><span class="mtm">${tm}</span>${mine || adm ? `<button class="x mdel" data-msgdel="${m.id}" aria-label="메시지 지우기" title="지우기">${ic('x')}</button>` : ''}</div></div>`; }).join('');
+  const ppl = roomPeople(r);
+  return `<div class="panel mchat"><div class="ph mhead"><h2>${esc(r.name)}</h2><span class="davs" title="${esc(ppl.map(u => M(u).name).join(', '))}">${ppl.slice(0, 8).map(u => av(u)).join('')}</span><span class="m">${ppl.length}명 · 방 관리자 ${esc(M(r.created_by).name)}</span>
+      <span class="a">${adm ? `<button class="btn s so" data-a="roomedit">이름·초대 바꾸기</button><button class="btn s gh dgt" data-a="roomdel">방 지우기</button>` : `<button class="btn s gh" data-a="roomleave">나가기</button>`}</span></div>
+    <div class="mlist" id="mlist">${all.length > lim ? `<div class="mmore"><button class="btn s gh" data-a="msgmore">이전 메시지 더 보기</button></div>` : ''}${rows || '<div class="empty">아직 메시지가 없어요. 첫 메시지를 남겨 보세요.</div>'}</div>
+    ${S.msgTask && T(S.msgTask) ? `<div class="mtatt"><span class="note">보낼 업무</span>${mtCard(S.msgTask)}<button type="button" class="x" data-a="mtclear" aria-label="업무 빼기">${ic('x')}</button></div>` : ''}
+    <form id="msgForm" class="mcomp"><span class="pkin"><button type="button" class="btn so mtbtn" data-a="mtopen" aria-expanded="${!!S.mtOpen}" title="업무를 골라 카드로 보내요">${ic('list')}업무 불러오기</button>${S.mtOpen ? mtPick() : ''}</span><textarea id="msgT" rows="2" maxlength="${MSG_MAX}" placeholder="메시지 입력 · Enter 보내기, Shift+Enter 줄바꿈 · @이름으로 부르기"></textarea><button class="btn pr">보내기</button></form></div>`;
+};
 VIEWS.assets = () => {
   if (S.acat !== '전체' && !acats().includes(S.acat)) S.acat = '전체';
   const cs = acats(), ci = c => { const i = cs.indexOf(c); return i < 0 ? 999 : i; };
@@ -1141,6 +1193,13 @@ function renderModal() {
     ${m.kl.map((x, i) => `<div class="krow"><input class="f" data-kn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="칩 이름"><label class="note"><input type="checkbox" data-kp="${i}"${x.pcmo ? ' checked' : ''}> PC·모바일</label><button type="button" class="btn s gh" data-kdel="${i}" aria-label="${esc(x.n)} 지우기">${ic('x')}</button></div>`).join('')}
     <div class="addrow" style="margin-top:8px"><input class="f" id="kNew" maxlength="20" placeholder="새 업무 칩 이름"><button type="button" class="btn" data-a="kadd">추가</button></div>
     <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="dsave">저장</button></div>`;
+  } else if (m.k === 'room') {
+    const ppl = people().filter(p => p.user_id !== S.me);
+    body = `<h2>${m.id ? '대화방 이름·초대 바꾸기' : '대화방 만들기'}</h2><p class="note">만든 사람이 방 관리자예요. 초대한 사람만 이 방을 보고 채팅할 수 있어요.</p>
+    <label class="l" for="rmN">방 이름</label><input class="f" id="rmN" maxlength="30" value="${esc(m.name || '')}" placeholder="예: 연말 이벤트 작업방">
+    <label class="l">초대할 사람 <span class="note">${m.mem.length}명</span></label>
+    <div class="pkgrid">${ppl.map(p => `<button type="button" class="pkc" data-rmp="${esc(p.user_id)}" aria-pressed="${m.mem.includes(p.user_id)}">${av(p.user_id, 's')}<span class="wn">${esc(p.name)}</span></button>`).join('')}</div>
+    <div class="mact" style="margin-top:14px"><button class="btn s gh" data-a="rmall">모두 초대</button><span style="flex:1"></span><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="rmsave">${m.id ? '저장' : '만들기'}</button></div>`;
   } else if (m.k === 'rep') {
     const r = weekly(), who = t => (t.assignees || []).length ? ' · ' + t.assignees.map(i => M(i).name).join(', ') : '';
     const sec = (h, l, f) => `<h3 class="h3">${h} <span class="m">${l.length}</span></h3>${l.length ? `<ul class="replist">${l.map(f).join('')}</ul>` : '<p class="note">없어요.</p>'}`;
@@ -1314,7 +1373,7 @@ const val = id => { const e = document.getElementById(id); return e ? e.value.tr
 const go = v => { S.view = v === 'cal' ? 'work' : v; if (v === 'cal') S.tab = 'calendar'; else if (v === 'work' && S.tab === 'calendar') S.tab = 'board'; S.open = null; render(); window.scrollTo(0, 0); };
 document.addEventListener('click', async e => {
   if (S.vmenu && !e.target.closest('.vplus')) { S.vmenu = false; render(); }
-  const el = e.target.closest('[data-y1],[data-ddel],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
+  const el = e.target.closest('[data-y1],[data-ddel],[data-msgdel],[data-mtpick],[data-roomed],[data-room],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
   const d = el.dataset;
   if (d.y1) { if (!isManager()) return; const [sid, y] = d.y1.split('|'); S.modal = { k: 'y1', sid, y }; return render(); }
@@ -1406,6 +1465,11 @@ document.addEventListener('click', async e => {
   if (d.nedit) { const n = D.notices.find(x => x.id === d.nedit); S.nedit = n.id; S.natt = people().filter(p => (n.attendees || '').split(/[,\s·]+/).includes(p.name)).map(p => p.user_id); render(); $('#nT')?.focus(); return; }
   if (d.natt) { S.natt = (S.natt || []).includes(d.natt) ? S.natt.filter(x => x !== d.natt) : [...(S.natt || []), d.natt]; el.classList.toggle('on'); el.setAttribute('aria-pressed', S.natt.includes(d.natt)); return; }
   if (d.nread) return BE.ups('notice_reads', { notice_id: d.nread, user_id: S.me, read_at: new Date().toISOString() }, ['notice_id', 'user_id']);
+  if (d.mtpick) { S.msgTask = d.mtpick; S.mtOpen = false; render(); const i = $('#msgT'); if (i) i.focus(); return; }
+  if (d.roomed) return roomEdit((D.chat_rooms || []).find(x => x.id === d.roomed));
+  if (d.room) { S.room = d.room; S.msgMore = 0; try { localStorage.setItem('room', d.room); } catch (_) {} go('msg'); setTimeout(msgScroll, 0); return; }
+  if (d.rmp) { const m = S.modal; if (!m || m.k !== 'room') return; m.name = ($('#rmN') || {}).value || ''; m.mem = m.mem.includes(d.rmp) ? m.mem.filter(x => x !== d.rmp) : [...m.mem, d.rmp]; return render(); }
+  if (d.msgdel) { const m = (D.team_msgs || []).find(x => x.id === d.msgdel); if (!m) return; S.modal = { k: 'confirm', title: '이 메시지를 지울까요?', sub: '지우면 모든 사람의 대화방에서 사라지고 되돌릴 수 없어요.', ok: '삭제', danger: 1, fn: async () => { if (await BE.del('team_msgs', { id: m.id })) toast('지웠어요'); } }; return render(); }
   if (d.ndel) { const n = D.notices.find(x => x.id === d.ndel); S.modal = { k: 'confirm', title: `"${n.title}"을 지울까요?`, sub: '지우면 되돌릴 수 없어요.', ok: '삭제', danger: 1, fn: async () => { if (S.nedit === n.id) S.nedit = null; if (await BE.del('notices', { id: n.id })) toast('지웠어요'); } }; return render(); }
   if (d.mtask) { const n = D.notices.find(x => x.id === d.mtask); const first = (n.decisions || '').split('\n').map(s => s.trim()).filter(Boolean)[0] || n.title; return openNew({ title: first }); }
   if (d.ac) { S.acat = d.ac; return render(); }
@@ -1432,6 +1496,20 @@ async function act(a, el) {
   if (a === 'pcnlater') { try { localStorage.setItem('pcn', '1'); } catch (_) {} toast('내 정보에서 언제든 켤 수 있어요'); return render(); }
   if (a === 'asave') { const m = S.modal; if (!m || m.k !== 'asset') return; const x = D.assets.find(y => y.id === m.id); if (!x || !(isLeader() || x.created_by === S.me)) return; const v = (($('#aEdN') || {}).value || '').trim(); if (v === (x.note || '')) return toast('바뀐 내용이 없어요'); if (await BE.upd('assets', { id: x.id }, { note: v || null })) toast('메모를 저장했어요'); return render(); }
   if (a === 'vplus') { S.vmenu = !S.vmenu; return render(); }
+  if (a === 'mtopen') { S.mtOpen = !S.mtOpen; S.mtq = ''; render(); if (S.mtOpen) setTimeout(() => { const i = $('#mtq'); if (i) i.focus(); }, 0); return; }
+  if (a === 'mtclose') { S.mtOpen = false; return render(); }
+  if (a === 'mtclear') { S.msgTask = null; return render(); }
+  if (a === 'chattog') { S.chatOpen = S.chatOpen === false; try { localStorage.setItem('chatOpen', S.chatOpen ? '1' : '0'); } catch (_) {} return render(); }
+  if (a === 'roomnew') { S.modal = { k: 'room', id: null, name: '', mem: [] }; return render(); }
+  if (a === 'roomedit') { const r = curRoom(); return roomEdit(r); }
+  if (a === 'rmall') { const m = S.modal; m.name = ($('#rmN') || {}).value || m.name; m.mem = people().filter(p => p.user_id !== S.me).map(p => p.user_id); return render(); }
+  if (a === 'rmsave') { const m = S.modal, nm = (($('#rmN') || {}).value || '').trim(); if (!nm) return toast('방 이름을 적어 주세요'); if (!m.mem.length) return toast('초대할 사람을 한 명 이상 골라 주세요');
+    if (m.id) { if (await BE.upd('chat_rooms', { id: m.id }, { name: nm, members: m.mem })) { S.modal = null; toast('저장했어요'); render(); } return; }
+    const r = await BE.ins('chat_rooms', { name: nm, members: m.mem, created_by: S.me, sort: rooms().length }); if (!r) return;
+    notify('chat', null, m.mem, `${M(S.me).name}님이 대화방 "${nm}"에 초대했어요`); S.modal = null; S.room = r.id; try { localStorage.setItem('room', r.id); } catch (_) {} S.view = 'msg'; toast('대화방을 만들었어요'); return render(); }
+  if (a === 'roomdel') { const r = curRoom(); if (!r || r.created_by !== S.me) return; S.modal = { k: 'confirm', title: `"${r.name}" 대화방을 지울까요?`, sub: '방과 그 안의 메시지가 모든 사람에게서 사라지고 되돌릴 수 없어요.', ok: '방 지우기', danger: 1, fn: async () => { if (await BE.del('chat_rooms', { id: r.id })) { D.team_msgs = (D.team_msgs || []).filter(x => x.room_id !== r.id); S.room = null; toast('대화방을 지웠어요'); render(); } } }; return render(); }
+  if (a === 'roomleave') { const r = curRoom(); if (!r) return; S.modal = { k: 'confirm', title: `"${r.name}" 대화방에서 나갈까요?`, sub: '나가면 이 방이 보이지 않아요. 다시 들어오려면 방 관리자가 초대해야 해요.', ok: '나가기', danger: 1, fn: async () => { await BE.rpc('leave_room', { r: r.id }); D.chat_rooms = D.chat_rooms.filter(x => x.id !== r.id); S.room = null; toast('대화방에서 나왔어요'); render(); } }; return render(); }
+  if (a === 'msgmore') { S.msgMore = (S.msgMore || 150) + 150; return render(); }
   if (a === 'breset') { try { localStorage.removeItem('bcols'); } catch (_) {} return render(); }
   if (a === 'lreset') { try { localStorage.removeItem('lcols2'); } catch (_) {} return render(); }
   if (a === 'nggedit') { if (!isOwner()) return; const g = ngGroups().map(x => x.slice()); S.modal = { k: 'ngg', g: g.length ? g : [[], []] }; return render(); }
@@ -1509,8 +1587,8 @@ document.addEventListener('change', e => {
 });
 const otSync = () => { S.ot = { d: val('otD'), s: ($('#otS') || {}).value ?? '', e: ($('#otE') || {}).value ?? '' }; const c = otCalc(S.ot.d, S.ot.s, S.ot.e), el = $('#otPrev'); if (el) el.innerHTML = c.h ? `${c.h}시간 (${esc(otLabel(c))}) → 대체휴가 <b>${num(c.days)}일</b>` : '날짜와 시간을 고르면 대체휴가가 계산돼요'; };
 document.addEventListener('toggle', e => { const c = e.target.dataset && e.target.dataset.card; if (!c) return; S.cards[c] = e.target.open; try { localStorage.setItem('cards', JSON.stringify(S.cards)); } catch (_) {} }, true);
-document.addEventListener('input', e => { if (['otD', 'otS', 'otE'].includes(e.target.id)) otSync(); if (e.target.id === 'q') { S.q = e.target.value; if (S.view !== 'work') { S.view = 'work'; S.tab = 'list'; } clearTimeout(S.qt); S.qt = setTimeout(render, 200); } });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.aopen) { e.target.click(); return; } if (e.key === 'Escape') { if (S.modal) { S.modal = null; render(); } else if (S.open) { S.open = null; render(); } } if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('#q')?.focus(); } if (e.key === 'Enter' && e.target.classList.contains('lrow')) e.target.click(); });
+document.addEventListener('input', e => { if (e.target.id === 'mtq') { S.mtq = e.target.value; clearTimeout(S.mtt); S.mtt = setTimeout(render, 150); return; } if (['otD', 'otS', 'otE'].includes(e.target.id)) otSync(); if (e.target.id === 'q') { S.q = e.target.value; if (S.view !== 'work') { S.view = 'work'; S.tab = 'list'; } clearTimeout(S.qt); S.qt = setTimeout(render, 200); } });
+document.addEventListener('keydown', e => { if (e.target && e.target.id === 'msgT' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const f = $('#msgForm'); if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); return; } if (e.key === 'Enter' && e.target.dataset && e.target.dataset.aopen) { e.target.click(); return; } if (e.key === 'Escape') { if (S.modal) { S.modal = null; render(); } else if (S.open) { S.open = null; render(); } } if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('#q')?.focus(); } if (e.key === 'Enter' && e.target.classList.contains('lrow')) e.target.click(); });
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, t = S.open && T(S.open);
   S.skip = f.id; setTimeout(() => { if (S.skip === f.id) S.skip = null; }, 1500);
@@ -1552,6 +1630,12 @@ document.addEventListener('submit', async e => {
     case 'cmForm': { if (!t) return; const body = val('cmT'); const ment = people().filter(p => body.includes('@' + p.name)).map(p => p.user_id);
       const r = await BE.ins('comments', { task_id: t.id, author: S.me, body, mentions: ment });
       if (r) { if (ment.length) notify('mention', t.id, ment, `${M(S.me).name}님이 나를 멘션했어요 · ${t.title}: "${body.slice(0, 40)}"`); notify('comment', t.id, [...(t.assignees || []), t.confirmer].filter(x => !ment.includes(x)), `${M(S.me).name}님이 댓글을 남겼어요 · ${t.title}`); const a = $('#cmT'); if (a) a.value = ''; } return; }
+    case 'msgForm': { const ta = $('#msgT'), v = (ta.value || '').trim(), tk = S.msgTask && T(S.msgTask) ? S.msgTask : null; if (!v && !tk) return; if (v.length > MSG_MAX) return toast(`${MSG_MAX}자까지 쓸 수 있어요`);
+      const room = curRoom(); if (!room) return;
+      const r = await BE.ins('team_msgs', { room_id: room.id, author: S.me, body: v, ...(tk ? { task_id: tk } : {}) }); if (!r) return; const t2 = $('#msgT'); if (t2) t2.value = ''; S.msgTask = null;
+      const men = people().filter(p => p.user_id !== S.me && roomPeople(room).includes(p.user_id) && v.includes('@' + p.name)).map(p => p.user_id);
+      if (men.length) notify('chat', null, men, `${M(S.me).name}님이 "${room.name}"에서 불렀어요 · ${v.slice(0, 60)}`);
+      render(); msgScroll(); return; }
     case 'reqForm': { const r = await BE.ins('requests', { title: val('rqT'), dept: val('rqD') || null, requester: val('rqP') || null, want_due: val('rqW') || null, body: val('rqB') || null, link: val('rqL') || null, status: 'new', created_by: S.me });
       if (r) { f.reset(); notify('request', null, people().filter(p => p.role === 'leader').map(p => p.user_id), `새 디자인 요청이 왔어요 · ${r.title}`); toast('요청을 접수했어요'); } return; }
     case 'ngForm': case 'ngMore': { if (!isOwner()) return; const more = f.id === 'ngMore', c = ngCfg(), pre = more ? 'ngm' : 'ng';
@@ -1600,6 +1684,7 @@ document.addEventListener('drop', e => {
   if (ks === 'd') dMove(vs.join('|'), vd.join('|'), after); else if (ks === 'a') aMove(vs[0], vd[0], after); else if (ks === 'y') yMove(vs.join('|'), vd.join('|'), after); else if (ks === 'c') lMove(vs[0], vd[0], after);
 }, true);
 document.addEventListener('dragend', () => { S.rd = null; document.querySelectorAll('.rdover').forEach(x => x.classList.remove('rdover')); });
+document.addEventListener('dblclick', e => { const rr = e.target.closest && e.target.closest('[data-room]'); if (rr) { const r = (D.chat_rooms || []).find(x => x.id === rr.dataset.room); if (r && r.created_by === S.me) roomEdit(r); return; } });
 document.addEventListener('dblclick', e => { const y = e.target.closest && e.target.closest('[data-ytog]'); if (!y || !isManager()) return; const [sid, yr] = y.dataset.ytog.split('|'); S.modal = { k: 'y1', sid, y: yr }; render(); setTimeout(() => { const i = document.getElementById('y1N'); if (i) { i.focus(); i.select(); } }, 0); });
 document.addEventListener('dragstart', e => { const m = e.target.closest && e.target.closest('[data-mv]'); if (m) { S.mvDrag = m.dataset.mv; if (e.dataTransfer) { e.dataTransfer.setData('text/x-mv', m.dataset.mv); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setDragImage(m, 20, 20); } catch (_) {} } m.classList.add('dragging'); } });
 document.addEventListener('dragover', e => { if (!S.mvDrag) return; const m = e.target.closest && e.target.closest('[data-mv]'); if (!m || m.dataset.mv === S.mvDrag) return; e.preventDefault(); const r = m.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2; document.querySelectorAll('.mvc.ovt,.mvc.ovb').forEach(x => x.classList.remove('ovt', 'ovb')); m.classList.add(after ? 'ovb' : 'ovt'); });
@@ -1690,6 +1775,16 @@ function makeDemo() {
       { id: 'n1', kind: 'notice', title: '연말 휴무 · 업무 인수인계 안내', body: '12/31 오후부터 1/1까지 휴무예요.\n휴무 전날까지 진행 중 업무의 지연 사유와 다음 담당자를 업무 상세에 적어 주세요.', must: true, author: 'u_lux', created_at: iso(22) },
       { id: 'n2', kind: 'notice', title: '시안 공유는 업무 상세의 "시안 버전"으로', body: '메신저로 따로 보내지 말고 업무 상세에서 시안 링크를 버전으로 올려 주세요. 컨펌자에게 자동으로 알림이 가요.', must: false, author: 'u_lux', created_at: iso(70) },
       { id: 'm1', kind: 'minutes', title: '주간 디자인 회의', meet_date: d(-3), attendees: 'LUX, 김민지, 박서연, 이도윤, 최하은, 정유진, 한지우', body: '1월 프로모션 일정과 고교부 요청 우선순위를 정리했어요.', decisions: '1월 배너 톤 통일안 정리\n고교부 팝업 템플릿 만들기', author: 'u_p3', created_at: iso(75) }],
+    chat_rooms: [
+      { id: 'cr1', name: '팀 전체', members: ['u_p1', 'u_p2', 'u_p3', 'u_p4', 'u_p5', 'u_p6'], sort: 0, created_by: 'u_lux', created_at: iso(400) },
+      { id: 'cr2', name: '연말 이벤트 작업방', members: ['u_p2', 'u_p3'], sort: 1, created_by: 'u_lux', created_at: iso(40) },
+      { id: 'cr3', name: '파트장끼리', members: ['u_p1', 'u_lux'], sort: 2, created_by: 'u_p3', created_at: iso(30) }],
+    team_msgs: [
+      { id: 'tm1', room_id: 'cr1', author: 'u_lux', body: '이번 주 금요일까지 연말 이벤트 배너 시안 공유 부탁해요.', created_at: iso(26) },
+      { id: 'tm2', room_id: 'cr1', author: 'u_p2', body: '네, 목요일 오후에 1차 올릴게요!', created_at: iso(25.9) },
+      { id: 'tm3', room_id: 'cr2', author: 'u_p3', body: '@박서연 PC 시안 먼저 보고 모바일 맞출게요. 참고 링크 https://www.figma.com/', created_at: iso(3) },
+      { id: 'tm5', room_id: 'cr2', author: 'u_lux', body: '이 업무 오늘 안에 확인 부탁해요.', task_id: 't1', created_at: iso(2) },
+      { id: 'tm4', room_id: 'cr1', author: 'u_p1', body: '오늘 오후 4시 회의실 예약했어요.', created_at: iso(1) }],
     requests: [
       { id: 'r1', dept: '고교', requester: '고교부 김 과장', title: '3월 모의고사 안내 배너', body: 'PC 메인 1920×400, 모바일 750×300. 2월 20일 노출 시작이에요.', want_due: d(10), link: null, status: 'new', task_id: null, reply: null, created_by: 'u_p3', created_at: iso(2) },
       { id: 'r2', dept: '영어', requester: '영어부 이 대리', title: '겨울방학 단어 챌린지 이벤트 페이지', body: '이벤트 상세 1장 + 공유 이미지', want_due: d(14), link: null, status: 'new', task_id: null, reply: null, created_by: 'u_p1', created_at: iso(30) },
