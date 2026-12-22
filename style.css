@@ -921,3 +921,8 @@ img.emo{display:block;width:20px;height:20px;flex:none}
 .h1ed .i{width:16px;height:16px;color:var(--meta);opacity:0;transition:opacity .12s}
 .h1ed:hover{background:var(--p0)}.h1ed:hover .i,.h1ed:focus-visible .i{opacity:1}
 @media (hover:none){.h1ed .i{opacity:.6}}
+/* v31 팀원 초대 */
+.invr{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.invr .f.s{height:30px;padding:0 10px;font-size:13px;width:200px;max-width:100%}
+.invr .pill{white-space:nowrap}
+.fields .full{grid-column:1/-1}
