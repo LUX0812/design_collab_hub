@@ -60,7 +60,7 @@ const DEMO = !CFG.supabaseUrl || !CFG.supabaseAnonKey || /[?&]demo(=|&|$)/.test(
 const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','member_allow','overtime','requests','assets','recurring','lead_notes'];
 const D = Object.fromEntries(TABLES.map(t => [t, []]));
 const S = { phase:'boot', view:'my', tab:'board', me:null, role:'none', filter:'all', q:'', tz:'week', tlStart:null, calM:null, lvM:null, calV:'all', calK:null, calW:null,
-  yr: (() => { try { return localStorage.getItem('yr') || null; } catch (_) { return null; } })(),
+  yr: null, // 처음 열면 올해 (12/22 LUX)
   space: (() => { try { return localStorage.getItem('sp'); } catch (_) { return null; } })(), open:null, modal:null, ntab:'notice', acat:'전체', rq:'new', lvType:'annual', email:'', lnb: (() => { try { return localStorage.getItem('lnb') || 'full'; } catch (_) { return 'full'; } })(), cards: (() => { try { return JSON.parse(localStorage.getItem('cards') || '{}'); } catch (_) { return {}; } })() };
 let BE = null, toastT = null;
 
@@ -94,7 +94,7 @@ function spaces() {
   const f = setting().features || {};
   if (Array.isArray(f.spaces) && f.spaces.length) return f.spaces;
   const ys = [...new Set([...BASE_YEARS, ...(f.years || []), thisYr()])].filter(y => /^\d{4}$/.test(y)).sort();
-  return [{ id: 's1', name: '팀공간', years: ys.map(y => ({ y })) }];
+  return [{ id: 's1', name: '팀공간', years: ys.reverse().map(y => ({ y })) }];
 }
 const firstSp = () => spaces()[0].id;
 const spId = () => { const l = spaces(); return l.some(x => x.id === S.space) ? S.space : l[0].id; };
@@ -104,6 +104,12 @@ const yName = o => (o && o.name) || `${o ? o.y : curYr()}년`;
 const curYO = () => (curSp().years || []).find(o => o.y === curYr()) || { y: curYr() };
 function yearList() { return [...new Set([...(curSp().years || []).map(o => o.y), thisYr()])].sort().reverse(); }
 const yearData = (sid, y) => ({ t: D.tasks.filter(t => tSp(t) === sid && tYear(t) === y).length, l: sid === firstSp() ? D.leaves.filter(l => yrOf(l.from_date) === y).length : 0 });
+async function reauth(pw) { if (BE.kind !== 'sb') return !!pw; const r = await BE.sb.auth.signInWithPassword({ email: S.email, password: pw }); return !r.error && !!(r.data && r.data.user) && r.data.user.id === S.me; }
+async function yMove(src, dst, after) {
+  const [sid, ys] = src.split('|'), [sid2, yd] = dst.split('|'); if (sid !== sid2 || ys === yd || !isManager()) return;
+  const list = spaces().map(sp => { if (sp.id !== sid) return sp; const yrs = (sp.years || []).filter(o => o.y !== ys), o = (sp.years || []).find(x => x.y === ys); yrs.splice(yrs.findIndex(x => x.y === yd) + (after ? 1 : 0), 0, o); return { ...sp, years: yrs }; });
+  await saveSpaces(list, '연도 순서를 바꿨어요'); render();
+}
 async function saveSpaces(list, msg) { const ok = await BE.spaces(list); if (ok) toast(msg); return ok; }
 function setYear(y, quiet) {
   S.yr = y === thisYr() ? null : y; try { if (S.yr) localStorage.setItem('yr', y); else localStorage.removeItem('yr'); } catch (_) {}
@@ -138,7 +144,7 @@ const topRank = (who, by) => (who && who.length ? who : [by || S.me]).reduce((r,
 const confOpts = (who, by) => { const r = topRank(who, by); return D.members.filter(m => m.active !== false && rank(m.user_id) > r).sort((a, b) => rank(b.user_id) - rank(a.user_id)); };
 const ownerSelf = t => topRank(t.assignees, t.created_by) >= 4;
 /* 놀금: 팀장이 첫 날짜와 간격(격주)을 정하면 회차가 자동으로 생겨요. 두 회차가 한 묶음이고, 묶음마다 한 번만 쓸 수 있어요. */
-const ngCfg = () => { const n = (setting().features || {}).nolgeum; if (!n) return null;
+const ngCfg = () => { const n = (setting().features || {}).nolgeum; if (!n || (!n.rounds && !n.start)) return null;
   const weeks = Number(n.weeks) || 2; let rounds = Array.isArray(n.rounds) ? n.rounds.filter(Boolean).slice().sort() : null;
   if (!rounds && n.start) { rounds = []; const end = n.end || addD(today(), 365); for (let d = n.start; d <= end; d = addD(d, 7 * weeks)) rounds.push(d); }
   return rounds && rounds.length ? { rounds, weeks } : null; };
@@ -146,7 +152,10 @@ const ngDate = (c, i) => c && c.rounds[i - 1];
 const ngRound = (c, d) => c ? c.rounds.indexOf(d) + 1 : 0;
 const ngMake = (st, weeks, end, n) => { const out = []; if (end) { for (let d = st; d <= end && out.length < 200; d = addD(d, 7 * weeks)) out.push(d); } else for (let i = 0; i < n; i++) out.push(addD(st, i * 7 * weeks)); return out; };
 const ngEvery = w => w === 2 ? '격주' : w === 1 ? '매주' : w + '주마다';
-const ngSave = async (rounds, weeks, msg) => { const ok = await BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), nolgeum: rounds ? { rounds: uniq(rounds).sort(), weeks } : null } }); if (ok && msg) toast(msg); return ok; };
+const ngGroups = () => { const g = ((setting().features || {}).nolgeum || {}).groups; return Array.isArray(g) ? g.filter(x => Array.isArray(x)) : []; };
+const ngSave = async (rounds, weeks, msg) => { const g = ngGroups(); const ok = await BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), nolgeum: rounds ? { rounds: uniq(rounds).sort(), weeks, ...(g.length ? { groups: g } : {}) } : (g.length ? { groups: g } : null) } }); if (ok && msg) toast(msg); return ok; };
+/* 놀금 그룹 (12/22 LUX): 화면에는 그룹이 안 보이고, 한 회차에 같은 그룹은 절반(홀수면 올림)까지만 */
+const ngFull = d => { const g = ngGroups().find(x => x.includes(S.me)); if (!g || g.length < 2) return false; return ngWho(d).filter(l => g.includes(l.user_id)).length >= Math.ceil(g.length / 2); };
 const ngWho = d => D.leaves.filter(l => l.type === 'fri' && l.from_date === d && LIVE(l));
 const ACAT_ETC = '기타';
 const acats = () => { const l = ((setting().features || {}).acats || ACATS).filter(c => c && c !== ACAT_ETC); return [...l, ACAT_ETC]; };
@@ -405,22 +414,22 @@ async function loadExt() {
   } catch (err) { console.warn('ext', err); } finally { EXT.busy = false; }
 }
 /* 왼쪽 메뉴의 팀공간 트리 */
-const treeSt = () => { if (!S.tree) { try { S.tree = JSON.parse(localStorage.getItem('tree') || '{}'); } catch (_) { S.tree = {}; } } return S.tree; };
+const treeSt = () => { if (!S.tree) { try { S.tree = JSON.parse(localStorage.getItem('tree') || '{}'); } catch (_) { S.tree = {}; } Object.keys(S.tree).forEach(k => { if (k.includes('|')) delete S.tree[k]; }); } return S.tree; }; // 처음 열면 연도 폴더는 올해만 펼쳐요
 const treeSet = (k, v) => { treeSt()[k] = v; try { localStorage.setItem('tree', JSON.stringify(S.tree)); } catch (_) {} };
 function spTree() {
   const T0 = treeSt(), car = o => `<svg class="i car${o ? ' o' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
   return `<div class="tree">${spaces().map(sp => {
     const so = T0[sp.id] !== false;
-    return `<div class="trow"><button class="nav tsp" data-sptog="${esc(sp.id)}" aria-expanded="${so}">${car(so)}${ic('board')}<span class="tn">${esc(sp.name)}</span></button>${isManager() ? `<button class="tbtn" data-ymenu="${esc(sp.id)}" title="연도 이름 바꾸기·지우기" aria-label="${esc(sp.name)} 연도 편집">…</button><button class="tbtn" data-yadd="${esc(sp.id)}" title="연도 만들기" aria-label="${esc(sp.name)}에 연도 만들기">+</button>` : ''}</div>
-    ${so ? (sp.years || []).slice().sort((a, b) => a.y.localeCompare(b.y)).map(o => {
+    return `<div class="trow"><button class="nav tsp" data-sptog="${esc(sp.id)}" aria-expanded="${so}">${car(so)}${ic('board')}<span class="tn">${esc(sp.name)}</span>${dot(sp.id === spId() && (dotOn('work') || dotOn('leave')))}</button>${isManager() ? `<button class="tbtn" data-ymenu="${esc(sp.id)}" title="연도 이름 바꾸기·지우기" aria-label="${esc(sp.name)} 연도 편집">…</button><button class="tbtn" data-yadd="${esc(sp.id)}" title="연도 만들기" aria-label="${esc(sp.name)}에 연도 만들기">+</button>` : ''}</div>
+    ${so ? (sp.years || []).map(o => {
       const k = sp.id + '|' + o.y; if (T0[k] === undefined && sp.id === spId() && o.y === curYr()) T0[k] = true; const yo = !!T0[k];
       const cur = v => S.view === v && spId() === sp.id && curYr() === o.y;
-      return `<button class="nav ty" data-ytog="${esc(k)}" aria-expanded="${yo}">${car(yo)}${ic('folder')}<span class="tn">${esc(yName(o))}</span></button>${yo ? `<button class="nav tl" data-spgo="${esc(k)}|work" aria-current="${cur('work')}">${ic('list')}<span class="tn">${esc(o.work || '업무')}</span></button><button class="nav tl" data-spgo="${esc(k)}|leave" aria-current="${cur('leave')}">${ic('plane')}<span class="tn">${esc(o.leave || '휴가')}</span></button>` : ''}`;
+      return `<div class="trow"><button class="nav ty" data-ytog="${esc(k)}" aria-expanded="${yo}"${isManager() ? ` draggable="true" data-rd="y|${esc(k)}" title="두 번 누르면 이름 바꾸기 · 끌어서 순서 바꾸기"` : ''}>${car(yo)}${ic('folder')}<span class="tn">${esc(yName(o))}</span></button>${isManager() ? `<button class="tbtn ty1" data-y1="${esc(k)}" title="이름 바꾸기·지우기" aria-label="${esc(yName(o))} 메뉴">…</button>` : ''}</div>${yo ? `<button class="nav tl" data-spgo="${esc(k)}|work" aria-current="${cur('work')}">${ic('list')}<span class="tn">${esc(o.work || '업무')}</span>${dot(sp.id === spId() && o.y === curYr() && dotOn('work'))}</button><button class="nav tl" data-spgo="${esc(k)}|leave" aria-current="${cur('leave')}">${ic('plane')}<span class="tn">${esc(o.leave || '휴가')}</span>${dot(sp.id === spId() && o.y === curYr() && dotOn('leave'))}</button>` : ''}`;
     }).join('') : ''}`; }).join('')}</div>`;
 }
 /* PC 알림 (12/22 LUX): 보드 탭이 열려 있을 때 윈도우 오른쪽 아래로 알려요. 각자 한 번 알림을 허용해야 해요. */
 const PCN = { seen: null, notes: null, ok: () => typeof Notification !== 'undefined' && Notification.permission === 'granted' };
-const pcWant = a => (a.targets || []).includes(S.me) && a.actor !== S.me && (
+const pcWant = a => (a.targets || []).includes(S.me) && a.kind === 'ngdone' || (a.targets || []).includes(S.me) && a.actor !== S.me && (
   ['assign', 'review', 'confirm', 'fix'].includes(a.kind) || (a.kind === 'stage' && /→ 완료/.test(a.text || '')) || (a.kind === 'leave' && /승인|반려/.test(a.text || '')));
 function pcCheck() {
   if (!S.me || !D.activity) return;
@@ -429,7 +438,7 @@ function pcCheck() {
   fresh.forEach(a => PCN.seen.add(a.id)); nn.forEach(n => PCN.notes.add(n.id));
   if (!PCN.ok()) return;
   const show = (title, body, tag, fn) => { try { const n = new Notification(title, { body: String(body || '').slice(0, 140), tag }); n.onclick = () => { window.focus(); fn && fn(); n.close(); }; } catch (_) {} };
-  fresh.filter(pcWant).slice(0, 3).forEach(a => show(setting().team_name || '디자인 업무 보드', a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }));
+  fresh.filter(pcWant).slice(0, 3).forEach(a => show(a.kind === 'ngdone' ? '놀금 배치가 끝났어요' : setting().team_name || '디자인 업무 보드', a.kind === 'ngdone' ? String(a.text || '').split('\n\n')[0].split('\n').slice(1).join(' ') : a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }));
   nn.filter(n => n.kind === 'notice' && n.author !== S.me).slice(0, 2).forEach(n => show('새 공지 · ' + (setting().team_name || ''), n.title, 'n' + n.id, () => go('notice')));
 }
 async function pcAsk() {
@@ -440,7 +449,7 @@ async function pcAsk() {
 const pcBanner = () => typeof Notification !== 'undefined' && Notification.permission === 'default' && !(() => { try { return localStorage.getItem('pcn'); } catch (_) { return '1'; } })()
   ? `<div class="banner">PC 알림을 켜면 보드 탭이 열려 있을 때 새 공지, 내게 배정된 업무, 컨펌 요청·결과, 휴가 결과를 윈도우 알림으로 알려 드려요. <button class="btn s pr" data-a="pcnoti">알림 켜기</button> <button class="btn s gh" data-a="pcnlater">다음에</button></div>` : '';
 function render() {
-  mergeAllow(); pcCheck();
+  mergeAllow(); pcCheck(); if (S.phase === 'app') dotVisit(S.view);
   if (S.phase !== 'app') return;
   const a = document.activeElement, keep = a && a.id && /INPUT|TEXTAREA|SELECT/.test(a.tagName) ? { id: a.id, v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
   const kept = [...document.querySelectorAll('form [id]')].filter(x => x.form && x.form.id !== S.skip && /INPUT|TEXTAREA|SELECT/.test(x.tagName) && x.type !== 'password').map(x => [x.id, x.type === 'checkbox' ? x.checked : x.value, x.type === 'checkbox']);
@@ -455,12 +464,12 @@ function render() {
   $('#app').innerHTML = `
   <nav class="rail" aria-label="메뉴"><div class="logo">${esc((st.team_name || '팀').slice(0, 1))}</div>
     <button class="lnbt" data-a="lnb" aria-label="${simple ? '메뉴 자세히 펼치기' : '메뉴 접기'}" title="${simple ? '메뉴 펼치기' : '메뉴 접기'}" aria-expanded="${!simple}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${simple ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'}"/></svg></button>
-    ${railItems().map(([k, i, n, c, cur]) => `<button data-go="${k}" aria-current="${cur}" aria-label="${n}">${ic(i)}${n}${c ? `<span class="rcnt">${c}</span>` : ''}</button>`).join('')}
+    ${railItems().map(([k, i, n, c, cur]) => `<button data-go="${k}" aria-current="${cur}" aria-label="${n}">${ic(i)}${n}${c ? `<span class="rcnt">${c}</span>` : dot(dotOn(k === 'cal' ? '' : k))}</button>`).join('')}
     <button class="me" data-a="me" title="내 정보" aria-label="내 정보">${av(S.me)}</button></nav>
   <aside class="side"${simple ? ' hidden' : ''}>
-    <div class="team">${esc(st.team_name)} ${BE.kind === 'demo' ? `<button class="rolechip" data-a="role" title="예시 화면에서 팀장·파트장·팀원 화면을 바꿔 봐요">${roleName} ▾</button>` : S.realRole === 'owner' ? `<button class="rolechip" data-a="viewas" title="파트장·팀원에게 보이는 화면으로 바꿔 봐요">${roleName}${S.role !== 'owner' ? ' 화면' : ''} ▾</button>` : `<span class="rolechip">${roleName}</span>`}</div>
+    <div class="team">${esc(st.team_name)} ${BE.kind === 'demo' ? `<button class="rolechip" data-a="role" title="예시 화면에서 팀장·파트장·팀원 화면을 바꿔 봐요">${roleName} ▾</button>` : S.realRole === 'owner' ? `<button class="rolechip" data-a="viewas" title="파트장·팀원에게 보이는 화면으로 바꿔 봐요">${roleName}${S.role !== 'owner' ? ' 화면' : ''} ▾</button>` : ''}</div>
     <label class="search">${ic('search')}<input id="q" placeholder="업무·사람 검색" value="${esc(S.q)}" aria-label="업무 검색"></label>
-    ${navItems().map(([k, i, n, sn, c]) => k === 'tree' ? spTree() : `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${ic(i)}${n}${c ? `<span class="cnt">${c}</span>` : ''}</button>`).join('')}
+    ${navItems().map(([k, i, n, sn, c]) => k === 'tree' ? spTree() : `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${ic(i)}${n}${c ? `<span class="cnt">${c}</span>` : dot(dotOn(k))}</button>`).join('')}
     <div class="sec sp">내 정보</div>
     <button class="nav sp" data-a="me">${av(S.me)}${esc(me.name)}</button>
     ${BE.kind === 'sb' ? `<button class="nav sp" data-a="logout">로그아웃</button>` : ''}
@@ -492,8 +501,19 @@ function inbox() {
   const seen = new Set(D.activity_seen.filter(x => x.user_id === S.me).map(x => x.activity_id));
   return D.activity.filter(a => (a.targets || []).includes(S.me)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(a => ({ ...a, new: !seen.has(a.id) }));
 }
-const goOf = a => a.task_id && T(a.task_id) ? `data-open="${a.task_id}"` : `data-go="${a.kind === 'leave' ? 'leave' : a.kind === 'notice' ? 'notice' : a.kind === 'request' ? (feat('req') ? 'req' : 'my') : 'inbox'}"`;
-const inbItem = (a, btn = true) => `<div class="inb${a.new ? ' new' : ''}"><span class="it" data-seen="${a.id}" ${goOf(a)}>${av(a.actor, 's')}<span class="tx">${esc(a.text)}</span><span class="w">${when(a.created_at)}</span></span>${btn && a.new ? `<button class="btn s so" data-ack="${a.id}">확인</button>` : ''}</div>`;
+const goOf = a => a.task_id && T(a.task_id) ? `data-open="${a.task_id}"` : `data-go="${a.kind === 'leave' || a.kind === 'ngdone' ? 'leave' : a.kind === 'notice' ? 'notice' : a.kind === 'request' ? (feat('req') ? 'req' : 'my') : 'inbox'}"`;
+const inbItem = (a, btn = true) => `<div class="inb${a.new ? ' new' : ''}"><span class="it" data-seen="${a.id}" ${goOf(a)}>${av(a.actor, 's')}<span class="tx${a.kind === 'ngdone' ? ' ml' : ''}">${esc(a.text)}</span><span class="w">${when(a.created_at)}</span></span>${btn && a.new ? `<button class="btn s so" data-ack="${a.id}">확인</button>` : ''}</div>`;
+/* 왼쪽 메뉴 알림 점 (12/22 LUX): 그 메뉴에 안 읽은 알림이 있으면 오른쪽 위에 작은 빨간 점. 메뉴를 열면 사라져요. */
+const DOTK = { work: a => !!a.task_id || ['assign', 'stage', 'fix', 'review', 'confirm', 'comment', 'mention', 'ask', 'nudge'].includes(a.kind), leave: a => a.kind === 'leave' || a.kind === 'ngdone', notice: a => a.kind === 'notice' };
+const dotSeen = () => { if (!S.dotSeen) { try { S.dotSeen = JSON.parse(localStorage.getItem('dots') || '{}'); } catch (_) { S.dotSeen = {}; } } return S.dotSeen; };
+function dotOn(k) {
+  const f = DOTK[k]; if (!f) return false; const since = dotSeen()[k] || '';
+  if (inbox().some(a => a.new && f(a) && a.created_at > since)) return true;
+  if (k === 'notice') { const rd = new Set(D.notice_reads.filter(r => r.user_id === S.me).map(r => r.notice_id)); return D.notices.some(n => n.author !== S.me && !rd.has(n.id) && (n.created_at || '') > since); }
+  return false;
+}
+function dotVisit(k) { if (!DOTK[k] || !dotOn(k)) return; dotSeen()[k] = new Date().toISOString(); try { localStorage.setItem('dots', JSON.stringify(S.dotSeen)); } catch (_) {} }
+const dot = on => on ? '<i class="ndot" aria-label="새 알림"></i>' : '';
 const VIEWS = {};
 VIEWS.my = () => pcBanner() + myView();
 function myView() {
@@ -510,7 +530,7 @@ function myView() {
   <div class="grid gside"><div>${Object.entries(g).map(([k, l]) => l.length ? `<div class="grp ${col[k] || ''}">${k} <span>${l.length}</span></div>${l.sort((a, b) => PR[a.pri] - PR[b.pri] || String(a.due).localeCompare(String(b.due))).map(taskRow).join('')}` : '').join('') || '<div class="empty">맡은 업무가 없어요. 위의 "새 업무"로 등록해 보세요.</div>'}</div>
   <div class="grid">
     <div class="panel"><div class="ph"><h2>다가오는 팀 휴가</h2><span class="m">2주</span></div>${up.slice(0, 6).map(l => `<div class="srow"><span style="display:flex;gap:8px;align-items:center">${av(l.user_id)}<b>${esc(M(l.user_id).name)}</b></span><span class="note">${l.from_date === l.to_date ? fmtW(l.from_date) : fmtW(l.from_date) + ' ~ ' + fmtW(l.to_date)}</span><span class="tag lv-${l.type}">${LTx(l.type).n}</span></div>`).join('') || '<p class="note">2주 안에 잡힌 휴가가 없어요.</p>'}</div>
-    ${waiting.length ? `<div class="dark"><div style="font-weight:700">컨펌 기다리는 내 업무</div><div class="v">${waiting.length}건 <small>· 가장 오래 ${wmax}일째</small></div><button class="btn pr s" style="margin-top:10px" data-a="nudge">컨펌자에게 알리기</button></div>` : ''}
+    ${waiting.length ? `<div class="panel cwait"><div class="ph"><h2>컨펌 기다리는 내 업무</h2></div><div class="v">${waiting.length}건 <small>· ${wmax > 0 ? `가장 오래 ${wmax}일째` : '오늘 요청'}</small></div><button class="btn so s" style="margin-top:10px" data-a="nudge">컨펌자에게 알리기</button></div>` : ''}
   </div></div>`;
 };
 VIEWS.inbox = () => { const ib = inbox(), nw = ib.filter(a => a.new);
@@ -595,7 +615,7 @@ function filtered() {
     }
   });
 }
-const fbar = () => `<div class="fbar">${[['all','전체'],['mine','내 업무'],['late','지연'],['hot','긴급·높음'],['c3','컨펌 3일+'],['none','미배정']].map(([k, n]) => `<button class="fc" data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}${S.q ? `<span class="pill p">검색: ${esc(S.q)} <button class="x" data-a="clearq" aria-label="검색 지우기">${ic('x')}</button></span>` : ''}</div>`;
+const fbar = () => `<div class="fbar">${[['all','전체'],['mine','내 업무'],['late','지연'],['hot','긴급·높음'],['c3','컨펌 3일+'],['none','미배정']].map(([k, n]) => `<button class="fc" data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}${S.q ? `<span class="pill p">검색: ${esc(S.q)} <button class="x" data-a="clearq" aria-label="검색 지우기">${ic('x')}</button></span>` : ''}${S.tab === 'list' ? viewPlus() : ''}</div>`;
 VIEWS.work = () => {
   if (S.tab === 'list') return fbar() + listView();
   if (S.tab === 'timeline') return timeline();
@@ -615,12 +635,29 @@ function boardView() {
   return `<div class="board">${STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k); const shown = k === 'done' ? c.sort((a, b) => String(b.done_at).localeCompare(String(a.done_at))).slice(0, 12) : c;
     return `<div class="col st-${k}" data-col="${k}"><div class="colh">${stChip(k)}<span class="n">${c.length}</span><button class="btn gh s" data-a="new" data-stage="${k}" aria-label="${n}에 업무 추가">${ic('plus')}</button></div>${shown.map(card).join('')}${k === 'done' && c.length > 12 ? `<p class="note">최근 12건만 보여요 · 리스트에서 전체 보기</p>` : ''}<button class="addt" data-a="new" data-stage="${k}">+ 업무 추가</button></div>`; }).join('')}</div>`;
 }
-/* 리스트 열: 모든 단계 표의 열 너비를 같게 하고, 보일 열을 고를 수 있어요 (12/22 LUX). 우선순위·컨펌일·수정 횟수는 처음엔 숨겨요. */
-const LCOLS = [['who', '담당', 120], ['pri', '우선순위', 96], ['due', '마감', 130], ['conf', '컨펌일', 84], ['done', '완료', 84], ['rw', '수정 횟수', 84], ['dept', '요청 부서', 110]];
-const LCOL_DEF = ['who', 'due', 'done', 'dept'];
-const lcols = () => { try { const v = JSON.parse(localStorage.getItem('lcols') || 'null'); if (Array.isArray(v)) return v; } catch (_) {} return LCOL_DEF; };
+/* 리스트 열 (12/22 LUX): 맨 위 공통 머리줄 하나, View+에서 보일 열을 고르고, 업무·담당 뒤 열은 끌어서 순서를 바꿔요.
+   바꾼 순서와 보이기는 모든 단계 표에 같이 적용돼요 (이 브라우저에 저장). */
+const LCOLS = { who: ['담당', 120], start: ['시작일', 96], due: ['마감', 130], done: ['완료', 84], rw: ['수정 횟수', 84], dept: ['요청 부서', 110], pri: ['우선순위', 96], conf: ['컨펌일', 84] };
+const LDEF = { order: ['start', 'due', 'done', 'rw', 'dept', 'pri', 'conf'], on: ['who', 'start', 'due', 'done', 'dept'] };
+function lcfg() {
+  let v = null; try { v = JSON.parse(localStorage.getItem('lcols2') || 'null'); } catch (_) {}
+  const order = (v && Array.isArray(v.order) ? v.order.filter(k => LDEF.order.includes(k)) : []);
+  LDEF.order.forEach(k => { if (!order.includes(k)) order.push(k); });
+  const on = v && Array.isArray(v.on) ? v.on.filter(k => LCOLS[k]) : LDEF.on.slice();
+  return { order, on };
+}
+const lsave = c => { try { localStorage.setItem('lcols2', JSON.stringify(c)); } catch (_) {} };
+const lcolsOn = () => { const c = lcfg(); return ['who', ...c.order].filter(k => c.on.includes(k)); };
+function viewPlus() {
+  const c = lcfg();
+  return `<span class="vplus"><button class="fc" data-a="vplus" aria-expanded="${!!S.vmenu}">View+</button>${S.vmenu ? `<div class="vmenu" role="menu"><div class="note">보일 열 고르기</div>
+    <label class="vmi dis"><input type="checkbox" checked disabled> 업무명</label>
+    ${['who', ...c.order].map(k => `<label class="vmi"><input type="checkbox" data-lcol="${k}"${c.on.includes(k) ? ' checked' : ''}> ${LCOLS[k][0]}</label>`).join('')}
+    <div class="note">머리줄에서 열 이름을 끌어 순서를 바꿔요. 업무명·담당은 맨 앞에 고정돼요.</div><button class="btn s gh" data-a="lreset">처음 설정으로</button></div>` : ''}</span>`;
+}
 function lcell(k, t) {
   if (k === 'who') return (t.assignees || []).length ? avs(t.assignees) : '<span class="pill bad">미배정</span>';
+  if (k === 'start') return t.start_date ? `<span class="note">${fmt(t.start_date)}</span>` : '<span class="note">-</span>';
   if (k === 'pri') return `${flag(t.pri)}${t.pri === 'normal' || t.pri === 'low' ? ' <span class="note">' + PN[t.pri] + '</span>' : ''}`;
   if (k === 'due') return dateChip(t, true);
   if (k === 'conf') return t.confirm_at ? `<span class="note">${fmt(t.confirm_at)}</span>` : '<span class="note">-</span>';
@@ -629,14 +666,18 @@ function lcell(k, t) {
   if (k === 'dept') return tag(t.dept);
   return '';
 }
+function lMove(src, dst, after) {
+  const c = lcfg(); if (src === dst || !c.order.includes(src) || !c.order.includes(dst)) return;
+  c.order = c.order.filter(k => k !== src); c.order.splice(c.order.indexOf(dst) + (after ? 1 : 0), 0, src); lsave(c); render();
+}
 function listView() {
-  const l = filtered(), on = lcols(), cols = LCOLS.filter(c => on.includes(c[0]));
-  const cg = `<colgroup><col>${cols.map(c => `<col style="width:${c[2]}px">`).join('')}</colgroup>`;
-  const bar = `<div class="lcols"><span class="note">보일 칸</span>${LCOLS.map(([k, n]) => `<button type="button" class="fc sm" data-lcol="${k}" aria-pressed="${on.includes(k)}">${n}</button>`).join('')}</div>`;
-  return bar + STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k).sort((a, b) => k === 'done' ? String(b.done_at || '').localeCompare(String(a.done_at || '')) : PR[a.pri] - PR[b.pri] || String(a.due || '9').localeCompare(String(b.due || '9')));
+  const l = filtered(), cols = lcolsOn();
+  const cg = `<colgroup><col>${cols.map(k => `<col style="width:${LCOLS[k][1]}px">`).join('')}</colgroup>`;
+  const head = `<div class="scroll lhwrap"><table class="ltbl lhead">${cg}<thead><tr><th>업무</th>${cols.map(k => k === 'who' ? `<th>${LCOLS[k][0]}</th>` : `<th draggable="true" data-rd="c|${k}" class="lth" title="끌어서 순서 바꾸기">${LCOLS[k][0]}</th>`).join('')}</tr></thead></table></div>`;
+  return head + STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k).sort((a, b) => k === 'done' ? String(b.done_at || '').localeCompare(String(a.done_at || '')) : PR[a.pri] - PR[b.pri] || String(a.due || '9').localeCompare(String(b.due || '9')));
     return `<details class="panel lgrp st-${k}" data-col="${k}" ${c.length && k !== 'done' && k !== 'hold' ? 'open' : ''}><summary class="ph" style="cursor:pointer;margin:0">${stChip(k)}<span class="m">${c.length}건</span></summary>
-    ${c.length ? `<div class="scroll" style="margin-top:8px"><table class="ltbl">${cg}<thead><tr><th>업무</th>${cols.map(x => `<th>${x[1]}</th>`).join('')}</tr></thead><tbody>
-    ${c.map(t => `<tr class="click" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt">${planDot(t)}<b>${esc(t.title)}</b>${(t.subtasks || []).length ? ` <span class="note">하위 ${(t.subtasks || []).filter(s => s.done).length}/${t.subtasks.length}</span>` : ''}</span></td>${cols.map(x => `<td>${lcell(x[0], t)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="note ldrop">여기로 끌어 놓으면 이 단계로 옮겨져요.</p>'}
+    ${c.length ? `<div class="scroll" style="margin-top:8px"><table class="ltbl">${cg}<tbody>
+    ${c.map(t => `<tr class="click" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt">${planDot(t)}<b>${esc(t.title)}</b>${(t.subtasks || []).length ? ` <span class="note">하위 ${(t.subtasks || []).filter(s => s.done).length}/${t.subtasks.length}</span>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="note ldrop">여기로 끌어 놓으면 이 단계로 옮겨져요.</p>'}
     <button class="addt" data-a="new" data-stage="${k}">+ ${esc(n)}에 업무 추가</button></details>`; }).join('') + '<p class="note">업무를 끌어서 다른 단계에 놓으면 단계가 바뀌어요. 컨펌일은 시안 진행에서 컨펌수정으로 처음 넘어간 날, 완료는 완료한 날이에요.</p>';
 }
 function timeline() {
@@ -808,7 +849,7 @@ VIEWS.leave = () => {
       return `<div class="ngo${me ? ' on' : ''}${hol ? ' hol' : ''}"><div class="ngh"><b>${n}회차</b><span class="dt2">${fmtW(d)}</span><span class="sp"></span>${me ? lvPill(mineIn.status) : ''}</div>
         ${isOwner() && d >= td ? `<label class="ngmv"><span>날짜 바꾸기</span><input class="f" type="date" data-ngmv="${n - 1}" value="${esc(d)}" aria-label="${n}회차 날짜 바꾸기"></label>` : ''}
         <div class="ngw">${who.length ? who.map(l => `<span class="wch">${av(l.user_id, 's')}<span class="wn">${esc(M(l.user_id).name)}</span></span>`).join('') : '<span class="note">아직 신청한 사람이 없어요</span>'}</div>
-        <div class="mact">${hol ? `<span class="note">공휴일이에요${isOwner() ? '. 아래 회차 일정에서 날짜를 바꿔 주세요' : '. 팀장이 날짜를 바꾸면 신청할 수 있어요'}</span>` : past ? '<span class="note">지난 날짜예요</span>' : me ? `<button class="btn s gh" data-ngcan="${mineIn.id}">놀금 취소</button>` : mineIn ? '<span class="note">이번 묶음은 이미 신청했어요</span>' : `<button class="btn s pr" data-ngap="${d}">이 날 쓰기</button>`}</div></div>`; };
+        <div class="mact">${hol ? `<span class="note">공휴일이에요${isOwner() ? '. 아래 회차 일정에서 날짜를 바꿔 주세요' : '. 팀장이 날짜를 바꾸면 신청할 수 있어요'}</span>` : past ? '<span class="note">지난 날짜예요</span>' : me ? `<button class="btn s gh" data-ngcan="${mineIn.id}">놀금 취소</button>` : mineIn ? '<span class="note">이번 묶음은 이미 신청했어요</span>' : ngFull(d) ? '<span class="note">이 회차는 정원이 찼어요. 다른 회차를 골라 주세요</span>' : `<button class="btn s pr" data-ngap="${d}">이 날 쓰기</button>`}</div></div>`; };
     const card = a ? `<p class="note">${ngEvery(ng.weeks)} · 두 회차 중 하루만 쓸 수 있어요. 두 회차가 지나면 다음 묶음이 열려요.</p><div class="ngc">${opt(a, 2 * k - 1)}${opt(z, 2 * k)}</div>`
       : `<p class="note">등록된 놀금 회차가 모두 지났어요.${isOwner() ? ' 아래에서 이어서 만들어 주세요.' : ''}</p>`;
     // 사용기록: 지난 회차를 한 줄씩 (회차 · 날짜 · 쓴 사람)
@@ -842,7 +883,7 @@ VIEWS.leave = () => {
   const teamUse = isManager() ? (() => {
     const ppl = people().filter(p => p.active !== false);
     const row = p => { const u = p.user_id, bb = balance(u, Y);
-      const used = D.leaves.filter(l => l.user_id === u && yrOf(l.from_date) === Y && l.status !== 'no').sort((a, b) => b.from_date.localeCompare(a.from_date));
+      const used = D.leaves.filter(l => l.user_id === u && yrOf(l.from_date) === Y && l.status !== 'no' && l.status !== 'cancelled').sort((a, b) => b.from_date.localeCompare(a.from_date));
       const last = used.filter(l => USED(l) && LTx(l.type).v > 0 && l.from_date <= td)[0];
       const wait = used.filter(l => l.status === 'wait').reduce((s2, l) => s2 + leaveDays(l), 0);
       const low = bb.aLeft <= 2;
@@ -907,10 +948,12 @@ VIEWS.notice = () => {
 /* ================= 자료실 ================= */
 VIEWS.assets = () => {
   if (S.acat !== '전체' && !acats().includes(S.acat)) S.acat = '전체';
-  const l = D.assets.filter(a => S.acat === '전체' || a.cat === S.acat).sort((a, b) => a.cat.localeCompare(b.cat) || a.title.localeCompare(b.title, 'ko'));
+  const cs = acats(), ci = c => { const i = cs.indexOf(c); return i < 0 ? 999 : i; };
+  const l = D.assets.filter(a => S.acat === '전체' || a.cat === S.acat).sort((a, b) => ci(a.cat) - ci(b.cat) || aPos(a) - aPos(b) || a.title.localeCompare(b.title, 'ko'));
+  const canMv = isOwner() && S.acat !== '전체';
   return `<div class="banner">브랜드 가이드, 로고, 폰트, 템플릿 같은 자주 쓰는 자료의 위치를 모아 둬요. 파일은 원래 있던 드라이브·피그마·사내 서버에 두고 링크만 걸어요.</div>
   <div class="fbar">${['전체', ...acats()].map(c => `<button class="fc" data-ac="${esc(c)}" aria-pressed="${S.acat === c}">${esc(c)}</button>`).join('')}${isOwner() ? `<button class="btn s gh" data-a="acedit" style="margin-left:auto">${ic('gear')}분류 편집</button>` : ''}</div>
-  <div class="grid gside"><div class="asset">${l.map(a => `<div class="ac click" data-aopen="${a.id}" role="button" tabindex="0" aria-label="${esc(a.title)} 상세보기"><span class="pill p" style="align-self:flex-start">${esc(a.cat)}</span><b class="act">${esc(a.title)}</b>${a.note ? `<span class="note acn">${esc(a.note)}</span>` : ''}<span class="note">${esc(M(a.created_by).name)} · ${ago(a.created_at)}</span>${isLeader() || a.created_by === S.me ? `<button class="x" data-adel="${a.id}" aria-label="지우기">${ic('x')}</button>` : ''}</div>`).join('') || '<div class="empty">자료가 없어요.</div>'}</div>
+  <div class="grid gside"><div class="asset">${l.map(a => `<div class="ac click" data-aopen="${a.id}"${canMv ? ` draggable="true" data-rd="a|${a.id}"` : ''} role="button" tabindex="0" aria-label="${esc(a.title)} 상세보기"><span class="pill p" style="align-self:flex-start">${esc(a.cat)}</span><b class="act">${esc(a.title)}</b>${a.note ? `<span class="note acn">${esc(a.note)}</span>` : ''}<span class="note">${esc(M(a.created_by).name)} · ${ago(a.created_at)}</span>${isLeader() || a.created_by === S.me ? `<button class="x" data-adel="${a.id}" aria-label="지우기">${ic('x')}</button>` : ''}</div>`).join('') || '<div class="empty">자료가 없어요.</div>'}</div>
   <form class="panel" id="asForm"><div class="ph"><h2>자료 추가</h2></div>
     <label class="l" for="aC">분류</label><select class="f" id="aC">${acats().map(c => `<option>${esc(c)}</option>`).join('')}</select>
     <label class="l" for="aT">이름</label><input class="f" id="aT" required placeholder="예: EBSi 로고 세트">
@@ -932,6 +975,8 @@ VIEWS.team = () => {
   <div class="panel"><div class="ph"><h2>팀공간</h2><span class="m">관리자만 추가·삭제·이름 변경</span><button class="btn s so a" data-a="spedit">팀공간 편집</button></div>
     ${spaces().map(sp => `<div class="rep"><span>${esc(sp.name)}</span><b class="note">${(sp.years || []).map(o => esc(yName(o))).join(' · ')}</b></div>`).join('')}
     <p class="note">연도는 왼쪽 메뉴에서 팀공간 이름 옆 + 와 … 로 만들고 이름을 바꿔요 (관리자·팀장).</p></div>
+  <div class="panel"><div class="ph"><h2>놀금 나눠 쓰기</h2><span class="m">관리자만 보고 고쳐요 · 팀원 화면과 알림에는 나오지 않아요</span><button class="btn s so a" data-a="nggedit">편집</button></div>
+    ${ngGroups().length ? ngGroups().map(g => `<div class="nggrp">${g.map(u => `<span class="wch">${av(u, 's')}<span class="wn">${esc(M(u).name)}</span></span>`).join('')}<span class="note">· 한 회차에 ${Math.ceil(g.length / 2)}명까지</span></div>`).join('') : '<p class="note">아직 정하지 않았어요. 정하면 같은 줄 사람끼리 두 회차를 반반 나눠 쓰고, 한 회차가 차면 남은 사람은 다른 회차로 자동 배치돼요.</p>'}</div>
   <form class="panel" id="setForm"><div class="ph"><h2>팀 정보</h2></div>
     <label class="l" for="sN">팀 이름</label><input class="f" id="sN" value="${esc(st.team_name)}">
     <label class="l" for="sD">요청 부서 (쉼표로 구분)</label><input class="f" id="sD" value="${esc((st.depts || []).join(', '))}">
@@ -1048,7 +1093,7 @@ function renderModal() {
       <div class="fields"><div><label class="l" for="meN">이름</label><input class="f" id="meN" required maxlength="20" value="${esc(me.name)}"></div>
       <div><label class="l">표시 색</label><span class="swp"><button type="button" class="swb cur" style="--sw:${esc(m.col || me.color || '#7C5CFA')}" data-mecolopen="1" aria-label="색 고르기" aria-expanded="${!!m.colOpen}"></button>${m.colOpen ? `<span class="swpop" role="group" aria-label="색 고르기">${COLORS.map(c => `<button type="button" class="swb${c === (m.col || me.color) ? ' on' : ''}" style="--sw:${c}" data-mecol="${c}" aria-label="색 ${c}"></button>`).join('')}</span>` : ''}</span></div>
       <div><label class="l" for="meE">이메일</label><input class="f" id="meE" readonly value="${esc(S.email || me.email || '')}"></div>
-      <div><label class="l" for="meR">역할</label><input class="f" id="meR" readonly value="${ROLE_N[S.role] || '팀원1'}"></div></div>
+      ${S.realRole === 'owner' || BE.kind === 'demo' ? `<div><label class="l" for="meR">역할</label><input class="f" id="meR" readonly value="${ROLE_N[S.role] || '팀원1'}"></div>` : ''}</div>
       <label class="l" for="mePw">새 비밀번호 (바꿀 때만, 8자 이상)</label><input class="f" type="password" id="mePw" minlength="8" autocomplete="new-password" ${BE.kind === 'sb' ? '' : 'disabled placeholder="예시 화면에서는 바꾸지 않아요"'}>
       <p class="note">이메일과 역할은 팀장이 수파베이스 관리 화면에서 바꿔요.</p>
       <div class="mact">${BE.kind === 'sb' ? '<button type="button" class="btn gh" data-a="logout">로그아웃</button>' : ''}<button type="button" class="btn" data-a="mclose">닫기</button><button class="btn pr">저장</button></div></form>`;
@@ -1076,10 +1121,24 @@ function renderModal() {
   } else if (m.k === 'asset') {
     const x = D.assets.find(a => a.id === m.id);
     body = x ? `<span class="pill p">${esc(x.cat)}</span><h2 style="margin-top:8px">${esc(x.title)}</h2>
-    ${x.note ? `<div class="anote">${esc(x.note)}</div>` : '<p class="note">메모가 없어요.</p>'}
+    ${isLeader() || x.created_by === S.me ? `<form id="aEdF" onsubmit="return false"><label class="l" for="aEdN">메모</label><textarea class="f anote-ed" id="aEdN" rows="7" placeholder="언제 쓰는지, 주의할 점, 계정 안내 등 여러 줄로 적어도 돼요">${esc(x.note || '')}</textarea><div class="arow"><button type="button" class="btn s pr" data-a="asave">메모 저장</button></div></form>` : x.note ? `<div class="anote">${esc(x.note)}</div>` : '<p class="note">메모가 없어요.</p>'}
     ${x.url ? `<label class="l">주소</label><code class="aurl">${esc(x.url)}</code>` : '<p class="note">연결된 주소가 없어요.</p>'}
     <p class="note">${esc(M(x.created_by).name)} · ${ago(x.created_at)}</p>
     <div class="mact"><button class="btn" data-a="mclose">닫기</button>${x.url ? `<button class="btn so" data-acopy="${x.id}">주소 복사</button>` : ''}${isUrl(x.url) ? `<a class="btn pr" href="${esc(x.url)}" target="_blank" rel="noopener">링크 열기</a>` : ''}</div>` : '<p class="note">지워진 자료예요.</p><div class="mact"><button class="btn" data-a="mclose">닫기</button></div>';
+  } else if (m.k === 'ngg') {
+    body = `<h2>놀금 나눠 쓰기</h2><p class="note">같은 줄 사람끼리 두 회차를 반반 나눠 써요 (홀수면 2:1 또는 1:2). 한 회차가 차면 남은 사람은 다른 회차로 자동 배치되고, 모두 배치되면 줄에 든 모든 사람에게 알림이 가요. 이 구분은 관리자에게만 보여요.</p>
+    ${m.g.map((g, r) => `<div class="nggrp"><span class="gn">${r + 1}줄</span>${people().map(p => { const other = m.g.some((y, i) => i !== r && y.includes(p.user_id)); return `<label${other ? ' class="note"' : ''}><input type="checkbox" data-ngg="${r}|${esc(p.user_id)}"${g.includes(p.user_id) ? ' checked' : ''}${other ? ' disabled' : ''}> ${esc(p.name)}</label>`; }).join('')}</div>`).join('')}
+    <div class="mact"><button class="btn gh" data-a="nggadd">줄 추가</button><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="nggsave">저장</button></div>`;
+  } else if (m.k === 'y1') {
+    const o = ((spaces().find(x => x.id === m.sid) || {}).years || []).find(x => x.y === m.y) || { y: m.y }, c = yearData(m.sid, m.y);
+    body = `<h2>${esc(yName(o))}</h2><div class="fields"><div><label class="l" for="y1N">폴더 이름</label><input class="f" id="y1N" maxlength="40" value="${esc(o.name || '')}" placeholder="${esc(m.y)}년"></div></div>
+    <p class="note">${c.t || c.l ? `이 폴더에 업무 ${c.t}건${c.l ? `·휴가 ${c.l}건` : ''}이 있어요. 지우려면 폴더 안 기록을 모두 지워야 해요.` : '비어 있는 폴더라 지울 수 있어요.'}</p>
+    <div class="mact"><button class="btn dg" data-a="ydelask"${c.t || c.l ? ' disabled' : ''}>폴더 지우기</button><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="yren">이름 저장</button></div>`;
+  } else if (m.k === 'ydel') {
+    body = `<h2>${esc(m.y)}년 폴더를 지울까요?</h2><p class="note">왼쪽 메뉴에서 이 연도 폴더가 없어져요. 확인하려면 로그인 비밀번호를 넣어 주세요.</p>
+    <form id="ydF" onsubmit="return false"><label class="l" for="ydPw">${esc(S.email || '')} 계정의 로그인 비밀번호</label><input class="f" id="ydPw" type="password" autocomplete="current-password"></form>
+    ${m.err ? `<p class="note bad-t">${esc(m.err)}</p>` : ''}
+    <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn dg" data-a="ydelok"${m.busy ? ' disabled' : ''}>${m.busy ? '확인하는 중…' : '지우기'}</button></div>`;
   } else if (m.k === 'yadd') {
     const sp = spaces().find(x => x.id === m.sid) || curSp();
     body = `<h2>${esc(sp.name)}에 연도 만들기</h2><p class="note">연도 아래에 업무와 휴가 메뉴가 생겨요. 이름은 나중에 바꿀 수 있어요.</p>
@@ -1088,9 +1147,9 @@ function renderModal() {
     <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="yaddok">만들기</button></div>`;
   } else if (m.k === 'yedit') {
     const sp = spaces().find(x => x.id === m.sid) || curSp();
-    body = `<h2>${esc(sp.name)} 연도 편집</h2><p class="note">메뉴 이름만 바뀌고 업무·휴가 기록은 그대로예요. 업무나 휴가가 들어 있는 연도는 지울 수 없어요.</p>
+    body = `<h2>${esc(sp.name)} 연도 편집</h2><p class="note">메뉴 이름만 바뀌고 업무·휴가 기록은 그대로예요. 연도를 지우려면 왼쪽 메뉴에서 그 연도 옆 … 를 눌러요.</p>
     <div class="yrow note"><span>연도</span><span>연도 이름</span><span>업무 메뉴</span><span>휴가 메뉴</span><span></span></div>
-    ${m.list.map((o, i) => { const c = yearData(m.sid, o.y); return `<div class="yrow"><b>${esc(o.y)}</b><input class="f" data-yn="${i}" maxlength="40" value="${esc(o.name || '')}" placeholder="${esc(o.y)}년" aria-label="${esc(o.y)}년 이름"><input class="f" data-yw="${i}" maxlength="20" value="${esc(o.work || '')}" placeholder="업무" aria-label="${esc(o.y)}년 업무 메뉴 이름"><input class="f" data-yl="${i}" maxlength="20" value="${esc(o.leave || '')}" placeholder="휴가" aria-label="${esc(o.y)}년 휴가 메뉴 이름"><button type="button" class="btn s gh" data-ydel="${i}" title="${c.t || c.l ? `업무 ${c.t}건${c.l ? `·휴가 ${c.l}건` : ''}이 있어 지울 수 없어요` : '이 연도 지우기'}" aria-label="${esc(o.y)}년 지우기"${c.t || c.l ? ' disabled' : ''}>${ic('x')}</button></div>`; }).join('')}
+    ${m.list.map((o, i) => { const c = yearData(m.sid, o.y); return `<div class="yrow"><b>${esc(o.y)}</b><input class="f" data-yn="${i}" maxlength="40" value="${esc(o.name || '')}" placeholder="${esc(o.y)}년" aria-label="${esc(o.y)}년 이름"><input class="f" data-yw="${i}" maxlength="20" value="${esc(o.work || '')}" placeholder="업무" aria-label="${esc(o.y)}년 업무 메뉴 이름"><input class="f" data-yl="${i}" maxlength="20" value="${esc(o.leave || '')}" placeholder="휴가" aria-label="${esc(o.y)}년 휴가 메뉴 이름"><span></span></div>`; }).join('')}
     ${m.gone.length ? `<p class="note wtxt" style="margin-top:8px">저장하면 ${m.gone.map(esc).join(', ')}년 메뉴가 지워져요.</p>` : ''}
     <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="ysave">저장</button></div>`;
   } else if (m.k === 'spedit') {
@@ -1140,12 +1199,23 @@ async function ngApply(d) {
   if (d < today()) return toast('지난 날짜예요');
   const pair = i % 2 ? [d, ngDate(c, i + 1)] : [ngDate(c, i - 1), d];
   if (D.leaves.some(l => l.user_id === S.me && l.type === 'fri' && LIVE(l) && pair.includes(l.from_date))) return toast('이 묶음은 이미 신청했어요. 두 회차 중 하루만 쓸 수 있어요');
+  if (ngFull(d)) return toast('이 회차는 정원이 찼어요. 다른 회차를 골라 주세요');
   const own = isRealManager(), auto = !own && feat('autoLeave');
   const r = await BE.ins('leaves', { user_id: S.me, type: 'fri', from_date: d, to_date: d, status: own || auto ? 'ok' : 'wait', ...(own ? { decided_by: S.me, decided_at: new Date().toISOString() } : {}) });
   if (r) { if (!own) notify('leave', null, approvers(), `${M(S.me).name}님이 놀금을 ${auto ? '등록했어요(자동 승인)' : '신청했어요'} · ${i}회차 ${fmt(d)}`); toast(own || auto ? `${i}회차 놀금을 등록했어요` : `${i}회차 놀금을 신청했어요. 승인되면 알림이 와요`); }
 }
 const yRead = m => document.querySelectorAll('[data-yn]').forEach(x => { const o = m.list[+x.dataset.yn]; if (!o) return; o.name = x.value.trim(); const w = document.querySelector(`[data-yw="${x.dataset.yn}"]`), l = document.querySelector(`[data-yl="${x.dataset.yn}"]`); o.work = w ? w.value.trim() : o.work; o.leave = l ? l.value.trim() : o.leave; });
 const spRead = m => document.querySelectorAll('[data-spn]').forEach(x => { const o = m.list[+x.dataset.spn]; if (o) o.name = x.value.trim(); });
+/* 자료실 카드 순서: 분류마다 팀 공통으로 저장 (팀 설정 features.aorder, 관리자만 바꿔요) */
+const aPos = a => { const o = (((setting().features || {}).aorder) || {})[a.cat] || []; const i = o.indexOf(a.id); return i < 0 ? 9999 : i; };
+async function aMove(src, dst, after) {
+  const a = D.assets.find(x => x.id === src), b = D.assets.find(x => x.id === dst); if (!a || !b || a.cat !== b.cat || !isOwner()) return;
+  const ids = D.assets.filter(x => x.cat === a.cat).sort((x, y) => aPos(x) - aPos(y) || x.title.localeCompare(y.title, 'ko')).map(x => x.id).filter(x => x !== src);
+  ids.splice(ids.indexOf(dst) + (after ? 1 : 0), 0, src);
+  const f = setting().features || {};
+  if (await BE.upd('settings', { id: 1 }, { features: { ...f, aorder: { ...(f.aorder || {}), [a.cat]: ids } } })) toast('카드 순서를 바꿨어요');
+}
+function nggRead(m) { const g = m.g.map(() => []); document.querySelectorAll('[data-ngg]').forEach(x => { if (x.checked) { const [r, u] = x.dataset.ngg.split('|'); if (g[+r] && !g.some(y => y.includes(u))) g[+r].push(u); } }); m.g = g; }
 function deptRead(m) {
   m.dl.forEach((x, i) => { const g = k => document.querySelector(`[data-d${k}="${i}"]`); if (g('n')) { x.n = g('n').value.trim(); x.c = g('c').value; x.owner = g('o').value || null; x.backup = g('b').value || null; } });
   m.kl.forEach((x, i) => { const n = document.querySelector(`[data-kn="${i}"]`), p = document.querySelector(`[data-kp="${i}"]`); if (n) { x.n = n.value.trim(); x.pcmo = p.checked; } });
@@ -1197,9 +1267,11 @@ async function setWho(ctx, list, removed) {
 const val = id => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
 const go = v => { S.view = v === 'cal' ? 'work' : v; if (v === 'cal') S.tab = 'calendar'; else if (v === 'work' && S.tab === 'calendar') S.tab = 'board'; S.open = null; render(); window.scrollTo(0, 0); };
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-ddel],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
+  if (S.vmenu && !e.target.closest('.vplus')) { S.vmenu = false; render(); }
+  const el = e.target.closest('[data-y1],[data-ddel],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
   const d = el.dataset;
+  if (d.y1) { if (!isManager()) return; const [sid, y] = d.y1.split('|'); S.modal = { k: 'y1', sid, y }; return render(); }
   if (d.ddel !== undefined) return deptEdit('ddel', +d.ddel);
   if (d.kdel !== undefined) return deptEdit('kdel', +d.kdel);
   if (d.adel === undefined && d.aopen) { if (e.target.closest('[data-adel]')) return; S.modal = { k: 'asset', id: d.aopen }; return render(); }
@@ -1208,10 +1280,10 @@ document.addEventListener('click', async e => {
   if (d.ytog) { const [sid, y] = d.ytog.split('|'), T0 = treeSt(), cur = T0[d.ytog] !== undefined ? T0[d.ytog] : (sid === spId() && y === curYr()); treeSet(d.ytog, !cur); return render(); }
   if (d.spgo) { const [sid, y, v] = d.spgo.split('|'); S.space = sid; try { localStorage.setItem('sp', sid); } catch (_) {} treeSet(sid + '|' + y, true); setYear(y, true); return go(v); }
   if (d.yadd) { if (!isManager()) return; const sp = spaces().find(x => x.id === d.yadd); const ys = (sp.years || []).map(o => +o.y); S.modal = { k: 'yadd', sid: sp.id, next: String(ys.length ? Math.max(...ys) + 1 : +thisYr()) }; return render(); }
-  if (d.ymenu) { if (!isManager()) return; const sp = spaces().find(x => x.id === d.ymenu); S.modal = { k: 'yedit', sid: sp.id, list: (sp.years || []).slice().sort((a, b) => a.y.localeCompare(b.y)).map(o => ({ ...o })), gone: [] }; return render(); }
+  if (d.ymenu) { if (!isManager()) return; const sp = spaces().find(x => x.id === d.ymenu); S.modal = { k: 'yedit', sid: sp.id, list: (sp.years || []).map(o => ({ ...o })), gone: [] }; return render(); }
   if (d.ydel !== undefined) { const m = S.modal; if (!m || m.k !== 'yedit') return; yRead(m); const o = m.list[+d.ydel], c = yearData(m.sid, o.y); if (c.t || c.l) return toast(`${o.y}년에 업무 ${c.t}건${c.l ? `·휴가 ${c.l}건` : ''}이 있어 지울 수 없어요`); m.gone.push(o.y); m.list.splice(+d.ydel, 1); return render(); }
   if (d.spdel !== undefined) { const m = S.modal; if (!m || m.k !== 'spedit' || !isOwner()) return; spRead(m); const o = m.list[+d.spdel]; if (+d.spdel === 0) return toast('첫 팀공간은 지울 수 없어요'); const n = D.tasks.filter(t => t.space === o.id).length; if (n) return toast(`${o.name}에 업무 ${n}건이 있어 지울 수 없어요`); m.list.splice(+d.spdel, 1); return render(); }
-  if (d.lcol) { const on = lcols(), k = d.lcol, nx = on.includes(k) ? on.filter(x => x !== k) : [...on, k]; try { localStorage.setItem('lcols', JSON.stringify(nx)); } catch (_) {} return render(); }
+  if (d.lcol) { const c = lcfg(), k = d.lcol; c.on = c.on.includes(k) ? c.on.filter(x => x !== k) : [...c.on, k]; lsave(c); return render(); }
   const seenIt = id => BE.ups('activity_seen', { activity_id: id, user_id: S.me, seen_at: new Date().toISOString() }, ['activity_id', 'user_id']);
   if (d.ack) { e.stopPropagation(); return seenIt(d.ack); }
   if (d.seen) { const a = D.activity.find(x => x.id === d.seen); if (a && !D.activity_seen.some(x => x.activity_id === a.id && x.user_id === S.me)) seenIt(a.id); }
@@ -1306,13 +1378,31 @@ async function act(a, el) {
   if (a === 'dadd' || a === 'kadd' || a === 'dsave') return deptEdit(a);
   if (a === 'pcnoti') return pcAsk();
   if (a === 'pcnlater') { try { localStorage.setItem('pcn', '1'); } catch (_) {} toast('내 정보에서 언제든 켤 수 있어요'); return render(); }
+  if (a === 'asave') { const m = S.modal; if (!m || m.k !== 'asset') return; const x = D.assets.find(y => y.id === m.id); if (!x || !(isLeader() || x.created_by === S.me)) return; const v = (($('#aEdN') || {}).value || '').trim(); if (v === (x.note || '')) return toast('바뀐 내용이 없어요'); if (await BE.upd('assets', { id: x.id }, { note: v || null })) toast('메모를 저장했어요'); return render(); }
+  if (a === 'vplus') { S.vmenu = !S.vmenu; return render(); }
+  if (a === 'lreset') { try { localStorage.removeItem('lcols2'); } catch (_) {} return render(); }
+  if (a === 'nggedit') { if (!isOwner()) return; const g = ngGroups().map(x => x.slice()); S.modal = { k: 'ngg', g: g.length ? g : [[], []] }; return render(); }
+  if (a === 'nggadd') { const m = S.modal; if (!m || m.k !== 'ngg') return; nggRead(m); m.g.push([]); return render(); }
+  if (a === 'nggsave') { const m = S.modal; if (!m || m.k !== 'ngg' || !isOwner()) return; nggRead(m); const g = m.g.filter(x => x.length);
+    const f = setting().features || {}, ng = { ...(f.nolgeum || {}) }; if (g.length) ng.groups = g; else delete ng.groups;
+    S.modal = null; if (await BE.upd('settings', { id: 1 }, { features: { ...f, nolgeum: Object.keys(ng).length ? ng : null } })) toast('놀금 나눠 쓰기를 저장했어요'); return render(); }
   if (a === 'repview') { if (!isLeader()) return; S.modal = { k: 'rep' }; return render(); }
   if (a === 'acadd' || a === 'acsave') return acEdit(a);
+  if (a === 'yren') { const m = S.modal; if (!m || m.k !== 'y1' || !isManager()) return; const v = String(($('#y1N') || {}).value || '').trim().slice(0, 40);
+    const list = spaces().map(sp => sp.id !== m.sid ? sp : { ...sp, years: (sp.years || []).map(o => o.y !== m.y ? o : (() => { const r = { ...o }; if (v) r.name = v; else delete r.name; return r; })()) });
+    S.modal = null; await saveSpaces(list, '연도 이름을 바꿨어요'); return render(); }
+  if (a === 'ydelask') { const m = S.modal; if (!m || m.k !== 'y1' || !isManager()) return; const c = yearData(m.sid, m.y); if (c.t || c.l) return toast(`업무 ${c.t}건${c.l ? `·휴가 ${c.l}건` : ''}이 있어요. 폴더 안 기록을 모두 지워야 지울 수 있어요`); S.modal = { k: 'ydel', sid: m.sid, y: m.y }; return render(); }
+  if (a === 'ydelok') { const m = S.modal; if (!m || m.k !== 'ydel' || !isManager() || m.busy) return; const pw = (($('#ydPw') || {}).value || ''); if (!pw) return toast('로그인 비밀번호를 넣어 주세요');
+    const c = yearData(m.sid, m.y); if (c.t || c.l) { S.modal = null; render(); return toast(`업무 ${c.t}건${c.l ? `·휴가 ${c.l}건` : ''}이 있어 지우지 않았어요`); }
+    m.busy = true; render(); const ok = await reauth(pw); m.busy = false;
+    if (!ok) { m.err = '비밀번호가 맞지 않아요. 다시 넣어 주세요.'; return render(); }
+    const list = spaces().map(sp => sp.id !== m.sid ? sp : { ...sp, years: (sp.years || []).filter(o => o.y !== m.y) });
+    S.modal = null; await saveSpaces(list, `${m.y}년 폴더를 지웠어요`); return render(); }
   if (a === 'yaddok') { const m = S.modal; if (!m || m.k !== 'yadd' || !isManager()) return; const y = String(($('#yaY') || {}).value || '').trim(), nmv = String(($('#yaN') || {}).value || '').trim().slice(0, 40);
     if (!/^(20\d\d)$/.test(y)) return toast('연도는 2026처럼 네 자리로 적어 주세요');
     const list = spaces().map(sp => ({ ...sp, years: [...(sp.years || [])] })), sp = list.find(x => x.id === m.sid);
     if (sp.years.some(o => o.y === y)) return toast(`${y}년은 이미 있어요`);
-    sp.years.push({ y, ...(nmv ? { name: nmv } : {}) }); S.modal = null;
+    const at = sp.years.findIndex(o => o.y < y); sp.years.splice(at < 0 ? sp.years.length : at, 0, { y, ...(nmv ? { name: nmv } : {}) }); S.modal = null;
     if (await saveSpaces(list, `${nmv || y + '년'}을 만들었어요`)) { treeSet(sp.id, true); treeSet(sp.id + '|' + y, true); }
     return render(); }
   if (a === 'ysave') { const m = S.modal; if (!m || m.k !== 'yedit' || !isManager()) return; yRead(m);
@@ -1446,6 +1536,18 @@ document.addEventListener('submit', async e => {
   }
 });
 /* 보드 끌어 놓기 */
+/* 끌어서 순서 바꾸기: 자료실 카드(a)·연도 폴더(y)·리스트 열(c) */
+document.addEventListener('dragstart', e => { const r = e.target.closest && e.target.closest('[data-rd]'); if (!r) return; S.rd = r.dataset.rd; e.stopPropagation(); if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', S.rd); } catch (_) {} } });
+document.addEventListener('dragover', e => { if (!S.rd) return; const r = e.target.closest && e.target.closest('[data-rd]'); if (!r || r.dataset.rd.split('|')[0] !== S.rd.split('|')[0]) return; e.preventDefault(); e.stopPropagation(); document.querySelectorAll('.rdover').forEach(x => x !== r && x.classList.remove('rdover')); r.classList.add('rdover'); });
+document.addEventListener('drop', e => {
+  if (!S.rd) return; const src = S.rd; S.rd = null; document.querySelectorAll('.rdover').forEach(x => x.classList.remove('rdover'));
+  const r = e.target.closest && e.target.closest('[data-rd]'); if (!r) return; e.preventDefault(); e.stopPropagation();
+  const [ks, ...vs] = src.split('|'), [kd, ...vd] = r.dataset.rd.split('|'); if (ks !== kd) return;
+  const bx = r.getBoundingClientRect(), after = ks === 'c' || ks === 'a' ? e.clientX > bx.left + bx.width / 2 : e.clientY > bx.top + bx.height / 2;
+  if (ks === 'a') aMove(vs[0], vd[0], after); else if (ks === 'y') yMove(vs.join('|'), vd.join('|'), after); else if (ks === 'c') lMove(vs[0], vd[0], after);
+}, true);
+document.addEventListener('dragend', () => { S.rd = null; document.querySelectorAll('.rdover').forEach(x => x.classList.remove('rdover')); });
+document.addEventListener('dblclick', e => { const y = e.target.closest && e.target.closest('[data-ytog]'); if (!y || !isManager()) return; const [sid, yr] = y.dataset.ytog.split('|'); S.modal = { k: 'y1', sid, y: yr }; render(); setTimeout(() => { const i = document.getElementById('y1N'); if (i) { i.focus(); i.select(); } }, 0); });
 document.addEventListener('dragstart', e => { const m = e.target.closest && e.target.closest('[data-mv]'); if (m) { S.mvDrag = m.dataset.mv; if (e.dataTransfer) { e.dataTransfer.setData('text/x-mv', m.dataset.mv); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setDragImage(m, 20, 20); } catch (_) {} } m.classList.add('dragging'); } });
 document.addEventListener('dragover', e => { if (!S.mvDrag) return; const m = e.target.closest && e.target.closest('[data-mv]'); if (!m || m.dataset.mv === S.mvDrag) return; e.preventDefault(); const r = m.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2; document.querySelectorAll('.mvc.ovt,.mvc.ovb').forEach(x => x.classList.remove('ovt', 'ovb')); m.classList.add(after ? 'ovb' : 'ovt'); });
 document.addEventListener('drop', e => { if (!S.mvDrag) return; const m = e.target.closest && e.target.closest('[data-mv]'); const src = S.mvDrag; S.mvDrag = null; document.querySelectorAll('.mvc').forEach(x => x.classList.remove('ovt', 'ovb', 'dragging')); if (!m || m.dataset.mv === src) return; e.preventDefault();
