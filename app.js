@@ -1709,7 +1709,7 @@ async function act(a, el) {
   if (a === 'aclear') { const n = inbox().length; S.modal = { k: 'confirm', title: `알림 기록 ${n}건을 모두 지울까요?`, sub: '내 알림만 지워지고, 같은 알림을 받은 다른 팀원의 알림은 그대로예요. 지운 알림은 되돌릴 수 없어요.', ok: '모두 지우기', danger: 1, fn: async () => { if (await BE.clearAct(null)) toast('알림 기록을 모두 지웠어요'); } }; return render(); }
   if (a === 'pctest') { // v25: 이 컴퓨터에 바로 시험 알림을 띄워요 (서버·팀원과 상관없음)
     if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
-    const fire = () => { try { const n = new Notification('🔔 테스트 알림이에요', { body: 'PC 알림이 잘 와요. 이 알림을 누르면 보드로 돌아가요.', tag: 'pctest' }); n.onclick = () => { window.focus(); n.close(); }; toast('보냈어요. 화면 오른쪽 아래를 확인해 주세요. 안 보이면 윈도우 알림 설정과 집중 모드를 확인해 주세요'); } catch (_) { toast('알림을 띄우지 못했어요'); } };
+    const fire = () => { try { const n = new Notification('🔔 테스트 알림이에요', { body: 'PC 알림이 잘 와요. 이 알림을 누르면 보드로 돌아가요.', tag: 'pctest' + Date.now() }); n.onclick = () => { window.focus(); n.close(); }; toast('보냈어요. 화면 오른쪽 아래를 확인해 주세요. 안 보이면 윈도우 알림 설정과 집중 모드를 확인해 주세요'); } catch (_) { toast('알림을 띄우지 못했어요'); } };
     if (Notification.permission === 'granted') return fire();
     if (Notification.permission === 'denied') return toast('브라우저에서 알림이 막혀 있어요. 주소창 왼쪽 자물쇠 > 알림을 허용으로 바꾸고 새로고침해 주세요');
     return pcAsk(fire);
