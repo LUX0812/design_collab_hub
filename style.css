@@ -262,7 +262,7 @@ label.l{display:block;font-size:12px;font-weight:700;color:var(--sub);margin:12p
 .ok-t{color:var(--ok)}.bad-t{color:var(--bad)}
 .hide{display:none!important}
 @media(max-width:1200px){.g5{grid-template-columns:repeat(3,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:1000px){.app{grid-template-columns:minmax(0,1fr)}.rail{display:none}.side{position:static;height:auto;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;padding:10px 12px;gap:4px;border-right:0;border-bottom:1px solid var(--line)}.side .team,.side .search,.side .sec,.side .sp{display:none}.nav{width:auto;white-space:nowrap;flex:none}.nav[aria-current=true]::before{display:none}.g2,.g2w,.gside{grid-template-columns:minmax(0,1fr)}.top{position:static;padding:12px 16px}.view{padding:16px}.tabs{padding:0 16px}}
+@media(max-width:1000px){.app{grid-template-columns:minmax(0,1fr)}.rail{display:none}.side{position:fixed;left:0;top:0;bottom:0;height:100%;width:min(300px,86vw);z-index:26;transform:translateX(-105%);visibility:hidden;transition:transform .2s ease,visibility .2s;box-shadow:var(--shf);border-right:0}.app.mopen .side{transform:none;visibility:visible}.g2,.g2w,.gside{grid-template-columns:minmax(0,1fr)}.top{padding:10px 16px;gap:10px}.view{padding:16px}.tabs{padding:0 16px}}
 @media(max-width:640px){.g5,.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.fields,.kvs{grid-template-columns:minmax(0,1fr)}.top .avs{display:none}.tlrow .nm,.tlhd .nm{width:130px}.cal .d{min-height:80px}.cal .ev{font-size:10px;padding:1px 3px}h1{font-size:18px}}
 @media(prefers-reduced-motion:no-preference){.drawer{animation:sl .18s ease-out}@keyframes sl{from{transform:translateX(30px);opacity:.6}}}
 
@@ -752,3 +752,150 @@ input.tg:disabled{opacity:.5;cursor:default}
 .pch3 .note{font-weight:400;font-size:12px}
 .pcset>.tgrow{padding-bottom:8px;border-bottom:1px solid var(--line)}
 .pcset .pckinds{border-top:0;margin-top:0;padding-top:0}
+/* v23 팀 아이콘: 메뉴 로고·탭 아이콘 공통 */
+.logo:has(img){background:none;overflow:hidden}.logo img{width:100%;height:100%;display:block}
+.tiset{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;margin:4px 0 10px}
+.tinow{display:flex;flex-direction:column;align-items:center;gap:6px}.tibig{width:64px;height:64px;display:block}
+.tigrid{display:flex;flex-wrap:wrap;gap:8px;flex:1}
+.tib{display:flex;flex-direction:column;align-items:center;gap:6px;width:92px;padding:10px 6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--t2);font:inherit;font-size:12px;cursor:pointer}
+.tib img{width:36px;height:36px;display:block}.tib:hover{border-color:var(--p3)}
+.tib[aria-pressed=true],.tiup.on{border-color:var(--p5);box-shadow:0 0 0 2px var(--p1);color:var(--p6);font-weight:700}
+.tiplus{width:36px;height:36px;border-radius:9px;border:1.5px dashed var(--p4);display:grid;place-items:center;color:var(--p5);font-size:20px;line-height:1}
+/* v24 내 작업: 오늘 챙길 일 · 업무 브리핑 · 단계별 분포 */
+.mycare,.mybr,.mydist{margin-bottom:12px}
+.mch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mch h2{margin:0;font-size:16px}.mch .m{color:var(--meta);font-size:13px}
+.mci{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none}.mci svg{width:16px;height:16px}
+.mci.w{background:var(--p1);color:var(--p6)}.mci.ok{background:var(--okb);color:var(--ok)}
+.mcc{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.mcchip{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid}
+.mcchip.warn{background:var(--warnb);color:var(--warn);border-color:color-mix(in srgb,var(--warnd) 40%,transparent)}
+.mcchip.bad{background:var(--badb);color:var(--bad);border-color:color-mix(in srgb,var(--badd) 40%,transparent)}
+.mcs{display:flex;align-items:center;gap:0;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--sub)}
+.mcs>span{padding:2px 14px;border-left:1px solid var(--line)}.mcs>span:first-child{padding-left:0;border-left:0}
+.mcs b{font-size:16px;color:var(--t1);margin-left:4px}.mcs b.wt{color:var(--warn)}.mcs b.okt{color:var(--ok)}.mcs small{color:var(--meta);margin-left:2px}
+.myper{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--p1);margin-left:auto}
+.myper button{border:0;background:none;font:inherit;font-size:12px;color:var(--p7);padding:4px 12px;border-radius:999px;cursor:pointer}
+.myper button[aria-pressed=true]{background:var(--p5);color:#fff;font-weight:700}
+.mybr{background:linear-gradient(135deg,var(--card) 55%,var(--p0))}
+.mbh{display:flex;gap:10px;align-items:flex-start}.mbh h2{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}.mbh .note{margin:2px 0 0}
+.mbi{width:34px;height:34px;border-radius:10px;background:var(--p1);color:var(--p6);display:grid;place-items:center;flex:none}.mbi svg{width:18px;height:18px}
+.mbt{font-size:11px;font-weight:700;color:var(--p6);background:var(--p1);padding:2px 8px;border-radius:999px}
+.mbl{margin:12px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--t2)}
+.mbl li{position:relative;padding-left:14px}.mbl li::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--p5)}
+.lnk{border:0;background:none;padding:0;font:inherit;color:var(--t1);font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:var(--p3);text-underline-offset:3px}
+.dtag{font-size:11px;font-weight:700;color:var(--warn);margin-left:2px}.dtag.late{color:var(--bad)}
+.mba{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.mba .btn[aria-pressed=true]{background:var(--p1);border-color:var(--p5);color:var(--p6)}
+.mbq{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.mbq button{font:inherit;font-size:12px;color:var(--p6);background:none;border:1px dashed var(--p3);border-radius:999px;padding:4px 10px;cursor:pointer}
+.mbq button[aria-pressed=true]{border-style:solid;background:var(--p1);font-weight:700}
+.mbans{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--p0);border:1px solid var(--p2);font-size:13px;color:var(--t2)}
+.mdbar{display:flex;gap:3px;height:10px;margin:4px 0 12px}.mdbar i{border-radius:999px;min-width:6px}.mdbar i.none{flex:1;background:var(--line)}
+.mdl{display:flex;gap:6px;flex-wrap:wrap}
+.mdc{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--t2);background:var(--sunk);border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+.mdc i{width:8px;height:8px;border-radius:50%}.mdc small{color:var(--meta)}
+.myfbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;margin-bottom:8px;border-radius:10px;background:var(--p1);color:var(--p7);font-size:13px;font-weight:600}
+/* v24 업무 리스트 하위업무 펼치기 */
+.lsx{display:inline-flex;align-items:center;gap:3px;flex:none;margin-right:6px;padding:1px 7px 1px 5px;border:1px solid var(--p2);border-radius:999px;background:var(--p0);color:var(--p6);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.lsx i{font-style:normal;font-size:10px;width:10px;text-align:center}.lsx:hover{border-color:var(--p4)}.lsx[aria-expanded=true]{background:var(--p1);border-color:var(--p4)}
+.ltbl tr.lsub td{background:var(--sunk);padding-top:6px;padding-bottom:6px;font-size:13px}
+.lsi{display:flex;align-items:center;gap:8px;padding-left:22px;position:relative}
+.lsi::before{content:"";position:absolute;left:8px;top:-8px;bottom:50%;width:8px;border-left:1px solid var(--line);border-bottom:1px solid var(--line);border-bottom-left-radius:4px}
+.lsi .ck{width:18px;height:18px;flex:none}.lst{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2)}
+tr.lsub.done .lst{color:var(--faint);text-decoration:line-through}
+.sub.hl{background:var(--p1);border-radius:8px;padding-left:8px;padding-right:8px;box-shadow:inset 0 0 0 1px var(--p3)}
+.lsall{margin-left:8px;padding:2px 9px;border:1px solid var(--p2);border-radius:999px;background:var(--card);color:var(--p6);font:inherit;font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle}.lsall:hover{border-color:var(--p4);background:var(--p0)}
+.ltbl .tt.has{display:flex;width:100%}.ltbl .tt.has .lsx{margin:0 0 0 auto;padding-left:5px}.ltbl .tt.has b{margin-right:8px}
+/* 하위업무 삼각 화살표: 크고 진하게, 펼치면 아래로 */
+.lsx .tri,.lsall .tri{width:11px;height:11px;fill:currentColor;flex:none;transition:transform .15s}
+.lsall .tri{vertical-align:-1px;margin-right:4px}
+.lsx[aria-expanded=true] .tri,.lsall[aria-expanded=true] .tri{transform:rotate(90deg)}
+.lsx{gap:4px;padding:2px 8px 2px 6px;font-size:12px;color:var(--p6)}.lsx .tri{color:var(--p5)}
+/* 관리자: 메뉴 로고 눌러 팀 아이콘 바꾸기 */
+.logo.logoed{position:relative;border:0;padding:0;cursor:pointer;font:inherit}
+.lgchg{position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;background:rgba(20,16,40,.62);color:#fff;font-size:10px;font-weight:700;opacity:0;transition:opacity .15s}
+.logo.logoed:hover .lgchg,.logo.logoed:focus-visible .lgchg{opacity:1}
+.logo.logoed:focus-visible{outline:2px solid var(--p4);outline-offset:2px}
+#modal .tiset{margin-top:12px}
+/* 팀 아이콘 목록: 지우기 */
+.tiw{position:relative}
+.tidel{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--sub);display:grid;place-items:center;padding:0;cursor:pointer;opacity:0;transition:opacity .15s;box-shadow:var(--sh)}
+.tidel svg{width:11px;height:11px}.tiw:hover .tidel,.tidel:focus-visible{opacity:1}.tidel:hover{color:var(--bad);border-color:var(--badd)}
+@media (hover:none){.tidel{opacity:1}}
+.tiup.full{opacity:.55;border-style:dashed}.tiup.full:hover{opacity:.8}
+.tifullmsg{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--warnb);color:var(--warn);font-size:13px;font-weight:600}
+.hcnt{display:inline-block;margin-left:10px;padding:3px 10px;border-radius:999px;background:var(--p1);color:var(--p7);font-size:13px;font-weight:700;vertical-align:middle;letter-spacing:0}
+.hcnt.s{margin-left:6px;padding:1px 8px;font-size:12px}
+.rail button.logo.logoed{width:36px;height:36px;min-width:36px;padding:0;display:block;flex:none;align-self:center;border-radius:10px;overflow:hidden;aspect-ratio:1}
+.rail .logo img{width:36px;height:36px;object-fit:cover}
+.tib img,.tibig{aspect-ratio:1;object-fit:cover;flex:none}
+.tinote{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.tinote .note{flex:1;margin:0}
+/* 색 고르기 칸: 테두리 없는 둥근 사각형 */
+input[type=color]{-webkit-appearance:none;appearance:none;border:0;padding:0;background:none;border-radius:7px;overflow:hidden;cursor:pointer}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:7px}
+input[type=color]::-moz-color-swatch{border:0;border-radius:7px}
+.stcl input[type=color]{width:26px;height:26px;flex:none}
+/* 메뉴 이모지 */
+.emo{display:inline-grid;place-items:center;width:20px;height:20px;flex:none;font-size:16px;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.rail .emo{width:22px;height:22px;font-size:18px}
+img.emo{display:block;width:20px;height:20px;flex:none}
+.rail img.emo{width:22px;height:22px}
+
+/* ===== v24 반응형 (12/22 LUX): 1000px 이하 왼쪽 메뉴는 ☰ 버튼으로 여는 서랍, 좁은 화면 정리 ===== */
+.mbtn{display:none}
+.mscrim{display:none}
+.top .tw{min-width:0;flex:1}
+.top .r{flex:none}
+@media(max-width:1000px){
+  .mbtn{display:inline-grid;place-items:center;width:40px;height:40px;flex:none;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--t1);margin-left:-4px}
+  .mbtn .i{width:20px;height:20px}
+  .app.mopen .mscrim{display:block;position:fixed;inset:0;background:rgba(20,16,40,.42);z-index:25}
+  .side .nav{min-height:40px}
+  .gside{grid-template-columns:minmax(0,1fr)}
+  .drawer{padding:18px 18px 28px}
+  .mchat{height:calc(100vh - 150px);height:calc(100dvh - 150px);min-height:360px}
+}
+@media(max-width:640px){
+  .top{padding:8px 12px;min-height:56px}
+  .top h1{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top .crumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top .hcnt{display:none}
+  .top .btn.pr{padding:0 12px;height:38px}
+  .view{padding:12px}
+  .tabs{gap:20px;padding:0 12px}
+  .panel{padding:16px 14px}
+  .modal{padding:10px;align-items:end}
+  .modal .box{padding:18px 16px;border-radius:18px;max-height:88vh;max-height:88dvh;width:100%}
+  .mact{position:sticky;bottom:-18px;background:var(--card);padding:10px 0 4px;margin-bottom:-4px}
+  .mact .btn{flex:1 1 auto;justify-content:center}
+  .drawer{padding:14px 14px 24px}
+  .drawer h2,.drawer .title{font-size:20px}
+  .toast{left:12px;right:12px;transform:none;bottom:14px;max-width:none}
+  .board{grid-auto-columns:minmax(240px,82vw)}
+  .tlrow .nm,.tlhd .nm{width:120px}
+  .ph h2{font-size:16px}
+  .ph .m{font-size:12px}
+}
+@media(max-width:400px){
+  .top .btn.pr{font-size:0;width:40px;padding:0;justify-content:center}
+  .top .btn.pr .i{width:20px;height:20px}
+  .g5,.g3{grid-template-columns:minmax(0,1fr)}
+}
+/* 팀원 휴가 사용내역 표는 좁으면 가로로 밀어 보기 */
+.tlvp{overflow-x:auto}
+@media(max-width:760px){.tlvp .tlv{min-width:680px}}
+/* 손가락으로 누르기 쉬운 크기 (터치 화면) */
+@media(pointer:coarse){
+  .btn{min-height:40px}
+  .btn.s{min-height:36px}
+  .fc{min-height:36px}
+  .tbtn{min-width:36px;min-height:36px}
+  .lsx{min-width:32px;min-height:32px}
+  .tabs [role=tab]{min-height:44px}
+  input.f,select.f,textarea.f{font-size:16px}
+}
+@media(max-width:640px){
+  .picker.pop{position:fixed;left:10px;right:10px;top:auto;bottom:10px;width:auto;max-width:none;max-height:70vh;overflow:auto}
+  .vmenu{position:fixed;left:10px;right:10px;top:auto;bottom:10px;min-width:0;max-height:70vh;overflow:auto}
+  .swpop{left:auto;right:-6px}
+}
