@@ -576,3 +576,10 @@ textarea.memo{min-height:72px;max-height:72px;resize:none;overflow-y:auto;line-h
 .nggrp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .nggrp:first-of-type{border-top:0}.nggrp .gn{font-size:12px;color:var(--meta);min-width:44px}
 .nggrp label{display:inline-flex;align-items:center;gap:4px;font-size:13px;padding:3px 8px;border:1px solid var(--line);border-radius:99px}
+/* v17 요청 부서 2단 분류 */
+.dsite{padding:6px 0 8px;border-bottom:1px solid var(--line)}
+.dsubl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 0 18px;padding-left:10px;border-left:2px solid var(--line)}
+.dsub{display:inline-flex;align-items:center;gap:2px}.dsub input{width:120px;height:30px}
+.dsubs{font-size:12px;color:var(--t2)}
+.dsum{display:flex;flex-direction:column;gap:6px;margin:4px 0 4px}
+.dsumr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}

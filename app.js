@@ -46,7 +46,7 @@ const USED = l => l.status === 'ok' || l.status === 'cancel_wait';
 // 대한민국 공휴일 (한국천문연구원 월력요항 기준, 대체공휴일 포함). 팀 설정의 공휴일과 합쳐서 써요.
 const KR_HOL = {'2025-01-01':'신정','2025-01-27':'임시공휴일','2025-01-28':'설날','2025-01-29':'설날','2025-01-30':'설날','2025-03-01':'3·1절','2025-03-03':'대체공휴일(3·1절)','2025-05-05':'어린이날·부처님오신날','2025-05-06':'대체공휴일(부처님오신날)','2025-06-03':'대통령선거','2025-06-06':'현충일','2025-08-15':'광복절','2025-10-03':'개천절','2025-10-05':'추석','2025-10-06':'추석','2025-10-07':'추석','2025-10-08':'대체공휴일(추석)','2025-10-09':'한글날','2025-12-25':'성탄절','2026-01-01':'신정','2026-02-16':'설날','2026-02-17':'설날','2026-02-18':'설날','2026-03-01':'3·1절','2026-03-02':'대체공휴일(3·1절)','2026-05-05':'어린이날','2026-05-24':'부처님오신날','2026-05-25':'대체공휴일(부처님오신날)','2026-06-03':'지방선거','2026-06-06':'현충일','2026-07-17':'제헌절','2026-08-15':'광복절','2026-08-17':'대체공휴일(광복절)','2026-09-24':'추석','2026-09-25':'추석','2026-09-26':'추석','2026-10-03':'개천절','2026-10-05':'대체공휴일(개천절)','2026-10-09':'한글날','2026-12-25':'성탄절',
  '2027-01-01':'신정','2027-02-06':'설날','2027-02-07':'설날','2027-02-08':'설날','2027-02-09':'대체공휴일(설날)','2027-03-01':'3·1절','2027-05-01':'노동절','2027-05-03':'대체공휴일(노동절)','2027-05-05':'어린이날','2027-05-13':'부처님오신날','2027-06-06':'현충일','2027-07-17':'제헌절','2027-07-19':'대체공휴일(제헌절)','2027-08-15':'광복절','2027-08-16':'대체공휴일(광복절)','2027-09-14':'추석','2027-09-15':'추석','2027-09-16':'추석','2027-10-03':'개천절','2027-10-04':'대체공휴일(개천절)','2027-10-09':'한글날','2027-10-11':'대체공휴일(한글날)','2027-12-25':'성탄절','2027-12-27':'대체공휴일(성탄절)'};
-const DEPTC = {'고교':'hs','단추':'dc','수학':'ma','영어':'en','초등':'el','입시':'ip'};
+const DEPTC = {'고교':'hs','단추':'dc','수학':'ma','영어':'en','초등':'el','초중학':'el','입시':'ip','이솦':'ip'};
 const PCMO = [['pc','PC시안'],['mo','모바일 시안·배너']];
 const KINDS = {'이벤트':PCMO, '강좌':PCMO, '교재':[], '팝업공지':[], '배너':[], '알림방':[], 'UI개선':PCMO, 'UI신규':PCMO, '기타':[]};
 const FIXITEMS = ['오타 수정','문구·일정 수정','이미지·소재 교체','내용·혜택 변경','컨셉·키비주얼 변경','영역·배치 변경','기타'];
@@ -167,8 +167,16 @@ const avs = ids => `<span class="avs">${(ids || []).map(i => av(i)).join('')}</s
 const stChip = k => `<span class="chip st-${k}"><i></i>${SN[k]}</span>`;
 /* 요청 부서 색·담당자·업무 대체자와 업무 칩은 업무현황 > 요청 부서·업무 칩에서 고쳐요 (팀 설정 features에 저장, 관리자만) */
 const TAGC = [['hs', '파랑'], ['dc', '빨강'], ['ma', '청록'], ['en', '주황'], ['el', '자주'], ['ip', '보라'], ['gy', '회색']];
+/* 요청 부서 2단 분류: settings.depts 한 줄 목록에 사이트는 "고교", 하위 부서는 "고교/LMS"로 저장.
+   업무에는 고른 값 그대로 저장(사이트만 고르면 "고교"). 예전 업무의 "입시"처럼 하위 이름만 있는 값은 그 이름이 한 곳에만 있으면 그 사이트 아래로 보여요(기록은 그대로).
+   색·담당자·업무 대체자는 사이트별(features.deptInfo[사이트]) */
+const dList = () => setting().depts || [];
+const dTree = (L = dList()) => { const out = []; L.forEach(v => { const i = v.indexOf('/'), s = i < 0 ? v : v.slice(0, i); let p = out.find(x => x.n === s); if (!p) { p = { n: s, subs: [] }; out.push(p); } if (i >= 0) p.subs.push(v.slice(i + 1)); }); return out; };
+const dRes = v => { if (!v) return null; const L = dList(); if (L.includes(v)) { const i = v.indexOf('/'); return i < 0 ? { s: v, b: null, v } : { s: v.slice(0, i), b: v.slice(i + 1), v }; } if (v.includes('/')) return null; const m = L.filter(x => x.endsWith('/' + v)); return m.length === 1 ? { s: m[0].slice(0, m[0].indexOf('/')), b: v, v: m[0] } : null; };
+const dSite = v => (dRes(v) || {}).s || null;
+const dName = v => { const r = dRes(v); return r ? (r.b ? r.s + '·' + r.b : r.s) : (v || ''); };
 const dInfo = n => ((setting().features || {}).deptInfo || {})[n] || {};
-const tag = n => n ? `<span class="tag tg-${dInfo(n).c || DEPTC[n] || 'gy'}">${esc(n)}</span>` : '';
+const tag = n => { if (!n) return ''; const r = dRes(n), s = r ? r.s : n; return `<span class="tag tg-${r ? (dInfo(s).c || DEPTC[s] || 'gy') : 'gy'}"${r ? '' : ' title="지금 분류에 없는 이름이에요"'}>${esc(dName(n))}</span>`; };
 const kindList = () => { const k = (setting().features || {}).kinds; return Array.isArray(k) && k.length ? k : Object.entries(KINDS).map(([n, v]) => ({ n, pcmo: !!v.length })); };
 const kindNames = () => kindList().map(k => k.n);
 const kindSubs = n => { const k = kindList().find(x => x.n === n); return k && k.pcmo ? PCMO : []; };
@@ -185,7 +193,8 @@ function dateChip(t, long) {
 const subProg = t => { const s = t.subtasks || []; if (!s.length) return ''; const d = s.filter(x => x.done).length; return `<div class="prog"><span class="b"><i style="width:${Math.round(d / s.length * 100)}%"></i></span>하위 ${d}/${s.length}</div>`; };
 const opts = (list, v) => list.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(n)}</option>`).join('');
 const pOpts = (v, none = '없음') => `<option value="">${none}</option>` + people().map(p => `<option value="${esc(p.user_id)}"${p.user_id === v ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-const dOpts = v => `<option value="">없음</option>` + (setting().depts || []).map(d => `<option${d === v ? ' selected' : ''}>${esc(d)}</option>`).join('');
+const dOpts = v => { const r = dRes(v), cur = r ? r.v : null, o = (val, label) => `<option value="${esc(val === cur && v !== cur ? v : val)}"${val === cur ? ' selected' : ''}>${esc(label)}</option>`;
+  return `<option value="">없음</option>` + (v && !r ? `<option value="${esc(v)}" selected>${esc(v)} (지금 분류에 없음)</option>` : '') + dTree().map(t => t.subs.length ? `<optgroup label="${esc(t.n)}">${o(t.n, t.n + ' 전체')}${t.subs.map(b => o(t.n + '/' + b, b)).join('')}</optgroup>` : o(t.n, t.n)).join(''); };
 const workdays = (a, b) => { let n = 0; for (let d = a; d <= b; d = addD(d, 1)) { const w = pd(d).getDay(); if (w && w < 6 && !HOL()[d]) n++; } return n; };
 const isWork = d => { const w = pd(d).getDay(); return w > 0 && w < 6 && !HOL()[d]; };
 const LTx = k => LT[k] || { n: k, v: 0, p: '' };
@@ -544,14 +553,14 @@ VIEWS.dash = () => {
   const c3 = open.filter(t => confirmDays(t) >= 3), lw = [...D.leaves.filter(l => l.status === 'wait' || l.status === 'cancel_wait').map(l => l.from_date), ...D.overtime.filter(o => o.status === 'wait').map(o => o.work_date)].sort();
   const avgLate = lates.length ? (lates.reduce((s, t) => s + diff(t.due, td), 0) / lates.length).toFixed(1) : 0;
   const by = (l, f) => { const o = {}; l.forEach(t => { const k = f(t); o[k] = (o[k] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => k + ' ' + v).join(' · '); };
-  const kpis = [['지연', lates.length, `평균 ${avgLate}일 지남`, 'var(--badd)', 'late', 1], ['오늘 마감', dueT.length, by(dueT, t => SN[t.stage]) || '없어요', 'var(--warnd)', 'today'], ['이번 주 마감', dueW.length, '평일 기준', 'var(--p5)', 'week'], ['컨펌 3일+', c3.length, by(c3, t => t.dept || '부서 없음') || '없어요', 'var(--infod)', 'c3'], ['휴가·야근 승인 대기', lw.length, lw.length ? fmt(lw[0]) + ' 부터' : '없어요', 'var(--okd)', 'leave']];
+  const kpis = [['지연', lates.length, `평균 ${avgLate}일 지남`, 'var(--badd)', 'late', 1], ['오늘 마감', dueT.length, by(dueT, t => SN[t.stage]) || '없어요', 'var(--warnd)', 'today'], ['이번 주 마감', dueW.length, '평일 기준', 'var(--p5)', 'week'], ['컨펌 3일+', c3.length, by(c3, t => dSite(t.dept) || t.dept || '부서 없음') || '없어요', 'var(--infod)', 'c3'], ['휴가·야근 승인 대기', lw.length, lw.length ? fmt(lw[0]) + ' 부터' : '없어요', 'var(--okd)', 'leave']];
   const issues = open.filter(t => late(t) || t.block).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9'))).slice(0, 8);
   const days = [0, 1, 2, 3, 4].map(i => addD(wkFri(td), i - 4));
   const unassigned = open.filter(t => !(t.assignees || []).length).length;
   const wl = people().map(p => ({ p, n: open.filter(t => (t.assignees || []).includes(p.user_id) && (!t.start_date || t.start_date <= days[4])).length, lv: days.map(d => onLeave(p.user_id, d)) }));
   const stages = STAGES.filter(([k]) => OPEN(k)).map(([k, n]) => ({ k, n, c: open.filter(t => t.stage === k).length }));
   const tot = stages.reduce((s, x) => s + x.c, 0) || 1;
-  const depts = (setting().depts || []).map(d => { const l = D.tasks.filter(t => t.dept === d && (OPEN(t.stage) || (t.done_at || '') >= addD(td, -30))); return { d, c: l.filter(t => OPEN(t.stage)).length, r: l.length ? (l.reduce((s, t) => s + (t.rework || 0), 0) / l.length) : 0 }; }).filter(x => x.c || x.r);
+  const depts = dTree().map(x => x.n).map(d => { const l = D.tasks.filter(t => dSite(t.dept) === d && (OPEN(t.stage) || (t.done_at || '') >= addD(td, -30))); return { d, c: l.filter(t => OPEN(t.stage)).length, r: l.length ? (l.reduce((s, t) => s + (t.rework || 0), 0) / l.length) : 0 }; }).filter(x => x.c || x.r);
   const dmax = Math.max(1, ...depts.map(x => x.c));
   const rep = weekly();
   const memo = D.lead_notes[0];
@@ -571,7 +580,7 @@ VIEWS.dash = () => {
     <div class="panel"><div class="ph"><h2>단계 흐름</h2><span class="m">진행 중 ${open.length}건</span></div>
       <div class="stack">${stages.filter(s => s.c).map(s => `<i class="st-${s.k}" style="flex:${s.c}"></i>`).join('')}</div>
       ${stages.map(s => `<div class="srow">${stChip(s.k)}${s.k === 'confirm' && c3.length ? `<b class="bad-t" style="margin-left:auto;margin-right:16px">3일+ ${c3.length}건</b>` : ''}<b>${s.c}건</b></div>`).join('')}</div>
-    <div class="panel"><div class="ph"><h2>요청 부서별</h2><span class="m">진행 중 · 평균 수정 회차(최근 30일)</span></div>
+    <div class="panel"><div class="ph"><h2>요청 사이트별</h2><span class="m">진행 중 · 평균 수정 회차(최근 30일) · 하위 부서 포함</span></div>
       ${depts.map(x => `<div class="dbar">${tag(x.d)}<div class="track"><span class="f" style="width:${x.c / dmax * 100}%"></span></div><b>${x.c}건</b><span class="${x.r >= 2.5 ? 'bad-t' : 'note'}" style="font-weight:700">${x.r.toFixed(1)}회</span></div>`).join('') || '<p class="note">부서가 붙은 업무가 없어요.</p>'}</div>
     <div class="panel"><div class="ph"><h2>이번 주 리포트</h2><button class="btn s gh a" data-a="repview">상세보기</button><button class="btn s so" data-a="copyrep">리포트 복사</button></div>
       <p class="note">금요일 기준 완료·지연·다음 주 예정·휴가를 한 장으로 정리해 보고 메일에 붙여요.</p>
@@ -580,8 +589,8 @@ VIEWS.dash = () => {
     </div>
   </div>
   <div class="panel"><div class="ph"><h2>요청 부서·업무 칩</h2><span class="m">${isOwner() ? '관리자만 고칠 수 있어요' : '관리자가 정해요'}</span>${isOwner() ? '<button class="btn s so a" data-a="deptedit">편집</button>' : ''}</div>
-    <div class="scroll"><table><thead><tr><th>요청 부서</th><th>담당자</th><th>업무 대체자</th><th>진행 중</th></tr></thead><tbody>
-    ${(setting().depts || []).map(dn => { const x = dInfo(dn); return `<tr><td>${tag(dn)}</td><td>${x.owner ? esc(M(x.owner).name) : '<span class="note">-</span>'}</td><td>${x.backup ? esc(M(x.backup).name) : '<span class="note">-</span>'}</td><td>${open.filter(t => t.dept === dn).length}건</td></tr>`; }).join('') || '<tr><td colspan="4" class="note">요청 부서가 없어요.</td></tr>'}
+    <div class="scroll"><table><thead><tr><th>요청 사이트</th><th>하위 부서</th><th>담당자</th><th>업무 대체자</th><th>진행 중</th></tr></thead><tbody>
+    ${dTree().map(s => { const x = dInfo(s.n); return `<tr><td>${tag(s.n)}</td><td>${s.subs.length ? `<span class="dsubs">${s.subs.map(b => esc(b)).join(' · ')}</span>` : '<span class="note">-</span>'}</td><td>${x.owner ? esc(M(x.owner).name) : '<span class="note">-</span>'}</td><td>${x.backup ? esc(M(x.backup).name) : '<span class="note">-</span>'}</td><td>${open.filter(t => dSite(t.dept) === s.n).length}건</td></tr>`; }).join('') || '<tr><td colspan="5" class="note">요청 부서가 없어요.</td></tr>'}
     </tbody></table></div>
     <div class="kchips"><span class="note">업무 칩</span>${kindList().map(k => `<span class="pill">${esc(k.n)}${k.pcmo ? ' <span class="note">PC·모바일</span>' : ''}</span>`).join('')}</div></div>`;
 };
@@ -602,7 +611,7 @@ function filtered() {
   const td = today(), q = S.q.trim().toLowerCase();
   return D.tasks.filter(t => {
     if (!inYr(t)) return false;
-    if (q && !(t.title + ' ' + (t.dept || '') + ' ' + (t.assignees || []).map(i => M(i).name).join(' ')).toLowerCase().includes(q)) return false;
+    if (q && !(t.title + ' ' + (t.dept || '') + ' ' + dName(t.dept) + ' ' + (t.assignees || []).map(i => M(i).name).join(' ')).toLowerCase().includes(q)) return false;
     switch (S.filter) {
       case 'mine': return (t.assignees || []).includes(S.me);
       case 'late': return late(t);
@@ -979,7 +988,8 @@ VIEWS.team = () => {
     ${ngGroups().length ? ngGroups().map(g => `<div class="nggrp">${g.map(u => `<span class="wch">${av(u, 's')}<span class="wn">${esc(M(u).name)}</span></span>`).join('')}<span class="note">· 한 회차에 ${Math.ceil(g.length / 2)}명까지</span></div>`).join('') : '<p class="note">아직 정하지 않았어요. 정하면 같은 줄 사람끼리 두 회차를 반반 나눠 쓰고, 한 회차가 차면 남은 사람은 다른 회차로 자동 배치돼요.</p>'}</div>
   <form class="panel" id="setForm"><div class="ph"><h2>팀 정보</h2></div>
     <label class="l" for="sN">팀 이름</label><input class="f" id="sN" value="${esc(st.team_name)}">
-    <label class="l" for="sD">요청 부서 (쉼표로 구분)</label><input class="f" id="sD" value="${esc((st.depts || []).join(', '))}">
+    <div class="l">요청 부서 <button type="button" class="btn s so" data-a="deptedit" style="margin-left:6px">사이트·하위 부서 편집</button></div>
+    <div class="dsum">${dTree().map(s => `<div class="dsumr">${tag(s.n)}${s.subs.length ? `<span class="dsubs">${s.subs.map(b => esc(b)).join(' · ')}</span>` : ''}${dInfo(s.n).owner ? `<span class="note">담당 ${esc(M(dInfo(s.n).owner).name)}${dInfo(s.n).backup ? ' · 대체 ' + esc(M(dInfo(s.n).backup).name) : ''}</span>` : ''}</div>`).join('') || '<p class="note">요청 부서가 없어요.</p>'}</div>
     <label class="l">메뉴 보이기</label><div class="feat"><label><input type="checkbox" id="fReq" ${feat('req') ? 'checked' : ''}> 요청 접수함</label><label><input type="checkbox" id="fRev" ${feat('review') ? 'checked' : ''}> 시안 리뷰</label></div><p class="note">끄면 모든 사람의 왼쪽 메뉴에서 숨겨져요. 기존 기록은 그대로 남아요.</p>
     <label class="l">컨펌자</label><div class="feat"><label><input type="checkbox" id="fConf" ${feat('confirm') ? 'checked' : ''}> 컨펌자 쓰기 (UI개선·UI신규 업무만)</label></div><p class="note">켜면 UI개선·UI신규 업무에서만 컨펌자를 고르고, 담당자보다 윗사람만 고를 수 있어요(팀원 → 팀장·파트장, 파트장 → 팀장). 팀장 본인 업무는 자동 통과예요.</p>
     <label class="l">휴가 자동 승인</label><div class="feat"><label><input type="checkbox" id="fAuto" ${feat('autoLeave') ? 'checked' : ''}> 팀원·파트장의 새 휴가 신청을 바로 승인</label></div><p class="note">기본은 꺼짐이에요. 취소 요청과 야근·특근은 켜져 있어도 팀장이 승인해요.</p>
@@ -1016,7 +1026,7 @@ function renderDrawer() {
   const mention = s => esc(s).replace(/@([^\s@]{1,12})/g, (m, n) => people().some(p => p.name === n) ? `<span class="mn">@${n}</span>` : m);
   const vers = t.versions || [], fixes = t.fixes || [];
   $('#drawer').innerHTML = `<div class="scrim" data-a="close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-label="업무 상세">
-    <div class="srow" style="margin:0"><span class="crumb">${esc(t.dept || '부서 없음')} / ${SN[t.stage]}</span><span><button class="btn gh s" data-a="copylink">제목 복사</button><button class="x" data-a="close" aria-label="닫기">${ic('x')}</button></span></div>
+    <div class="srow" style="margin:0"><span class="crumb">${esc(t.dept ? dName(t.dept).replace('·', ' / ') : '부서 없음')} / ${SN[t.stage]}</span><span><button class="btn gh s" data-a="copylink">제목 복사</button><button class="x" data-a="close" aria-label="닫기">${ic('x')}</button></span></div>
     <div class="dhead">${tag(t.dept)}${fixes.length ? `<span class="pill bad">수정 ${fixes.length}회</span>` : '<span class="pill">수정 0회</span>'}</div><input class="title" id="dTitle" value="${esc(t.title)}" ${dis} aria-label="업무 이름">
     ${ed ? '' : '<div class="banner w" style="margin-bottom:10px">다른 사람 업무라 읽기만 할 수 있어요. 댓글은 남길 수 있어요.</div>'}
     <div class="seg" role="group" aria-label="진행 단계">${STAGES.map(([k, n]) => `<button class="st-${k}" data-stage-set="${k}" aria-pressed="${t.stage === k}" ${dis}><i></i>${n}</button>`).join('')}</div>
@@ -1101,10 +1111,11 @@ function renderModal() {
     body = `<h2>${esc(m.title)}</h2>${m.lines.map(x => `<p class="note" style="font-size:14px;color:var(--t2)">${esc(x)}</p>`).join('')}<div class="mact"><button class="btn pr" data-a="mclose">확인</button></div>`;
   } else if (m.k === 'depts') {
     const ppl = people(), opt = (v, none) => `<option value="">${none}</option>` + ppl.map(p => `<option value="${esc(p.user_id)}"${p.user_id === v ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-    body = `<h2>요청 부서·업무 칩 편집</h2><p class="note">이름을 바꾸면 그 이름이 붙은 업무도 새 이름으로 옮겨져요. 지운 부서·칩이 붙은 업무는 이름을 그대로 두고 회색으로 보여요.</p>
-    <h3 class="h3">요청 부서</h3><div class="drow note"><span>이름</span><span>색</span><span>담당자</span><span>업무 대체자</span><span></span></div>
-    ${m.dl.map((x, i) => `<div class="drow"><input class="f" data-dn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="부서 이름"><select class="f" data-dc="${i}" aria-label="색">${TAGC.map(([c, n]) => `<option value="${c}"${(x.c || DEPTC[x.n] || 'gy') === c ? ' selected' : ''}>${n}</option>`).join('')}</select><select class="f" data-do="${i}" aria-label="담당자">${opt(x.owner, '없음')}</select><select class="f" data-db="${i}" aria-label="업무 대체자">${opt(x.backup, '없음')}</select><button type="button" class="btn s gh" data-ddel="${i}" aria-label="${esc(x.n)} 지우기">${ic('x')}</button></div>`).join('')}
-    <div class="addrow" style="margin-top:8px"><input class="f" id="dNew" maxlength="20" placeholder="새 요청 부서 이름"><button type="button" class="btn" data-a="dadd">추가</button></div>
+    body = `<h2>요청 부서·업무 칩 편집</h2><p class="note">이름을 바꾸면 그 이름이 붙은 업무도 새 이름으로 옮겨져요. 지운 사이트·하위 부서·칩이 붙은 업무는 이름을 그대로 두고 회색으로 보여요.</p>
+    <h3 class="h3">요청 사이트 (1차 분류)</h3><p class="note">담당자와 업무 대체자는 사이트마다 정하고, 하위 부서는 사이트를 따라가요.</p><div class="drow note"><span>사이트 이름</span><span>색</span><span>담당자</span><span>업무 대체자</span><span></span></div>
+    ${m.dl.map((x, i) => `<div class="dsite"><div class="drow"><input class="f" data-dn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="사이트 이름"><select class="f" data-dc="${i}" aria-label="색">${TAGC.map(([c, n]) => `<option value="${c}"${(x.c || DEPTC[x.n] || 'gy') === c ? ' selected' : ''}>${n}</option>`).join('')}</select><select class="f" data-do="${i}" aria-label="담당자">${opt(x.owner, '없음')}</select><select class="f" data-db="${i}" aria-label="업무 대체자">${opt(x.backup, '없음')}</select><button type="button" class="btn s gh" data-ddel="${i}" aria-label="${esc(x.n)} 지우기">${ic('x')}</button></div>
+      <div class="dsubl">${x.subs.map((b, j) => `<span class="dsub"><input class="f" data-dsn="${i}.${j}" maxlength="20" value="${esc(b.n)}" placeholder="하위 부서 이름" aria-label="${esc(x.n)} 하위 부서 이름"><button type="button" class="btn s gh" data-dsdel="${i}.${j}" aria-label="${esc(b.n || '하위 부서')} 지우기">${ic('x')}</button></span>`).join('')}<button type="button" class="btn s gh" data-dsadd="${i}">${ic('plus')}하위 부서</button></div></div>`).join('')}
+    <div class="addrow" style="margin-top:8px"><input class="f" id="dNew" maxlength="20" placeholder="새 사이트 이름"><button type="button" class="btn" data-a="dadd">추가</button></div>
     <h3 class="h3" style="margin-top:16px">업무 칩</h3><p class="note">새 업무를 만들 때 고르는 업무 성격이에요. "PC·모바일"을 켜면 PC시안과 모바일 시안 하위 업무가 자동으로 생겨요.</p>
     ${m.kl.map((x, i) => `<div class="krow"><input class="f" data-kn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="칩 이름"><label class="note"><input type="checkbox" data-kp="${i}"${x.pcmo ? ' checked' : ''}> PC·모바일</label><button type="button" class="btn s gh" data-kdel="${i}" aria-label="${esc(x.n)} 지우기">${ic('x')}</button></div>`).join('')}
     <div class="addrow" style="margin-top:8px"><input class="f" id="kNew" maxlength="20" placeholder="새 업무 칩 이름"><button type="button" class="btn" data-a="kadd">추가</button></div>
@@ -1217,24 +1228,32 @@ async function aMove(src, dst, after) {
 }
 function nggRead(m) { const g = m.g.map(() => []); document.querySelectorAll('[data-ngg]').forEach(x => { if (x.checked) { const [r, u] = x.dataset.ngg.split('|'); if (g[+r] && !g.some(y => y.includes(u))) g[+r].push(u); } }); m.g = g; }
 function deptRead(m) {
-  m.dl.forEach((x, i) => { const g = k => document.querySelector(`[data-d${k}="${i}"]`); if (g('n')) { x.n = g('n').value.trim(); x.c = g('c').value; x.owner = g('o').value || null; x.backup = g('b').value || null; } });
+  m.dl.forEach((x, i) => { const g = k => document.querySelector(`[data-d${k}="${i}"]`); if (g('n')) { x.n = g('n').value.trim(); x.c = g('c').value; x.owner = g('o').value || null; x.backup = g('b').value || null; } x.subs.forEach((b, j) => { const e = document.querySelector(`[data-dsn="${i}.${j}"]`); if (e) b.n = e.value.trim(); }); });
   m.kl.forEach((x, i) => { const n = document.querySelector(`[data-kn="${i}"]`), p = document.querySelector(`[data-kp="${i}"]`); if (n) { x.n = n.value.trim(); x.pcmo = p.checked; } });
 }
 async function deptEdit(a, i) {
   const m = S.modal; if (!m || m.k !== 'depts' || !isOwner()) return; deptRead(m);
   if (a === 'ddel') { m.dl.splice(i, 1); return render(); }
+  if (a === 'dsdel') { const [p, q] = String(i).split('.').map(Number); m.dl[p].subs.splice(q, 1); return render(); }
+  if (a === 'dsadd') { m.dl[i].subs.push({ old: null, n: '' }); render(); const e = document.querySelector(`[data-dsn="${i}.${m.dl[i].subs.length - 1}"]`); if (e) e.focus(); return; }
   if (a === 'kdel') { m.kl.splice(i, 1); return render(); }
-  if (a === 'dadd') { const v = (($('#dNew') || {}).value || '').trim(); if (!v) return toast('새 요청 부서 이름을 적어 주세요'); m.dl.push({ old: null, n: v, c: 'gy' }); return render(); }
+  if (a === 'dadd') { const v = (($('#dNew') || {}).value || '').trim(); if (!v) return toast('새 요청 부서 이름을 적어 주세요'); m.dl.push({ old: null, n: v, c: 'gy', subs: [] }); return render(); }
   if (a === 'kadd') { const v = (($('#kNew') || {}).value || '').trim(); if (!v) return toast('새 업무 칩 이름을 적어 주세요'); m.kl.push({ old: null, n: v, pcmo: false }); return render(); }
-  const dn = m.dl.map(x => x.n), kn = m.kl.map(x => x.n);
-  if (dn.some(x => !x) || kn.some(x => !x)) return toast('비어 있는 이름이 있어요');
+  const dn = m.dl.map(x => x.n), kn = m.kl.map(x => x.n), sn = m.dl.flatMap(x => x.subs.map(b => b.n));
+  if (dn.some(x => !x) || kn.some(x => !x) || sn.some(x => !x)) return toast('비어 있는 이름이 있어요');
+  if ([...dn, ...sn].some(x => x.includes('/'))) return toast('이름에 / 는 쓸 수 없어요');
   if (new Set(dn).size !== dn.length || new Set(kn).size !== kn.length) return toast('같은 이름이 두 번 있어요');
+  const dupS = m.dl.find(x => new Set(x.subs.map(b => b.n)).size !== x.subs.length); if (dupS) return toast(`${dupS.n} 안에 같은 하위 부서 이름이 두 번 있어요`);
   if (m.dl.some(x => x.owner && x.owner === x.backup)) return toast('담당자와 업무 대체자는 다른 사람으로 골라 주세요');
   const f = setting().features || {}, info = {}; m.dl.forEach(x => { info[x.n] = { c: x.c || 'gy', ...(x.owner ? { owner: x.owner } : {}), ...(x.backup ? { backup: x.backup } : {}) }; });
-  const ok = await BE.upd('settings', { id: 1 }, { depts: dn, features: { ...f, deptInfo: info, kinds: m.kl.map(x => ({ n: x.n, pcmo: !!x.pcmo })) } });
+  const flat = m.dl.flatMap(x => [x.n, ...x.subs.map(b => x.n + '/' + b.n)]);
+  // 이름 바뀐 값: 사이트 이름이 바뀌면 그 사이트와 하위 값 모두, 하위 이름이 바뀌면 그 값(예전 하위 이름만 있던 업무 포함)
+  const mv = [];
+  m.dl.forEach(x => { const os = x.old; if (os && os !== x.n) mv.push([os, x.n]); x.subs.forEach(b => { if (!os || !b.old) return; const ov = os + '/' + b.old, nv = x.n + '/' + b.n; if (ov !== nv) mv.push([ov, nv]); if (b.old !== b.n && dRes(b.old) && dRes(b.old).v === ov) mv.push([b.old, nv]); }); });
+  const ok = await BE.upd('settings', { id: 1 }, { depts: flat, features: { ...f, deptInfo: info, kinds: m.kl.map(x => ({ n: x.n, pcmo: !!x.pcmo })) } });
   if (!ok) return;
   let moved = 0;
-  for (const x of m.dl.filter(x => x.old && x.old !== x.n)) { const n = D.tasks.filter(t => t.dept === x.old).length; if (n) { moved += n; await BE.upd('tasks', { dept: x.old }, { dept: x.n }); } }
+  for (const [ov, nv] of mv) { const n = D.tasks.filter(t => t.dept === ov).length; if (n) { moved += n; await BE.upd('tasks', { dept: ov }, { dept: nv }); } }
   for (const x of m.kl.filter(x => x.old && x.old !== x.n)) { const n = D.tasks.filter(t => t.kind === x.old).length; if (n) { moved += n; await BE.upd('tasks', { kind: x.old }, { kind: x.n }); } }
   S.modal = null; toast(moved ? `저장했어요. 이름이 바뀐 업무 ${moved}건도 새 이름으로 옮겼어요` : '저장했어요'); render();
 }
@@ -1268,11 +1287,13 @@ const val = id => { const e = document.getElementById(id); return e ? e.value.tr
 const go = v => { S.view = v === 'cal' ? 'work' : v; if (v === 'cal') S.tab = 'calendar'; else if (v === 'work' && S.tab === 'calendar') S.tab = 'board'; S.open = null; render(); window.scrollTo(0, 0); };
 document.addEventListener('click', async e => {
   if (S.vmenu && !e.target.closest('.vplus')) { S.vmenu = false; render(); }
-  const el = e.target.closest('[data-y1],[data-ddel],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
+  const el = e.target.closest('[data-y1],[data-ddel],[data-dsdel],[data-dsadd],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
   const d = el.dataset;
   if (d.y1) { if (!isManager()) return; const [sid, y] = d.y1.split('|'); S.modal = { k: 'y1', sid, y }; return render(); }
   if (d.ddel !== undefined) return deptEdit('ddel', +d.ddel);
+  if (d.dsdel !== undefined) return deptEdit('dsdel', d.dsdel);
+  if (d.dsadd !== undefined) return deptEdit('dsadd', +d.dsadd);
   if (d.kdel !== undefined) return deptEdit('kdel', +d.kdel);
   if (d.adel === undefined && d.aopen) { if (e.target.closest('[data-adel]')) return; S.modal = { k: 'asset', id: d.aopen }; return render(); }
   if (d.acopy) { const x = D.assets.find(a => a.id === d.acopy); if (!x || !x.url) return; try { await navigator.clipboard.writeText(x.url); toast('주소를 복사했어요'); } catch (_) { toast('복사하지 못했어요. 주소를 길게 눌러 복사해 주세요'); } return; }
@@ -1374,7 +1395,7 @@ async function act(a, el) {
   if (a === 'dock') { S.dock = !S.dock; return render(); }
   if (a === 'nedx') { S.nedit = null; S.natt = []; S.pick = null; return render(); }
   if (a === 'acedit' && isOwner()) { const l = acats().filter(c => c !== ACAT_ETC); S.modal = { k: 'acats', list: l.map(c => ({ old: c, name: c })), gone: [] }; return render(); }
-  if (a === 'deptedit') { if (!isOwner()) return; S.modal = { k: 'depts', dl: (setting().depts || []).map(n => ({ old: n, n, ...dInfo(n) })), kl: kindList().map(k => ({ old: k.n, ...k })) }; return render(); }
+  if (a === 'deptedit') { if (!isOwner()) return; S.modal = { k: 'depts', dl: dTree().map(s => ({ old: s.n, n: s.n, ...dInfo(s.n), subs: s.subs.map(b => ({ old: b, n: b })) })), kl: kindList().map(k => ({ old: k.n, ...k })) }; return render(); }
   if (a === 'dadd' || a === 'kadd' || a === 'dsave') return deptEdit(a);
   if (a === 'pcnoti') return pcAsk();
   if (a === 'pcnlater') { try { localStorage.setItem('pcn', '1'); } catch (_) {} toast('내 정보에서 언제든 켤 수 있어요'); return render(); }
@@ -1527,7 +1548,7 @@ document.addEventListener('submit', async e => {
       if (r) { S.natt = []; f.reset(); render(); if (must) notify('notice', null, people().map(p => p.user_id), `${M(S.me).name}님이 필독 공지를 올렸어요 · ${r.title}`); toast('올렸어요'); } return; }
     case 'asForm': { const r = await BE.ins('assets', { cat: val('aC'), title: val('aT'), url: val('aU') || null, note: val('aN') || null, created_by: S.me }); if (r) toast('자료를 추가했어요'); return; }
     case 'setForm': { const hol = { ...KR_HOL }; val('sH').split('\n').forEach(l => { const m = l.trim().match(/^(\d{4}-\d{2}-\d{2})\s*(.*)$/); if (m) hol[m[1]] = m[2] || '휴일'; });
-      const ok = await BE.upd('settings', { id: 1 }, { team_name: val('sN') || '팀', depts: val('sD').split(',').map(s => s.trim()).filter(Boolean), holidays: hol, features: { ...(setting().features || {}), req: !!$('#fReq')?.checked, review: !!$('#fRev')?.checked, confirm: !!$('#fConf')?.checked, autoLeave: !!$('#fAuto')?.checked, stageColors: Object.fromEntries(STAGES.map(([k]) => [k, ($('#stc_' + k) || {}).value || stageHex(k)]).filter(([k, v]) => v.toLowerCase() !== STAGE_HEX[k].toLowerCase())) } }); if (ok) toast('팀 정보를 저장했어요'); return; }
+      const ok = await BE.upd('settings', { id: 1 }, { team_name: val('sN') || '팀', holidays: hol, features: { ...(setting().features || {}), req: !!$('#fReq')?.checked, review: !!$('#fRev')?.checked, confirm: !!$('#fConf')?.checked, autoLeave: !!$('#fAuto')?.checked, stageColors: Object.fromEntries(STAGES.map(([k]) => [k, ($('#stc_' + k) || {}).value || stageHex(k)]).filter(([k, v]) => v.toLowerCase() !== STAGE_HEX[k].toLowerCase())) } }); if (ok) toast('팀 정보를 저장했어요'); return; }
     case 'linkForm': { const r = await BE.rpc('link_member', { p_email: val('lkE'), p_name: val('lkN'), p_role: val('lkR'), p_color: COLORS[D.members.length % COLORS.length] }); if (r) { f.reset(); toast('팀원을 연결했어요'); } return; }
     case 'recForm': { const who = val('rcP'); const r = await BE.ins('recurring', { title: val('rcT'), weekday: +val('rcW'), assignees: who ? [who] : [], subtasks: val('rcS').split(',').map(s => s.trim()).filter(Boolean), pri: 'normal', lead_days: 2, active: true }); if (r) toast('반복 업무를 추가했어요'); return; }
     case 'pwForm': { const { error } = await BE.sb.auth.updateUser({ password: val('pw1') }); toast(error ? '바꾸지 못했어요: ' + error.message : '비밀번호를 바꿨어요'); if (!error) f.reset(); return; }
@@ -1619,7 +1640,7 @@ function makeDemo() {
     .map(([id, user_id, work_date, start_hour, end_hour, status, note]) => { const c = otCalc(work_date, start_hour, end_hour); return { id, user_id, work_date, start_hour, end_hour, status, note, hours: c.h, weighted: c.w, comp_days: c.days, created_at: iso(20) }; });
   return {
     members: mem,
-    settings: [{ id: 1, team_name: '공교육디자인팀', depts: ['고교','단추','수학','영어','초등','입시'], holidays: {}, features: { req: true, review: true, nolgeum: { start: NGD0, weeks: 2 } } }],
+    settings: [{ id: 1, team_name: '공교육디자인팀', depts: ['고교','고교/고교포털','고교/LMS','고교/교재','고교/교사지원','고교/입시','단추','수학','영어','초중학','이솦','공통'], holidays: {}, features: { req: true, review: true, nolgeum: { start: NGD0, weeks: 2 } } }],
     tasks, leaves,
     overtime,
     member_allow: [],
