@@ -620,3 +620,27 @@ input[type=date].f,.rtbl td input[type=date]{padding-right:12px}
 .who1{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0}
 .who1 .wn1{font-size:13px;font-weight:600;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 @media (max-width:1100px){.who1 .wn1{display:none}}
+/* v20 이름 붙은 사람 아이콘 통일(.wch 알약): 업무 리스트·업무현황·휴가·승인함·팀 설정 */
+.wch{flex:none;max-width:100%;padding-right:9px;color:var(--t1)}
+.wch span.wn{cursor:default;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wch span.wn:hover{color:inherit;text-decoration:none}
+.chipx{display:inline-flex;align-items:center;gap:6px}
+.wl .n{min-width:0}
+.who1{display:inline-flex;max-width:100%}
+@media (max-width:1100px){.who1 .wch{border-color:transparent;background:none;padding:0}.who1 .wch .wn{display:none}.who1 .wch .av{width:24px;height:24px;font-size:11px}}
+.dpk{height:28px;padding:0 9px 0 3px;font-size:12px;font-weight:600;gap:4px}
+.dpk .av{width:20px;height:20px;font-size:10px}
+/* v20 사람 고르기: 체크박스 대신 이름 칩, 말풍선처럼 띄우고 기본 2줄(한 줄 4명) */
+.pkanchor{position:relative;height:0}
+.pkin{position:relative;display:inline-flex}
+.picker.pop{position:absolute;top:6px;left:0;z-index:40;width:max-content;max-width:min(440px,calc(100vw - 40px));max-height:none;overflow:visible;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(30,20,80,.16)}
+.pkin .picker.pop{top:calc(100% + 6px)}
+.pkgrid{display:grid;grid-template-columns:repeat(4,max-content);gap:6px}
+@media (max-width:560px){.pkgrid{grid-template-columns:repeat(3,max-content)}}
+.pkc{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px 0 3px;border:1px solid var(--line);border-radius:99px;background:var(--card);font:inherit;font-size:12px;font-weight:600;color:var(--t1);cursor:pointer;white-space:nowrap}
+.pkc .av{width:20px;height:20px;font-size:10px}
+.pkc:hover{border-color:var(--p4)}
+.pkc[aria-pressed="true"]{border-color:var(--p5);background:var(--p1);color:var(--p7);box-shadow:0 0 0 1px var(--p5) inset}
+.downs .dchips{margin-right:4px}
+/* v20 리스트 공통 머리줄과 첫 단계 표 사이 간격 줄이기 (화면 간격 16px → 6px) */
+.lhwrap{margin-bottom:-10px}
