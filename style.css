@@ -1055,3 +1055,20 @@ tr.tsel-on td{background:var(--p1)}
 /* v50 여러 개 지우기 모드 */
 .tseltog{display:flex;justify-content:flex-end;margin:0 0 8px}
 .ck.tsel{opacity:1}.tsel-no{display:inline-block;width:18px;margin-right:8px;flex:none}
+/* v51 기획서 표시 = 📄 이모지 (있음 컬러, 없음 흑백·옅게) */
+.pdot{width:18px;height:18px}.pdot .pemo{font-size:14px;line-height:1;filter:grayscale(1);opacity:.4;transition:filter .15s,opacity .15s}
+.pdot.on .pemo{filter:none;opacity:1}
+.pdot:not(:disabled):hover .pemo{opacity:.8}
+.pdot.lab{width:24px;height:24px}.pdot.lab .pemo{font-size:18px}
+/* v51 보충 (LUX "너무 안보여"): 업무명 글자 크기에 맞추고, 없음도 덜 옅게 */
+.pdot{width:20px;height:20px;margin-right:6px;vertical-align:-4px}.pdot .pemo{font-size:16px;opacity:.55}
+.pdot.on .pemo{opacity:1}
+.pdot.lab{width:26px;height:26px}.pdot.lab .pemo{font-size:20px}
+/* v51 기획서 봉투·이미지 그림 아이콘 (LUX 시안), 업무명과 같은 18px */
+.pdot{width:20px;height:20px;border:0;background:none;padding:0;margin-right:6px;vertical-align:-4px;display:inline-grid;place-items:center}
+.pdot .pico{width:18px;height:18px;display:block}
+.pdot:not(:disabled):hover .pico{filter:brightness(1.06)}
+.pdot.lab{width:26px;height:26px}.pdot.lab .pico{width:22px;height:22px}
+.clip{margin-left:5px;gap:0;vertical-align:-3px}.clip .pico{width:18px;height:18px;display:block}
+/* v51 (12/23 LUX): 팀 채팅이 펼쳐져 있으면 화살표 아래, 접히면 오른쪽 (팀공간·연도 폴더와 같게) */
+.ctog .car{transition:transform .15s}.ctog .car.o{transform:rotate(90deg)}

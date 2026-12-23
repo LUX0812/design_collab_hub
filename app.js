@@ -796,8 +796,11 @@ VIEWS.work = () => {
 };
 // 기획서 유무: 동그란 라디오. 누르면 있음/없음이 바뀌어요.
 /* v50 (12/23 LUX "기획서 있음을 문서 아이콘 흑백과 컬러로"): 동그라미 대신 문서 아이콘. 없음 = 회색, 있음 = 보라색 */
-const PDOC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="pd-b" d="M6 2.8h8.2L19 7.6V21.2H6z"/><path class="pd-f" d="M14 2.8v4.9h5"/><path class="pd-l" d="M9 12h7M9 15.5h7M9 19h4.5"/></svg>';
-const planDot = t => `<button type="button" class="pdot${t.has_plan ? ' on' : ''}" data-plan="${t.id}" role="radio" aria-checked="${!!t.has_plan}" title="기획서 ${t.has_plan ? '있음' : '없음'}" aria-label="기획서 ${t.has_plan ? '있음' : '없음'}" ${canEdit(t) ? '' : 'disabled'}>${PDOC}</button>`;
+/* v51 (12/23 LUX 시안 확정): 기획서 있음 = 열린 보라 봉투, 없음 = 닫힌 회색 봉투 */
+const ENV_OPEN = '<svg class="pico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" fill="#9B5DE5"/><path d="M6 8.5h12v8H6z" fill="#fff"/><path d="M9 11h6M9 13.5h4" stroke="#C084FC" stroke-width="1.3" stroke-linecap="round"/><path d="M3 10.5 12 16l9-5.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" fill="#C084FC"/></svg>';
+const ENV_SHUT = '<svg class="pico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="1.5" fill="#B3B3B3"/><path d="M4 7l8 6 8-6" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const PDOC = ''; // 예전 이름 유지
+const planDot = t => `<button type="button" class="pdot${t.has_plan ? ' on' : ''}" data-plan="${t.id}" role="radio" aria-checked="${!!t.has_plan}" title="기획서 ${t.has_plan ? '있음' : '없음'}" aria-label="기획서 ${t.has_plan ? '있음' : '없음'}" ${canEdit(t) ? '' : 'disabled'}>${t.has_plan ? ENV_OPEN : ENV_SHUT}</button>`;
 /* 보드 카드에 보일 항목 (12/22 LUX): View+에서 켜고 끔, 이 브라우저에 저장 */
 const BCOLS = [['dept', '요청 부서'], ['warn', '컨펌·수정·지연 표시'], ['plan', '기획서 표시'], ['sub', '하위 업무 진행'], ['who', '담당'], ['start', '시작일'], ['due', '마감'], ['pri', '우선순위'], ['rw', '수정 횟수']];
 const BDEF = ['dept', 'warn', 'plan', 'sub', 'who', 'due', 'pri'];
@@ -896,16 +899,15 @@ function listView() {
   const head = `<div class="scroll lhwrap lsc"><table class="ltbl lhead" style="min-width:${lmw}px">${cg}<thead><tr><th>업무${withSub.length ? ` <button type="button" class="lsall" data-lsall="${anyOpen ? 'close' : 'open'}" aria-expanded="${anyOpen}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${anyOpen ? '하위업무 모두 접기' : '하위업무 모두 펼치기'}</button>` : ''}</th>${cols.map(k => k === 'who' ? `<th>${LCOLS[k][0]}</th>` : `<th draggable="true" data-rd="c|${k}" class="lth" title="끌어서 순서 바꾸기">${LCOLS[k][0]}</th>`).join('')}</tr></thead></table></div>`;
   /* v47 (12/23 LUX "리스트에서 업무 다중선택 지우기"): 지울 수 있는 업무만 체크 칸이 보여요. 하나 고르면 단계마다 "모두 선택"과 위쪽 지우기 줄이 나와요 */
   S.tsel = Object.fromEntries(Object.entries(S.tsel || {}).filter(([id, v]) => v && T(id) && canDel(T(id))));
-  const nsel = Object.keys(S.tsel).length, sm = !!S.tselMode; // 12/23 LUX "삭제 선택이랑 기획서 표시가 혼동": 체크 칸은 "여러 개 지우기"를 눌렀을 때만
+  const nsel = Object.keys(S.tsel).length, sm = true; // v51: LUX "기획서 표시만 바꿔 달라" → 체크 칸은 v47처럼 늘 보임 // 12/23 LUX "삭제 선택이랑 기획서 표시가 혼동": 체크 칸은 "여러 개 지우기"를 눌렀을 때만
   const canAnyDel = l.some(canDel);
-  const bar = sm ? `<div class="tselbar"><b>${nsel ? `${nsel}건 선택` : '지울 업무를 골라 주세요'}</b>${nsel ? `<button type="button" class="btn s dg" data-tseldel="1">선택한 ${nsel}건 지우기</button>` : ''}<button type="button" class="btn s gh" data-tselclr="1">선택 끝내기</button></div>`
-    : canAnyDel ? `<div class="tseltog"><button type="button" class="btn s gh" data-tselon="1">여러 개 지우기</button></div>` : '';
+  const bar = nsel ? `<div class="tselbar"><b>${nsel}건 선택</b><button type="button" class="btn s gh" data-tselclr="1">선택 풀기</button><button type="button" class="btn s dg" data-tseldel="1">선택한 ${nsel}건 지우기</button></div>` : '';
   return bar + head + STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k).sort((a, b) => k === 'done' ? String(b.done_at || '').localeCompare(String(a.done_at || '')) : PR[a.pri] - PR[b.pri] || String(a.due || '9').localeCompare(String(b.due || '9')));
-    return `<details class="panel lgrp st-${k}" data-col="${k}" ${c.length && k !== 'done' && k !== 'hold' ? 'open' : ''}><summary class="ph" style="cursor:pointer;margin:0">${stChip(k)}<span class="m">${c.length}건</span>${sm && c.some(canDel) ? (() => { const all = c.filter(canDel).every(t => S.tsel[t.id]); return `<button type="button" class="btn s gh a" data-tsela="${k}|${all ? 0 : 1}">${all ? '이 단계 선택 풀기' : '이 단계 모두 선택'}</button>`; })() : ''}</summary>
+    return `<details class="panel lgrp st-${k}" data-col="${k}" ${c.length && k !== 'done' && k !== 'hold' ? 'open' : ''}><summary class="ph" style="cursor:pointer;margin:0">${stChip(k)}<span class="m">${c.length}건</span>${nsel && c.some(canDel) ? (() => { const all = c.filter(canDel).every(t => S.tsel[t.id]); return `<button type="button" class="btn s gh a" data-tsela="${k}|${all ? 0 : 1}">${all ? '이 단계 선택 풀기' : '이 단계 모두 선택'}</button>`; })() : ''}</summary>
     ${c.length ? `<div class="scroll lsc" style="margin-top:8px"><table class="ltbl" style="min-width:${lmw}px">${cg}<tbody>
     ${c.map(t => { const sb = t.subtasks || [], ox = !!(S.lx && S.lx[t.id]);
       const ts = !!(S.tsel || {})[t.id];
-      return `<tr class="click${ts ? ' tsel-on' : ''}" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${sm && canDel(t) ? `<button type="button" class="ck tsel${ts ? ' on' : ''}" data-tsel="${t.id}" aria-pressed="${ts}" aria-label="${esc(t.title)} 선택" title="여러 개 골라 지우기">${ts ? ic('check') : ''}</button>` : sm ? '<span class="tsel-no"></span>' : ''}${sm ? '' : planDot(t)}<b>${esc(t.title)}</b>${clip(t)}${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
+      return `<tr class="click${ts ? ' tsel-on' : ''}" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${sm && canDel(t) ? `<button type="button" class="ck tsel${ts ? ' on' : ''}" data-tsel="${t.id}" aria-pressed="${ts}" aria-label="${esc(t.title)} 선택" title="여러 개 골라 지우기">${ts ? ic('check') : ''}</button>` : ''}${planDot(t)}<b>${esc(t.title)}</b>${clip(t)}${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
       + (ox ? sb.map((s, i) => `<tr class="click lsub${s.done ? ' done' : ''}" data-open="${t.id}" data-subfocus="${i}"><td><span class="lsi"><button type="button" class="ck${s.done ? ' on' : ''}" data-lsdone="${t.id}|${i}" ${canEdit(t) ? '' : 'disabled'} aria-label="하위 업무 완료">${s.done ? ic('check') : ''}</button><span class="lst">${esc(s.t || '')}</span></span></td>${cols.map(x => `<td>${x === 'who' ? (s.who ? `<span class="who1">${pchip(s.who)}</span>` : '<span class="note">-</span>') : x === 'due' ? (s.due ? `<span class="note${!s.done && s.due < today() ? ' bad-t' : ''}">${fmt(s.due)}</span>` : '<span class="note">-</span>') : ''}</td>`).join('')}</tr>`).join('') : ''); }).join('')}</tbody></table></div>` : '<p class="note ldrop">여기로 끌어 놓으면 이 단계로 옮겨져요.</p>'}
     <button class="addt" data-a="new" data-stage="${k}">+ ${esc(n)}에 업무 추가</button></details>`; }).join('') + '<p class="note">업무를 끌어서 다른 단계에 놓으면 단계가 바뀌어요. 컨펌일은 시안 진행에서 컨펌수정으로 처음 넘어간 날, 완료는 완료한 날이에요.</p>';
 }
@@ -1374,7 +1376,7 @@ const canImgDel = x => isLeader() || x.created_by === S.me || (!!x.task_id && (T
 /* v34 (12/23 LUX "업무 제목뒤에 첨부파일 등록된거는 첨부 아이콘으로 표시"): 제목 뒤 클립 + 장수 */
 let icRef = null, icMap = {};
 const imgCount = id => { const l = imgRows(); if (l !== icRef) { icRef = l; icMap = {}; l.forEach(x => { if (x.task_id) icMap[x.task_id] = (icMap[x.task_id] || 0) + 1; }); } return icMap[id] || 0; };
-const clip = t => { const n = t && imgOn() ? imgCount(t.id) : 0; return n ? `<span class="clip" title="첨부 이미지 ${n}장" aria-label="첨부 이미지 ${n}장">${ic('clip')}${n}</span>` : ''; };
+const clip = t => { const n = t && imgOn() ? imgCount(t.id) : 0; return n ? `<span class="clip" title="첨부 이미지 ${n}장" aria-label="첨부 이미지 ${n}장"><svg class="pico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="#4FA3F7"/><circle cx="8" cy="9" r="2.3" fill="#fff"/><path d="M2.5 17c3-4.5 7-6.5 11-4.6 2.6 1.2 5 1 8-1.4V16.5a4 4 0 0 1-4 4h-11a4 4 0 0 1-4-4z" fill="#3CC16A"/><path d="M8 20.5c3.5-3.8 8-5.2 13.5-3.4a4 4 0 0 1-4 3.4z" fill="#2AA757"/></svg></span>` : ''; }; // v51: LUX 시안 그림 아이콘, 장수 숫자 뺌
 const imgTask = x => (x.task_id && T(x.task_id)) || null;
 const imgTitle = x => (imgTask(x) || {}).title || x.task_title || '(이름 없는 업무)';
 const ymd = iso => { const d = new Date(iso); return `${String(d.getFullYear()).slice(2)}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`; };
@@ -1759,7 +1761,7 @@ function renderModal() {
   if (m.k === 'new') {
     const f = m.f || {};
     body = `<form id="newForm"><h2>새 업무</h2><p class="note">담당자는 처음엔 미지정이에요. 필요하면 "담당자 지정"으로 여러 명을 고를 수 있어요.</p>
-      <label class="l" for="nwT">업무 이름</label><div class="nwt"><input class="f" id="nwT" required value="${esc(f.title || '')}" placeholder="예: 1월 프로모션 배너"><button type="button" class="pdot lab${m.plan ? ' on' : ''}" data-nwplan="1" role="radio" aria-checked="${!!m.plan}" title="기획서 있음·없음">${PDOC}</button><span class="note">기획서 있음</span></div>
+      <label class="l" for="nwT">업무 이름</label><div class="nwt"><input class="f" id="nwT" required value="${esc(f.title || '')}" placeholder="예: 1월 프로모션 배너"><button type="button" class="pdot lab${m.plan ? ' on' : ''}" data-nwplan="1" role="radio" aria-checked="${!!m.plan}" title="기획서 ${m.plan ? '있음' : '없음'}">${m.plan ? ENV_OPEN : ENV_SHUT}</button><span class="note">기획서 있음</span></div>
       <div class="fields"><div><label class="l" for="nwK">업무 성격 (하위 업무 자동)</label><select class="f" id="nwK"><option value="">선택</option>${kindNames().map(k => `<option${k === f.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
       <div><label class="l" for="nwD">요청 부서</label><select class="f" id="nwD">${dOpts(f.dept)}</select></div>
       <div><label class="l" for="nwS">시작일</label><input class="f" type="date" id="nwS" value="${esc(f.start_date || '')}"></div>
@@ -2082,7 +2084,7 @@ document.addEventListener('click', async e => {
   const t = S.open && T(S.open);
   if (d.stageSet && t) return setStage(t.id, d.stageSet);
   if (d.plan) { e.stopPropagation(); const x = T(d.plan); if (x) { await patchTask(x.id, { has_plan: !x.has_plan }, true); toast(`기획서 ${!x.has_plan ? '있음' : '없음'}으로 표시했어요`); } return; }
-  if (d.nwplan !== undefined) { S.modal.plan = !S.modal.plan; el.classList.toggle('on', S.modal.plan); el.setAttribute('aria-checked', S.modal.plan); return; }
+  if (d.nwplan !== undefined) { S.modal.plan = !S.modal.plan; el.classList.toggle('on', S.modal.plan); el.setAttribute('aria-checked', S.modal.plan); el.innerHTML = S.modal.plan ? ENV_OPEN : ENV_SHUT; el.title = `기획서 ${S.modal.plan ? '있음' : '없음'}`; return; }
   if (d.mecolopen) { S.modal.colOpen = !S.modal.colOpen; return render(); }
   if (d.mecol) { S.modal.col = d.mecol; S.modal.colOpen = false; return render(); }
   if (d.swopen) { S.swOpen = S.swOpen === d.swopen ? null : d.swopen; return render(); }
