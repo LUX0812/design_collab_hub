@@ -1021,3 +1021,18 @@ img.emo{display:block;width:20px;height:20px;flex:none}
 .wmk{border:0;background:var(--line2);color:var(--sub);font-size:10px;font-weight:700;border-radius:6px;height:18px;padding:0 5px;margin-right:2px;opacity:0;transition:opacity .12s}
 .wch:hover .wmk,.wch:focus-within .wmk{opacity:1}
 @media(hover:none){.wmk{opacity:1}}
+/* v41 업무 상세 섹션 접기·펼치기 */
+.dfold>.foldh{cursor:pointer;user-select:none;-webkit-user-select:none}
+.dfold>.foldh:hover .fname{color:var(--p7)}
+.dfold>.foldh:focus-visible{outline:2px solid var(--p5);outline-offset:2px;border-radius:6px}
+.foldh .fname{flex:none;white-space:nowrap}
+.foldh .m{min-width:0}
+.fchev{margin-left:auto;flex:none;width:8px;height:8px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:rotate(45deg);transition:transform .15s;margin-right:6px;margin-top:-4px}
+.dfold.shut .fchev{transform:rotate(-45deg);margin-top:0}
+.dfold.shut>.fbody{display:none}
+/* v41 작업 기록·시안 안의 작은 제목 */
+.h4s{font-weight:700;font-size:13px;color:var(--t1);margin:14px 0 6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fbody>.h4s:first-child{margin-top:4px}
+.h4s .m{font-weight:500}
+.imnote{margin:6px 0}
+.h4s .m{color:var(--meta);font-size:12px}

@@ -1470,7 +1470,7 @@ function drawerImgs(t, ed) {
   if (!imgOn()) return '';
   const l = taskImgs(t.id), busy = S.imgBusy && S.imgBusy.task === t.id, near = imgUsed() >= IMG_WARN;
   const tu = taskUsed(t.id), full = l.length >= IMG_PER_TASK || tu >= IMG_TASK_MAX - 50 * 1024;
-  return `<div class="h3">첨부 이미지 <span class="m">${l.length}/${IMG_PER_TASK}장 · 합계 ${l.length ? fsz(tu) : '0MB'} / 5MB · 장당 3MB까지, 올리면 자동으로 줄여요${ed && !full ? ' · 끌어 놓기·붙여넣기(Ctrl+V)도 돼요' : ''}</span></div>
+  return `<p class="note imnote">첨부 이미지 ${l.length}/${IMG_PER_TASK}장 · 합계 ${l.length ? fsz(tu) : '0MB'} / 5MB · 장당 3MB까지, 올리면 자동으로 줄여요${ed && !full ? ' · 끌어 놓기·붙여넣기(Ctrl+V)도 돼요' : ''}</p>
   ${near ? `<p class="note wtxt">이미지 저장 공간이 ${fsz(imgUsed())} 찼어요. 950MB부터는 새 이미지를 올릴 수 없어요.</p>` : ''}
   <div class="imgs"${ed ? ` data-imgdrop="${t.id}"` : ''}>
     ${l.map(x => `<div class="imt"><button type="button" class="imth" data-iview="${x.id}" aria-label="${esc(x.name || '첨부 이미지')} 크게 보기">${imgBox(x)}</button>${canImgDel(x) ? `${ed ? `<button type="button" class="irep" data-irep="${x.id}" title="교체" aria-label="이미지 교체">${ic('repeat')}<span>교체</span></button>` : ''}<button type="button" class="x" data-idel="${x.id}" aria-label="이미지 지우기">${ic('x')}</button>` : ''}</div>`).join('')}
@@ -1634,20 +1634,20 @@ function renderDrawer() {
       <div class="kv"><span>완료일</span><span class="note">${t.done_at ? fmt(t.done_at) : '-'}</span></div>
     </div>
     ${t.stage === 'draft' && late(t) ? `<label class="block${!t.block ? ' need' : ''}"><b>지연 사유</b><input id="dBlock" value="${esc(t.block || '')}" placeholder="시안 마감이 지났어요. 지연 사유를 적어 주세요" ${dis}></label>` : t.block ? `<p class="note blk">지난 지연 사유: ${esc(t.block)}</p>` : ''}
-    <div class="h3">수정 요청 기록 <span class="m">${fixes.length}회 · 적을 때마다 수정 횟수가 1씩 올라가요</span></div>
+    <div class="h3 dfstart">수정 요청 기록 <span class="m">${fixes.length}회 · 적을 때마다 수정 횟수가 1씩 올라가요</span></div>
     ${fixes.length ? `<ol class="fixlog">${fixes.map((f, i) => `<li><span class="fn">${i + 1}회</span><div class="fb">${esc([(f.items || []).join(', '), f.text].filter(Boolean).join(' · ') || '내용 없음')}<span class="note"> · ${f.by ? esc(M(f.by).name) : '기록 이전'}${f.at ? ' · ' + stamp(f.at) : ''}</span></div>${isLeader() ? `<button class="x" data-fxdel="${i}" aria-label="${i + 1}회 기록 지우기" title="잘못 적은 기록 지우기 (팀장·파트장)">${ic('x')}</button>` : ''}</li>`).join('')}</ol>` : '<p class="note">아직 수정 요청이 없어요.</p>'}
     ${ed ? `<form id="fixLine" class="fixline"><div class="seg sm" role="group" aria-label="수정 항목">${FIXITEMS.map(it => `<button type="button" data-dfi="${esc(it)}" aria-pressed="${(S.dfi || []).includes(it)}">${esc(it)}</button>`).join('')}</div><div class="addrow"><input class="f" id="fxL" maxlength="120" placeholder="수정 요청사항 한 줄 (예: 메인 카피 두 줄로 줄이기)"><button class="btn so">기록</button></div></form>` : ''}
     <div class="h3">하위 업무 <span class="m">${dn}/${subs.length}</span>${subs.length ? `<span class="prog" style="width:160px"><span class="b"><i style="width:${dn / subs.length * 100}%"></i></span></span>` : ''}</div>
     ${subs.map((s, i) => `<div class="sub${s.done ? ' done' : ''}${S.subFocus === i ? ' hl' : ''}"><button class="ck${s.done ? ' on' : ''}" data-sub="${i}" ${dis} aria-label="하위 업무 완료">${s.done ? ic('check') : ''}</button><span class="t">${esc(s.t)}</span><select data-subw="${i}" ${dis} aria-label="하위 담당">${pOpts(s.who, '담당')}</select><input type="date" data-subd="${i}" value="${esc(s.due || '')}" ${dis} aria-label="하위 마감"><button class="x" data-subx="${i}" ${dis} aria-label="하위 업무 지우기">${ic('x')}</button></div>`).join('')}
     ${ed ? `<form class="addrow" id="subForm"><input class="f" id="subT" placeholder="하위 업무 추가" required><button class="btn so">추가</button></form>` : ''}
-    <div class="h3">메모</div>
+    <div class="h3">메모${(t.memo || '').trim() ? ' <span class="m">적어 둔 메모 있음</span>' : ''}</div>
     <textarea class="f memo" id="dMemo" rows="3" placeholder="메모를 적어 두세요. 다른 곳을 누르면 저장돼요." ${dis}>${esc(t.memo || '')}</textarea>
-    <div class="h3">시안 버전 <span class="m">${ownerSelf(t) ? '팀장 본인 업무라 올리면 바로 통과돼요' : '올리면 컨펌수정 단계로 넘어가고 컨펌자에게 알림이 가요'}</span></div>
+    <div class="h3">시안 <span class="m">${vers.length ? 'v' + vers.length : '아직 없음'}${imgOn() ? ` · 이미지 ${taskImgs(t.id).length}/${IMG_PER_TASK}장` : ''} · 링크를 붙이거나 이미지를 첨부한 뒤 ${ownerSelf(t) ? '올리기를 눌러요 (팀장 본인 업무라 바로 통과)' : '컨펌 요청을 눌러요'}</span></div>
     ${t.stage === 'confirm' && (isLeader() || t.confirmer === S.me) ? `<div class="mact" style="justify-content:flex-start;margin:0 0 8px"><button class="btn s pr" data-pass="${t.id}|mo">통과 · 후속(MO)</button><button class="btn s so" data-pass="${t.id}|done">통과 · 완료</button><button class="btn s dg" data-fix="${t.id}">수정 요청</button></div>` : ''}
     ${vers.map(v => `<div class="ver"><span class="vn">v${v.n}</span><div>${isUrl(v.u) ? `<a href="${esc(v.u)}" target="_blank" rel="noopener">${esc(v.note || '시안 열기')}</a>` : esc(v.note || '')}<div class="note">${esc(M(v.by).name)} · ${v.at ? hm(v.at) : ''}${v.fb ? ' · 수정 요청: ' + esc(v.fb) : ''}</div></div>${v.result === 'fix' ? '<span class="pill bad">수정 요청</span>' : v.result === 'ok' ? '<span class="pill ok">통과</span>' : '<span class="pill info">검토 중</span>'}</div>`).join('') || '<p class="note">아직 올린 시안이 없어요.</p>'}
-    ${ed ? `<form class="addrow" id="verForm"><input class="f" id="vU" required placeholder="시안 링크나 메모 한 줄 (예: https://figma.com/… PC·MO 2안)"><button class="btn so">${ownerSelf(t) ? '올리기' : '컨펌 요청'}</button></form>` : ''}
     ${drawerImgs(t, ed)}
-    <div class="h3">파일·링크</div>
+    ${ed ? `<form class="addrow" id="verForm"><input class="f" id="vU" placeholder="시안 링크 (예: https://figma.com/… PC·MO 2안) · 이미지만 첨부했으면 비워 둬도 돼요"><button class="btn so">${ownerSelf(t) ? '올리기' : '컨펌 요청'}</button></form>` : ''}
+    <div class="h3">파일·링크 <span class="m">${(t.links || []).length}</span></div>
     <div class="links">${(t.links || []).map((l, i) => `<div class="lk">${isUrl(l.u) ? `<a href="${esc(l.u)}" target="_blank" rel="noopener">${ic('link')} ${esc(l.l || '링크')}</a>` : `<b>${esc(l.l || '경로')}</b>`}<span class="u">${esc(l.u)}</span>${ed ? `<button class="x" data-lx="${i}" aria-label="링크 지우기">${ic('x')}</button>` : ''}</div>`).join('') || ''}</div>
     ${ed ? `<form class="addrow" id="linkAdd"><input class="f" id="lU" required placeholder="피그마·드라이브·사내 서버 경로를 붙여 두세요"><button class="btn so">붙이기</button></form>` : ''}
     <div class="h3">댓글 <span class="m">${cms.length}</span></div>
@@ -1655,10 +1655,51 @@ function renderDrawer() {
     <form class="cbox" id="cmForm"><textarea id="cmT" placeholder="댓글 쓰기 · @이름으로 팀원 부르기" required></textarea><button class="btn pr">보내기</button></form>
     <div class="mlist">${people().map(p => `<button type="button" class="btn s gh" data-at="${esc(p.name)}">@${esc(p.name)}</button>`).join('')}</div>
     ${logBlock(t)}
-    <div class="note" style="margin-top:16px">만든 사람 ${esc(M(t.created_by).name)} · ${t.created_at ? hm(t.created_at) : ''}${t.request_id ? ' · 요청 접수함에서 옴' : ''}</div>
+    <div class="note dend" style="margin-top:16px">만든 사람 ${esc(M(t.created_by).name)} · ${t.created_at ? hm(t.created_at) : ''}${t.request_id ? ' · 요청 접수함에서 옴' : ''}</div>
     ${canDel(t) ? `<div class="mact"><button class="btn dg" data-a="deltask">업무 지우기</button></div>` : ''}
   </aside>`;
+  foldDrawer();
 }
+/* v41 (12/23 LUX "수정요청 이하 각 섹션별 접었다 펼쳤다", "아니 각각 접었다 펼쳤다"): 수정 요청 기록·하위 업무·메모·시안·파일·링크·댓글·활동 기록을 각각 접고 펼쳐요. 시안 버전과 첨부 이미지는 "시안" 한 섹션(링크 또는 이미지).
+   처음엔 모두 접혀 있고 제목 옆 개수만 보여요. 펼친 섹션은 이 브라우저에 기억해요. */
+const FOLD_KEY = 'dfopen_v1'; // 12/23 LUX "다 펼쳐져 있어서 너무 길어": 처음엔 모두 접고, 펼친 섹션만 기억해요
+const foldGet = () => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (_) { return {}; } };
+function foldDrawer() {
+  const a = document.querySelector('#drawer aside.drawer'); if (!a) return;
+  const st = foldGet(), kids = [...a.children];
+  let i = kids.findIndex(e => e.classList.contains('dfstart')); if (i < 0) return;
+  while (i < kids.length) {
+    const h = kids[i]; if (h.classList.contains('dend')) break;
+    if (!h.classList.contains('h3')) { i++; continue; }
+    const tn = h.firstChild && h.firstChild.nodeType === 3 ? h.firstChild : null, name = (tn ? tn.textContent : h.textContent).trim();
+    if (tn) { const sp = document.createElement('span'); sp.className = 'fname'; sp.textContent = name; h.replaceChild(sp, tn); }
+    const sec = document.createElement('section'); sec.className = 'dfold'; sec.dataset.fold = name;
+    h.before(sec); sec.appendChild(h);
+    h.classList.add('foldh'); h.setAttribute('role', 'button'); h.tabIndex = 0;
+    const ch = document.createElement('span'); ch.className = 'fchev'; ch.setAttribute('aria-hidden', 'true'); h.appendChild(ch);
+    const body = document.createElement('div'); body.className = 'fbody'; sec.appendChild(body);
+    i++;
+    while (i < kids.length && !kids[i].classList.contains('h3') && !kids[i].classList.contains('dend')) { body.appendChild(kids[i]); i++; }
+    const shut = !st[name] && !(name === '하위 업무' && S.subFocus != null);
+    sec.classList.toggle('shut', shut); h.setAttribute('aria-expanded', String(!shut));
+  }
+}
+function foldTog(h) {
+  const sec = h.parentElement, shut = !sec.classList.contains('shut');
+  sec.classList.toggle('shut', shut); h.setAttribute('aria-expanded', String(!shut));
+  const st = foldGet(); if (shut) delete st[sec.dataset.fold]; else st[sec.dataset.fold] = 1;
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify(st)); } catch (_) {}
+}
+document.addEventListener('click', e => {
+  const h = e.target.closest && e.target.closest('#drawer .foldh'); if (!h) return;
+  if (e.target.closest('a,button,input,select,textarea,label')) return;
+  foldTog(h);
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const h = e.target.closest && e.target.closest('#drawer .foldh'); if (!h || e.target !== h) return;
+  e.preventDefault(); foldTog(h);
+});
 
 /* ================= 모달 ================= */
 function renderModal() {
@@ -2215,7 +2256,7 @@ document.addEventListener('submit', async e => {
     case 'textForm': { const fn = S.modal.fn, x = val('mtx'); S.modal = null; render(); return fn && fn(x); }
     case 'subForm': return t && patchTask(t.id, { subtasks: [...(t.subtasks || []), { id: uid(), t: val('subT'), done: false, who: (t.assignees || [])[0] || null, due: t.due || null }] }, true);
     case 'linkAdd': { if (!t) return; const u = val('lU'); if (!u) return; const ok = await patchTask(t.id, { links: [...(t.links || []), { l: linkName(u), u }] }, true); if (ok) { const a = $('#lU'); if (a) a.value = ''; } return; }
-    case 'verForm': { if (!t) return; const raw = val('vU'); if (!raw) return; const mu = raw.match(/https:\/\/\S+/), u = mu ? mu[0] : '', note = raw.replace(u, '').trim();
+    case 'verForm': { if (!t) return; const raw = val('vU'), ni = imgOn() ? taskImgs(t.id).length : 0; if (!raw && !ni) return toast('시안 링크를 넣거나 이미지를 먼저 첨부해 주세요'); const mu = raw.match(/https:\/\/\S+/), u = mu ? mu[0] : '', note = raw ? raw.replace(u, '').trim() : `첨부 이미지 ${ni}장`;
       const auto = ownerSelf(t) || !needConf(t.kind);
       const v = [...(t.versions || []), { n: (t.versions || []).length + 1, u, note, by: S.me, at: new Date().toISOString(), result: ownerSelf(t) ? 'ok' : null }];
       const subs = (t.subtasks || []).map(x => isPC(x) ? { ...x, done: true } : x);
