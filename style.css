@@ -1043,3 +1043,15 @@ img.emo{display:block;width:20px;height:20px;flex:none}
 .ck.tsel{margin-right:8px;opacity:.45}.ltbl tr:hover .ck.tsel,.ck.tsel.on{opacity:1}.ck.tsel.on{background:var(--p5);border-color:var(--p5);color:#fff}
 tr.tsel-on td{background:var(--p1)}
 .tselbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:10px 14px;margin:0 0 10px;border-radius:12px;background:var(--card);border:1px solid var(--p5);box-shadow:var(--shc, 0 2px 8px rgba(0,0,0,.06))}.tselbar b{margin-right:auto;color:var(--p7)}
+
+/* v50 기획서 표시: 문서 아이콘 (없음 회색, 있음 보라색). 예전 동그라미 모양은 덮어써요 */
+.pdot{width:16px;height:16px;border:0;border-radius:3px;background:none;display:inline-grid;place-items:center;vertical-align:-3px;margin-right:6px;padding:0}
+.pdot::after,.pdot.on::after{content:none;display:none}
+.pdot svg{width:16px;height:16px;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.pdot .pd-b{stroke:var(--faint);fill:var(--card)}.pdot .pd-f,.pdot .pd-l{stroke:var(--faint)}
+.pdot.on .pd-b{stroke:var(--p5);fill:var(--p1)}.pdot.on .pd-f,.pdot.on .pd-l{stroke:var(--p5)}
+.pdot:not(:disabled):hover .pd-b{stroke:var(--p5)}
+.pdot.lab{width:22px;height:22px}.pdot.lab svg{width:20px;height:20px}
+/* v50 여러 개 지우기 모드 */
+.tseltog{display:flex;justify-content:flex-end;margin:0 0 8px}
+.ck.tsel{opacity:1}.tsel-no{display:inline-block;width:18px;margin-right:8px;flex:none}

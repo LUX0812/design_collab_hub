@@ -118,8 +118,12 @@ function setYear(y, quiet) {
   S.calM = ym; S.lvM = ym; S.tlStart = ym ? monday(ym + '-01') : null;
   if (!quiet) render();
 }
-const canEdit = t => isLeader() || t.created_by === S.me || (t.assignees || []).includes(S.me) || t.confirmer === S.me;
-const canDel = t => isLeader() || t.created_by === S.me;
+/* v48 (12/23 LUX "팀원1 미리보기에서 어떤 업무는 되고 어떤 업무는 안 돼"): 미리보기 중엔 관리자 본인이 만든·맡은 업무도 남의 업무로 봐요.
+   진짜 팀원 계정과 똑같이: 팀원은 자기가 만들었거나 담당·컨펌자인 업무만 고쳐요 (서버 규칙도 같아요) */
+const previewing = () => !!BE && BE.kind !== 'demo' && S.realRole === 'owner' && S.role !== 'owner';
+const meE = () => previewing() ? '\u0000preview' : S.me;
+const canEdit = t => isLeader() || t.created_by === meE() || (t.assignees || []).includes(meE()) || t.confirmer === meE();
+const canDel = t => isLeader() || t.created_by === meE();
 const T = id => D.tasks.find(t => t.id === id);
 const myTasks = () => D.tasks.filter(t => (t.assignees || []).includes(S.me));
 const confirmDays = t => t.stage === 'confirm' && t.stage_at ? diff(t.stage_at, today()) : 0;
@@ -791,7 +795,9 @@ VIEWS.work = () => {
   return fbar() + boardView();
 };
 // 기획서 유무: 동그란 라디오. 누르면 있음/없음이 바뀌어요.
-const planDot = t => `<button type="button" class="pdot${t.has_plan ? ' on' : ''}" data-plan="${t.id}" role="radio" aria-checked="${!!t.has_plan}" title="기획서 ${t.has_plan ? '있음' : '없음'}" aria-label="기획서 ${t.has_plan ? '있음' : '없음'}" ${canEdit(t) ? '' : 'disabled'}></button>`;
+/* v50 (12/23 LUX "기획서 있음을 문서 아이콘 흑백과 컬러로"): 동그라미 대신 문서 아이콘. 없음 = 회색, 있음 = 보라색 */
+const PDOC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="pd-b" d="M6 2.8h8.2L19 7.6V21.2H6z"/><path class="pd-f" d="M14 2.8v4.9h5"/><path class="pd-l" d="M9 12h7M9 15.5h7M9 19h4.5"/></svg>';
+const planDot = t => `<button type="button" class="pdot${t.has_plan ? ' on' : ''}" data-plan="${t.id}" role="radio" aria-checked="${!!t.has_plan}" title="기획서 ${t.has_plan ? '있음' : '없음'}" aria-label="기획서 ${t.has_plan ? '있음' : '없음'}" ${canEdit(t) ? '' : 'disabled'}>${PDOC}</button>`;
 /* 보드 카드에 보일 항목 (12/22 LUX): View+에서 켜고 끔, 이 브라우저에 저장 */
 const BCOLS = [['dept', '요청 부서'], ['warn', '컨펌·수정·지연 표시'], ['plan', '기획서 표시'], ['sub', '하위 업무 진행'], ['who', '담당'], ['start', '시작일'], ['due', '마감'], ['pri', '우선순위'], ['rw', '수정 횟수']];
 const BDEF = ['dept', 'warn', 'plan', 'sub', 'who', 'due', 'pri'];
@@ -848,12 +854,26 @@ function lcell(k, t) {
   return '';
 }
 document.addEventListener('click', e => {
-  const b = e.target.closest && e.target.closest('[data-tsel],[data-tsela],[data-tselclr],[data-tseldel]'); if (!b) return;
+  const b = e.target.closest && e.target.closest('[data-tsel],[data-tsela],[data-tselclr],[data-tseldel],[data-tselon]'); if (!b) return;
   e.preventDefault(); e.stopPropagation(); const d = b.dataset; S.tsel = S.tsel || {};
   if (d.tsel) { const t = T(d.tsel); if (!t || !canDel(t)) return; if (S.tsel[t.id]) delete S.tsel[t.id]; else S.tsel[t.id] = true; return render(); }
   if (d.tsela) { const [k, on] = d.tsela.split('|'); filtered().filter(t => t.stage === k && canDel(t)).forEach(t => { if (on === '1') S.tsel[t.id] = true; else delete S.tsel[t.id]; }); return render(); }
-  if (d.tselclr) { S.tsel = {}; return render(); }
+  if (d.tselon) { S.tselMode = true; S.tsel = {}; return render(); }
+  if (d.tselclr) { S.tsel = {}; S.tselMode = false; return render(); }
   if (d.tseldel) return tDelMany(Object.keys(S.tsel));
+}, true);
+/* v49 (12/23 LUX "미배정인 업무도 본인이 알아서 지정, 시작할 수 있게"): 담당자 없는 업무는 누구나 "내가 맡기"로 담당자가 돼요.
+   서버 claim_task가 담당자가 비어 있을 때만 자기 자신을 넣어 줘요. 파트장 이상에게 알림이 가요. */
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-claim]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); const t = T(b.dataset.claim); if (!t) return;
+  if ((t.assignees || []).length) return toast('이미 담당자가 있는 업무예요');
+  if (previewing()) return toast('미리보기 중에는 맡을 수 없어요. 진짜 팀원 계정에서 눌러 주세요');
+  if (BE.kind === 'sb') { const r = await BE.sb.rpc('claim_task', { p: t.id }); if (r.error) return toast('맡지 못했어요: ' + (r.error.message || '')); t.assignees = [S.me]; }
+  else if (!(await BE.upd('tasks', { id: t.id }, { assignees: [S.me] }))) return;
+  logTask(t.id, {}, {}, '이 업무를 맡았어요');
+  notify('assign', t.id, [S.ownerId, ...D.members.filter(m => m.active !== false && ['manager', 'leader'].includes(m.role)).map(m => m.user_id)].filter(Boolean), `${M(S.me).name}님이 업무를 맡았어요 · ${t.title}`);
+  toast('이 업무를 맡았어요. 이제 일정을 정할 수 있어요'); render();
 }, true);
 function tDelMany(ids) {
   const l = ids.map(T).filter(t => t && canDel(t)); if (!l.length) return;
@@ -861,7 +881,7 @@ function tDelMany(ids) {
   S.modal = { k: 'text', title: `업무 ${l.length}건을 지울까요?`, sub: `${nm}과 그 댓글${ni ? `, 첨부 이미지 ${ni}장이` : '이'} 모두 지워지고 되돌릴 수 없어요. 확인하려면 "지우기"라고 적어 주세요.`, ok: '지우기', ph: '지우기',
     fn: async x => { if (x.trim() !== '지우기') return toast('지우지 않았어요'); let n = 0;
       for (const t of l) { const di = taskImgs(t.id).filter(canImgDel); if (di.length) await BE.imgDel(di); if (await BE.del('tasks', { id: t.id })) n++; }
-      S.tsel = {}; if (S.open && !T(S.open)) S.open = null; toast(`업무 ${n}건을 지웠어요`); render(); } };
+      S.tsel = {}; S.tselMode = false; if (S.open && !T(S.open)) S.open = null; toast(`업무 ${n}건을 지웠어요`); render(); } };
   render();
 }
 function lMove(src, dst, after) {
@@ -876,14 +896,16 @@ function listView() {
   const head = `<div class="scroll lhwrap lsc"><table class="ltbl lhead" style="min-width:${lmw}px">${cg}<thead><tr><th>업무${withSub.length ? ` <button type="button" class="lsall" data-lsall="${anyOpen ? 'close' : 'open'}" aria-expanded="${anyOpen}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${anyOpen ? '하위업무 모두 접기' : '하위업무 모두 펼치기'}</button>` : ''}</th>${cols.map(k => k === 'who' ? `<th>${LCOLS[k][0]}</th>` : `<th draggable="true" data-rd="c|${k}" class="lth" title="끌어서 순서 바꾸기">${LCOLS[k][0]}</th>`).join('')}</tr></thead></table></div>`;
   /* v47 (12/23 LUX "리스트에서 업무 다중선택 지우기"): 지울 수 있는 업무만 체크 칸이 보여요. 하나 고르면 단계마다 "모두 선택"과 위쪽 지우기 줄이 나와요 */
   S.tsel = Object.fromEntries(Object.entries(S.tsel || {}).filter(([id, v]) => v && T(id) && canDel(T(id))));
-  const nsel = Object.keys(S.tsel).length;
-  const bar = nsel ? `<div class="tselbar"><b>${nsel}건 선택</b><button type="button" class="btn s gh" data-tselclr="1">선택 풀기</button><button type="button" class="btn s dg" data-tseldel="1">선택한 ${nsel}건 지우기</button></div>` : '';
+  const nsel = Object.keys(S.tsel).length, sm = !!S.tselMode; // 12/23 LUX "삭제 선택이랑 기획서 표시가 혼동": 체크 칸은 "여러 개 지우기"를 눌렀을 때만
+  const canAnyDel = l.some(canDel);
+  const bar = sm ? `<div class="tselbar"><b>${nsel ? `${nsel}건 선택` : '지울 업무를 골라 주세요'}</b>${nsel ? `<button type="button" class="btn s dg" data-tseldel="1">선택한 ${nsel}건 지우기</button>` : ''}<button type="button" class="btn s gh" data-tselclr="1">선택 끝내기</button></div>`
+    : canAnyDel ? `<div class="tseltog"><button type="button" class="btn s gh" data-tselon="1">여러 개 지우기</button></div>` : '';
   return bar + head + STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k).sort((a, b) => k === 'done' ? String(b.done_at || '').localeCompare(String(a.done_at || '')) : PR[a.pri] - PR[b.pri] || String(a.due || '9').localeCompare(String(b.due || '9')));
-    return `<details class="panel lgrp st-${k}" data-col="${k}" ${c.length && k !== 'done' && k !== 'hold' ? 'open' : ''}><summary class="ph" style="cursor:pointer;margin:0">${stChip(k)}<span class="m">${c.length}건</span>${nsel && c.some(canDel) ? (() => { const all = c.filter(canDel).every(t => S.tsel[t.id]); return `<button type="button" class="btn s gh a" data-tsela="${k}|${all ? 0 : 1}">${all ? '이 단계 선택 풀기' : '이 단계 모두 선택'}</button>`; })() : ''}</summary>
+    return `<details class="panel lgrp st-${k}" data-col="${k}" ${c.length && k !== 'done' && k !== 'hold' ? 'open' : ''}><summary class="ph" style="cursor:pointer;margin:0">${stChip(k)}<span class="m">${c.length}건</span>${sm && c.some(canDel) ? (() => { const all = c.filter(canDel).every(t => S.tsel[t.id]); return `<button type="button" class="btn s gh a" data-tsela="${k}|${all ? 0 : 1}">${all ? '이 단계 선택 풀기' : '이 단계 모두 선택'}</button>`; })() : ''}</summary>
     ${c.length ? `<div class="scroll lsc" style="margin-top:8px"><table class="ltbl" style="min-width:${lmw}px">${cg}<tbody>
     ${c.map(t => { const sb = t.subtasks || [], ox = !!(S.lx && S.lx[t.id]);
       const ts = !!(S.tsel || {})[t.id];
-      return `<tr class="click${ts ? ' tsel-on' : ''}" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${canDel(t) ? `<button type="button" class="ck tsel${ts ? ' on' : ''}" data-tsel="${t.id}" aria-pressed="${ts}" aria-label="${esc(t.title)} 선택" title="여러 개 골라 지우기">${ts ? ic('check') : ''}</button>` : ''}${planDot(t)}<b>${esc(t.title)}</b>${clip(t)}${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
+      return `<tr class="click${ts ? ' tsel-on' : ''}" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${sm && canDel(t) ? `<button type="button" class="ck tsel${ts ? ' on' : ''}" data-tsel="${t.id}" aria-pressed="${ts}" aria-label="${esc(t.title)} 선택" title="여러 개 골라 지우기">${ts ? ic('check') : ''}</button>` : sm ? '<span class="tsel-no"></span>' : ''}${sm ? '' : planDot(t)}<b>${esc(t.title)}</b>${clip(t)}${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
       + (ox ? sb.map((s, i) => `<tr class="click lsub${s.done ? ' done' : ''}" data-open="${t.id}" data-subfocus="${i}"><td><span class="lsi"><button type="button" class="ck${s.done ? ' on' : ''}" data-lsdone="${t.id}|${i}" ${canEdit(t) ? '' : 'disabled'} aria-label="하위 업무 완료">${s.done ? ic('check') : ''}</button><span class="lst">${esc(s.t || '')}</span></span></td>${cols.map(x => `<td>${x === 'who' ? (s.who ? `<span class="who1">${pchip(s.who)}</span>` : '<span class="note">-</span>') : x === 'due' ? (s.due ? `<span class="note${!s.done && s.due < today() ? ' bad-t' : ''}">${fmt(s.due)}</span>` : '<span class="note">-</span>') : ''}</td>`).join('')}</tr>`).join('') : ''); }).join('')}</tbody></table></div>` : '<p class="note ldrop">여기로 끌어 놓으면 이 단계로 옮겨져요.</p>'}
     <button class="addt" data-a="new" data-stage="${k}">+ ${esc(n)}에 업무 추가</button></details>`; }).join('') + '<p class="note">업무를 끌어서 다른 단계에 놓으면 단계가 바뀌어요. 컨펌일은 시안 진행에서 컨펌수정으로 처음 넘어간 날, 완료는 완료한 날이에요.</p>';
 }
@@ -1646,10 +1668,10 @@ function renderDrawer() {
   $('#drawer').innerHTML = `<div class="scrim${same ? '' : ' anim'}" data-a="close"></div><aside class="drawer${same ? '' : ' anim'}" role="dialog" aria-modal="true" aria-label="업무 상세">
     <div class="srow" style="margin:0"><span class="crumb">${esc(t.dept ? dName(t.dept).replace('·', ' / ') : '부서 없음')} / ${SN[t.stage]}</span><span><button class="btn gh s" data-a="copylink">제목 복사</button><button class="x" data-a="close" aria-label="닫기">${ic('x')}</button></span></div>
     <div class="dhead">${tag(t.dept)}${fixes.length ? `<span class="pill bad">수정 ${fixes.length}회</span>` : '<span class="pill">수정 0회</span>'}</div><input class="title" id="dTitle" value="${esc(t.title)}" ${dis} aria-label="업무 이름">
-    ${ed ? '' : '<div class="banner w" style="margin-bottom:10px">다른 사람 업무라 읽기만 할 수 있어요. 댓글은 남길 수 있어요.</div>'}
+    ${ed ? '' : `<div class="banner w" style="margin-bottom:10px">${(t.assignees || []).length ? '다른 사람 업무라 읽기만 할 수 있어요. 댓글은 남길 수 있어요.' : `아직 담당자가 없는 업무예요. "내가 맡기"를 누르면 담당자가 되고 일정과 내용을 직접 정할 수 있어요. <button type="button" class="btn s pr" data-claim="${t.id}">내가 맡기</button>`}</div>`}
     <div class="seg" role="group" aria-label="진행 단계">${STAGES.map(([k, n]) => `<button class="st-${k}" data-stage-set="${k}" aria-pressed="${t.stage === k}" ${dis}><i></i>${n}</button>`).join('')}</div>
     <div class="kvs">
-      <div class="kv" style="grid-column:1/-1;align-items:start"><span style="padding-top:6px">담당자</span><div>${whoChips(t.assignees || [], 'drawer', ed)}${pickerHtml('drawer', t.assignees || [])}</div></div>
+      <div class="kv" style="grid-column:1/-1;align-items:start"><span style="padding-top:6px">담당자</span><div>${whoChips(t.assignees || [], 'drawer', ed)}${!ed && !(t.assignees || []).length ? `<button type="button" class="btn s so" data-claim="${t.id}" style="margin-top:6px">내가 맡기</button>` : ''}${pickerHtml('drawer', t.assignees || [])}</div></div>
       <div class="kv"><span>시작일</span><input class="f" type="date" id="dStart" value="${esc(t.start_date || '')}" ${dis} style="height:34px"></div>
       <div class="kv"><span>마감일</span><span style="display:flex;gap:6px;align-items:center"><input class="f" type="date" id="dDue" value="${esc(t.due || '')}" ${dis} style="height:34px">${late(t) ? `<span class="dt bad">${diff(t.due, today())}일 지남</span>` : ''}</span></div>
       <div class="kv"><span>우선순위</span><select class="f" id="dPri" ${dis} style="height:34px">${opts(PRI, t.pri)}</select></div>
@@ -1737,7 +1759,7 @@ function renderModal() {
   if (m.k === 'new') {
     const f = m.f || {};
     body = `<form id="newForm"><h2>새 업무</h2><p class="note">담당자는 처음엔 미지정이에요. 필요하면 "담당자 지정"으로 여러 명을 고를 수 있어요.</p>
-      <label class="l" for="nwT">업무 이름</label><div class="nwt"><input class="f" id="nwT" required value="${esc(f.title || '')}" placeholder="예: 1월 프로모션 배너"><button type="button" class="pdot lab${m.plan ? ' on' : ''}" data-nwplan="1" role="radio" aria-checked="${!!m.plan}"></button><span class="note">기획서 있음</span></div>
+      <label class="l" for="nwT">업무 이름</label><div class="nwt"><input class="f" id="nwT" required value="${esc(f.title || '')}" placeholder="예: 1월 프로모션 배너"><button type="button" class="pdot lab${m.plan ? ' on' : ''}" data-nwplan="1" role="radio" aria-checked="${!!m.plan}" title="기획서 있음·없음">${PDOC}</button><span class="note">기획서 있음</span></div>
       <div class="fields"><div><label class="l" for="nwK">업무 성격 (하위 업무 자동)</label><select class="f" id="nwK"><option value="">선택</option>${kindNames().map(k => `<option${k === f.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
       <div><label class="l" for="nwD">요청 부서</label><select class="f" id="nwD">${dOpts(f.dept)}</select></div>
       <div><label class="l" for="nwS">시작일</label><input class="f" type="date" id="nwS" value="${esc(f.start_date || '')}"></div>
