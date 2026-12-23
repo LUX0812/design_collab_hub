@@ -1666,7 +1666,9 @@ const FOLD_KEY = 'dfopen_v1'; // 12/23 LUX "다 펼쳐져 있어서 너무 길�
 const foldGet = () => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (_) { return {}; } };
 function foldDrawer() {
   const a = document.querySelector('#drawer aside.drawer'); if (!a) return;
-  const st = foldGet(), kids = [...a.children];
+  const st = foldGet(), kids = [...a.children], tk = S.open && T(S.open), nsub = ((tk && tk.subtasks) || []).length;
+  /* 12/23 LUX "메모랑 댓글은 기본 열어주고 하위업무는 있는 경우만": 처음 펼침 기본값. 직접 열고 닫은 건 기억한 대로 */
+  const defOpen = n => n === '메모' || n === '댓글' || (n === '하위 업무' && nsub > 0);
   let i = kids.findIndex(e => e.classList.contains('dfstart')); if (i < 0) return;
   while (i < kids.length) {
     const h = kids[i]; if (h.classList.contains('dend')) break;
@@ -1680,14 +1682,14 @@ function foldDrawer() {
     const body = document.createElement('div'); body.className = 'fbody'; sec.appendChild(body);
     i++;
     while (i < kids.length && !kids[i].classList.contains('h3') && !kids[i].classList.contains('dend')) { body.appendChild(kids[i]); i++; }
-    const shut = !st[name] && !(name === '하위 업무' && S.subFocus != null);
+    const shut = !(name in st ? !!st[name] : defOpen(name)) && !(name === '하위 업무' && S.subFocus != null);
     sec.classList.toggle('shut', shut); h.setAttribute('aria-expanded', String(!shut));
   }
 }
 function foldTog(h) {
   const sec = h.parentElement, shut = !sec.classList.contains('shut');
   sec.classList.toggle('shut', shut); h.setAttribute('aria-expanded', String(!shut));
-  const st = foldGet(); if (shut) delete st[sec.dataset.fold]; else st[sec.dataset.fold] = 1;
+  const st = foldGet(); st[sec.dataset.fold] = shut ? 0 : 1;
   try { localStorage.setItem(FOLD_KEY, JSON.stringify(st)); } catch (_) {}
 }
 document.addEventListener('click', e => {
