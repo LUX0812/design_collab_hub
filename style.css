@@ -980,3 +980,6 @@ img.emo{display:block;width:20px;height:20px;flex:none}
 .imnav{position:absolute;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:50%;border:0;background:rgba(24,24,27,.6);color:#fff;font-size:26px;line-height:1;display:grid;place-items:center;padding:0 0 3px}
 .imnav.l{left:10px}.imnav.r{right:10px}
 @media(max-width:720px){.igrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.imtools{margin-left:0;width:100%}.imq{flex:1 1 100%}.imtools .f{flex:1;min-width:0}.imbig img{max-height:64vh}}
+/* v34 첨부 아이콘 (업무 제목 뒤) */
+.clip{display:inline-flex;align-items:center;gap:1px;margin-left:5px;font-size:11px;font-weight:600;color:var(--meta);vertical-align:middle;white-space:nowrap;line-height:1}
+.clip .i{width:13px;height:13px;stroke-width:2}

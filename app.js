@@ -28,7 +28,7 @@ const ICON = {
   folder:'M3 6h6l2 2h10v11H3z', gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4',
   flag:'M5 21V4h11l-2 4 2 4H5', lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3', list:'M9 6h11M9 12h11M9 18h11M4.5 6h.5M4.5 12h.5M4.5 18h.5', link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
   plus:'M12 5v14M5 12h14', x:'M6 6l12 12M18 6L6 18', search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', check:'M5 12l5 5 9-10',
-  tl:'M4 6h10M8 12h12M6 18h8', repeat:'M4 9a7 7 0 0 1 12-3l3 3M20 15a7 7 0 0 1-12 3l-3-3M19 4v5h-5M5 20v-5h5'
+  clip:'M20.5 11.5l-8.4 8.4a5.2 5.2 0 0 1-7.4-7.4l8.7-8.7a3.5 3.5 0 0 1 4.9 4.9l-8.6 8.6a1.8 1.8 0 0 1-2.5-2.5l7.9-7.9', tl:'M4 6h10M8 12h12M6 18h8', repeat:'M4 9a7 7 0 0 1 12-3l3 3M20 15a7 7 0 0 1-12 3l-3-3M19 4v5h-5M5 20v-5h5'
 };
 const ic = (k, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 
@@ -584,7 +584,7 @@ function banner() {
 /* ================= 내 작업 ================= */
 function taskRow(t) {
   return `<div class="lrow" data-open="${t.id}"><button class="ck${t.stage === 'done' ? ' on' : ''}" data-done="${t.id}" aria-label="완료로 표시">${t.stage === 'done' ? ic('check') : ''}</button>
-    ${flag(t.pri)}<span class="t">${esc(t.title)}</span><span class="meta">${tag(t.dept)}${stChip(t.stage)}${dateChip(t, true)}</span></div>`;
+    ${flag(t.pri)}<span class="t">${esc(t.title)}${clip(t)}</span><span class="meta">${tag(t.dept)}${stChip(t.stage)}${dateChip(t, true)}</span></div>`;
 }
 function inbox() {
   const seen = new Set(D.activity_seen.filter(x => x.user_id === S.me).map(x => x.activity_id));
@@ -647,7 +647,7 @@ const brText = (x, b) => [
   `내 연차: 잔여 ${num1(b.aLeft)}일 / 총 ${num1(b.total)}일 · 사용 ${num1(b.aUsed)}일`,
   `이번 주 완료 ${x.wDone.length}건 (${fmt(x.mon)}~${fmt(x.wEnd)})`];
 function brAnswer(x, b, k) {
-  const list = l => l.slice(0, 3).map(t => `<button class="lnk" data-open="${t.id}">${esc(t.title)}</button>`).join(', ') + (l.length > 3 ? ` 외 ${l.length - 3}건` : '');
+  const list = l => l.slice(0, 3).map(t => `<button class="lnk" data-open="${t.id}">${esc(t.title)}${clip(t)}</button>`).join(', ') + (l.length > 3 ? ` 외 ${l.length - 3}건` : '');
   if (k === 'today') return x.todayL.length ? `오늘 마감 ${x.todayL.length}건이에요: ${list(x.todayL)}` : '오늘 마감인 업무는 없어요.';
   if (k === 'late') { const l = [...x.lateL, ...x.issueL.filter(t => !x.lateL.includes(t)), ...x.hold]; return l.length ? `지연 ${x.lateL.length}건 · 이슈 ${x.issueL.length}건 · 보류 ${x.hold.length}건이에요: ${list(l)}` : '지연·이슈·보류 업무는 없어요.'; }
   if (k === 'subs') return x.subs.length ? `남은 하위업무는 ${x.subs.length}개예요: ${esc(x.subs.slice(0, 5).join(', '))}${x.subs.length > 5 ? ` 외 ${x.subs.length - 5}개` : ''}` : '남은 하위업무가 없어요.';
@@ -666,7 +666,7 @@ function myTop() {
     <div class="myper" role="group" aria-label="기간">${perB.map(([k, n]) => `<button type="button" data-myper="${k}" aria-pressed="${x.per === k}">${n}</button>`).join('')}</div></div></div>`;
   const q = S.brq, ans = q ? brAnswer(x, b, q) : '';
   const brief = `<div class="panel mybr"><div class="mbh"><span class="mbi">${ic('list')}</span><div><h2>업무 브리핑 <span class="mbt">내 업무 맞춤</span></h2><p class="note">${fmtW(td)} · ${esc(me.name)}님 · 보드 데이터로 바로 계산해요</p></div></div>
-    <ul class="mbl"><li>먼저 챙길 일: ${x.care.slice(0, 2).map(t => `<button class="lnk" data-open="${t.id}">${esc(t.title)}</button> <span class="dtag${t.due && t.due < td ? ' late' : ''}">${dTag(t)}</span>`).join(', ') || '없어요'}</li>
+    <ul class="mbl"><li>먼저 챙길 일: ${x.care.slice(0, 2).map(t => `<button class="lnk" data-open="${t.id}">${esc(t.title)}${clip(t)}</button> <span class="dtag${t.due && t.due < td ? ' late' : ''}">${dTag(t)}</span>`).join(', ') || '없어요'}</li>
     <li>미완료 하위업무 ${x.subs.length}개${x.subs.length ? `: ${esc(x.subs.slice(0, 2).join(', '))}${x.subs.length > 2 ? ` 외 ${x.subs.length - 2}개` : ''}` : ''}</li>
     <li>내 연차: 잔여 ${num1(b.aLeft)}일 / 총 ${num1(b.total)}일 · 사용 ${num1(b.aUsed)}일</li>
     <li>이번 주 완료 ${x.wDone.length}건 (${fmt(x.mon)}~${fmt(x.wEnd)})</li></ul>
@@ -728,7 +728,7 @@ VIEWS.dash = () => {
   <div class="grid g2w">
     <div class="panel"><div class="ph"><h2>지연·이슈 업무</h2><span class="m">${lates.length}건 지연 · ${open.filter(t => t.block).length}건 지연 사유 있음${unassigned ? ` · 미배정 ${unassigned}건` : ''}</span><button class="btn gh a" data-kpi="late">전체 보기</button></div>
       <div class="scroll"><table><thead><tr><th>업무</th><th>담당</th><th>단계</th><th>지남</th><th>지연 사유</th></tr></thead><tbody>
-      ${issues.map(t => `<tr class="click" data-open="${t.id}"><td>${esc(t.title)}</td><td>${(t.assignees || []).length ? `<span class="chipx">${pchip(t.assignees[0])}${t.assignees.length > 1 ? `<span class="note">외 ${t.assignees.length - 1}</span>` : ''}</span>` : '<span class="pill bad">미배정</span>'}</td><td>${stChip(t.stage)}</td><td class="bad-t"><b>${late(t) ? 'D+' + diff(t.due, td) : t.stage === 'hold' ? '보류' : '-'}</b></td><td>${t.block ? esc(t.block) : late(t) ? `<button class="btn s so" data-ask="${t.id}">사유요청</button>` : '<span class="note">-</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="note">지연되거나 막힌 업무가 없어요.</td></tr>'}
+      ${issues.map(t => `<tr class="click" data-open="${t.id}"><td>${esc(t.title)}${clip(t)}</td><td>${(t.assignees || []).length ? `<span class="chipx">${pchip(t.assignees[0])}${t.assignees.length > 1 ? `<span class="note">외 ${t.assignees.length - 1}</span>` : ''}</span>` : '<span class="pill bad">미배정</span>'}</td><td>${stChip(t.stage)}</td><td class="bad-t"><b>${late(t) ? 'D+' + diff(t.due, td) : t.stage === 'hold' ? '보류' : '-'}</b></td><td>${t.block ? esc(t.block) : late(t) ? `<button class="btn s so" data-ask="${t.id}">사유요청</button>` : '<span class="note">-</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="note">지연되거나 막힌 업무가 없어요.</td></tr>'}
       </tbody></table></div></div>
     <div class="panel"><div class="ph"><h2>팀원별 업무</h2><span class="m">이번 주 진행 중 · 빗금은 휴가</span></div>
       ${wl.map(({ p, n, lv }) => `<div class="wl"><span class="n">${pchip(p.user_id, p.name)}</span><div class="track"><span class="f${n >= 6 ? ' hi' : ''}" style="width:${Math.min(100, n / 6 * 100)}%"></span>${lv.map((x, i) => x ? `<span class="h" style="left:${i * 20}%"></span>` : '').join('')}</div><span class="c${n >= 6 ? ' hi' : ''}">${n}건</span></div>`).join('')}
@@ -800,7 +800,7 @@ function card(t) {
   const w = !has('warn') ? '' : c >= 3 ? `<span class="warnt">컨펌 ${c}일째</span>` : t.rework && !has('rw') ? `<span class="warnt m">수정 ${t.rework}회</span>` : late(t) ? `<span class="warnt">${diff(t.due, today())}일 지남</span>` : '';
   const top = (has('dept') ? tag(t.dept) : '') + w;
   const bot = (has('who') ? ((t.assignees || []).length ? avs(t.assignees) : '<span class="pill bad">미배정</span>') : '') + (has('start') && t.start_date ? `<span class="dt">시작 ${fmt(t.start_date)}</span>` : '') + (has('due') ? dateChip(t) : '') + (has('rw') ? `<span class="pill${t.rework ? ' bad' : ''}">수정 ${t.rework || 0}회</span>` : '') + (has('pri') ? flag(t.pri) : '');
-  return `<div class="card" draggable="${canEdit(t)}" data-open="${t.id}" data-drag="${t.id}">${top ? `<div class="row">${top}</div>` : ''}<div class="t">${has('plan') ? planDot(t) : ''}${esc(t.title)}</div>${has('sub') && sub.length ? subProg(t) : ''}
+  return `<div class="card" draggable="${canEdit(t)}" data-open="${t.id}" data-drag="${t.id}">${top ? `<div class="row">${top}</div>` : ''}<div class="t">${has('plan') ? planDot(t) : ''}${esc(t.title)}${clip(t)}</div>${has('sub') && sub.length ? subProg(t) : ''}
     ${bot ? `<div class="row">${bot}</div>` : ''}</div>`;
 }
 function viewPlusB() {
@@ -860,7 +860,7 @@ function listView() {
     return `<details class="panel lgrp st-${k}" data-col="${k}" ${c.length && k !== 'done' && k !== 'hold' ? 'open' : ''}><summary class="ph" style="cursor:pointer;margin:0">${stChip(k)}<span class="m">${c.length}건</span></summary>
     ${c.length ? `<div class="scroll lsc" style="margin-top:8px"><table class="ltbl" style="min-width:${lmw}px">${cg}<tbody>
     ${c.map(t => { const sb = t.subtasks || [], ox = !!(S.lx && S.lx[t.id]);
-      return `<tr class="click" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${planDot(t)}<b>${esc(t.title)}</b>${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
+      return `<tr class="click" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${planDot(t)}<b>${esc(t.title)}</b>${clip(t)}${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
       + (ox ? sb.map((s, i) => `<tr class="click lsub${s.done ? ' done' : ''}" data-open="${t.id}" data-subfocus="${i}"><td><span class="lsi"><button type="button" class="ck${s.done ? ' on' : ''}" data-lsdone="${t.id}|${i}" ${canEdit(t) ? '' : 'disabled'} aria-label="하위 업무 완료">${s.done ? ic('check') : ''}</button><span class="lst">${esc(s.t || '')}</span></span></td>${cols.map(x => `<td>${x === 'who' ? (s.who ? `<span class="who1">${pchip(s.who)}</span>` : '<span class="note">-</span>') : x === 'due' ? (s.due ? `<span class="note${!s.done && s.due < today() ? ' bad-t' : ''}">${fmt(s.due)}</span>` : '<span class="note">-</span>') : ''}</td>`).join('')}</tr>`).join('') : ''); }).join('')}</tbody></table></div>` : '<p class="note ldrop">여기로 끌어 놓으면 이 단계로 옮겨져요.</p>'}
     <button class="addt" data-a="new" data-stage="${k}">+ ${esc(n)}에 업무 추가</button></details>`; }).join('') + '<p class="note">업무를 끌어서 다른 단계에 놓으면 단계가 바뀌어요. 컨펌일은 시안 진행에서 컨펌수정으로 처음 넘어간 날, 완료는 완료한 날이에요.</p>';
 }
@@ -879,7 +879,7 @@ function timeline() {
     return `<div style="position:relative">${hatch ? `<div style="position:absolute;left:220px;top:0;height:${h}px;width:${W}px" class="tlhatch">${hatch}</div>` : ''}
       <div class="tlrow p"><span class="nm">${uidv ? av(uidv) : ''}${esc(name)}<span class="c">${list.length}건</span></span><span class="days" style="width:${W}px"></span></div>
       ${list.map(t => { const sp = tSpan(t), s = sp.s, e = sp.e, a = s < start ? start : s, b = e > end ? end : e, vis = e >= start && s <= end, pg = tPct(t, s, e);
-        return `<div class="tlrow"><span class="nm" title="${esc(t.title)}">${esc(t.title)}</span><span class="days" style="width:${W}px">${vis ? `<span class="bar prog st-${t.stage}" data-open="${t.id}" style="left:${x(a)}px;width:${Math.max(dw, (diff(a, b) + 1) * dw - 4)}px;--pg:${Math.max(0, Math.min(100, Math.round((pg / 100 * (diff(s, e) + 1) - diff(s, a)) / (diff(a, b) + 1) * 100)))}%" title="${esc(t.title)} · ${fmt(s)}~${fmt(e)} · ${SN[t.stage]}${t.stage === 'done' ? '' : ' · 진행 ' + pg + '%'}">${esc(t.title)}</span>` : ''}${late(t) && t.due >= start && t.due < td ? `<span class="late" style="left:${x(t.due) + dw}px;width:${Math.max(0, diff(t.due, td) * dw - dw / 2)}px"></span>` : ''}</span></div>`; }).join('')}</div>`;
+        return `<div class="tlrow"><span class="nm" title="${esc(t.title)}">${esc(t.title)}${clip(t)}</span><span class="days" style="width:${W}px">${vis ? `<span class="bar prog st-${t.stage}" data-open="${t.id}" style="left:${x(a)}px;width:${Math.max(dw, (diff(a, b) + 1) * dw - 4)}px;--pg:${Math.max(0, Math.min(100, Math.round((pg / 100 * (diff(s, e) + 1) - diff(s, a)) / (diff(a, b) + 1) * 100)))}%" title="${esc(t.title)} · ${fmt(s)}~${fmt(e)} · ${SN[t.stage]}${t.stage === 'done' ? '' : ' · 진행 ' + pg + '%'}">${esc(t.title)}</span>` : ''}${late(t) && t.due >= start && t.due < td ? `<span class="late" style="left:${x(t.due) + dw}px;width:${Math.max(0, diff(t.due, td) * dw - dw / 2)}px"></span>` : ''}</span></div>`; }).join('')}</div>`;
   };
   const open = D.tasks.filter(t => t.due && inYr(t) && (OPEN(t.stage) || (t.done_at || '') >= start) && (!S.q || t.title.includes(S.q)));
   const groups = people().map(p => [p.user_id, p.name, open.filter(t => (t.assignees || []).includes(p.user_id))]).filter(g => g[2].length);
@@ -975,11 +975,11 @@ VIEWS.review = () => {
   const can = t => isLeader() || t.confirmer === S.me;
   return `<div class="banner">컨펌수정 단계 업무의 최신 시안을 모아 보고 바로 통과·수정 요청을 남겨요. 수정 요청은 항목·한 줄 내용과 함께 수정 회차에 쌓여요.</div>
   <div class="panel"><div class="ph"><h2>컨펌 기다리는 시안</h2><span class="m">${wait.length}건 · 오래 기다린 순</span></div>
-  ${wait.map(t => { const v = lastV(t), c = confirmDays(t); return `<div class="ri" style="box-shadow:none;border:1px solid var(--line)"><div><div class="h">${tag(t.dept)}<b class="click" data-open="${t.id}" style="cursor:pointer">${esc(t.title)}</b>${c >= 3 ? `<span class="pill bad">${c}일째</span>` : `<span class="pill">${c}일째</span>`}${t.rework ? `<span class="pill">수정 ${t.rework}회</span>` : ''}</div>
+  ${wait.map(t => { const v = lastV(t), c = confirmDays(t); return `<div class="ri" style="box-shadow:none;border:1px solid var(--line)"><div><div class="h">${tag(t.dept)}<b class="click" data-open="${t.id}" style="cursor:pointer">${esc(t.title)}</b>${clip(t)}${c >= 3 ? `<span class="pill bad">${c}일째</span>` : `<span class="pill">${c}일째</span>`}${t.rework ? `<span class="pill">수정 ${t.rework}회</span>` : ''}</div>
     <div class="note" style="margin:4px 0">담당 ${(t.assignees || []).map(i => esc(M(i).name)).join(', ') || '미배정'} · 컨펌자 ${t.confirmer ? esc(M(t.confirmer).name) : '미정'}</div>
     ${v ? `<div>${isUrl(v.u) ? `<a href="${esc(v.u)}" target="_blank" rel="noopener">${ic('link')} v${v.n} 시안 열기</a>` : `<b>v${v.n}</b>`}${v.note ? ` <span class="note">· ${esc(v.note)}</span>` : ''}</div>` : '<span class="note">올린 시안 버전이 없어요. 업무 상세에서 시안 링크를 버전으로 올려 주세요.</span>'}</div>
     <div class="a">${can(t) ? `<button class="btn s pr" data-pass="${t.id}|mo">통과 · 후속(MO)</button><button class="btn s so" data-pass="${t.id}|done">통과 · 완료</button><button class="btn s dg" data-fix="${t.id}">수정 요청</button>` : `<span class="note">컨펌자·팀장·파트장이 결정해요</span>`}</div></div>`; }).join('') || '<p class="note">컨펌 기다리는 업무가 없어요.</p>'}</div>
-  <div class="panel"><div class="ph"><h2>수정 중</h2><span class="m">${fixing.length}건</span></div>${fixing.map(t => { const v = lastV(t); return `<div class="srow click" data-open="${t.id}" style="cursor:pointer"><span><b>${esc(t.title)}</b> <span class="note">수정 ${t.rework || 0}회</span></span><span class="note">${v && v.fb ? '수정 요청: ' + esc(v.fb) : ''}</span></div>`; }).join('') || '<p class="note">없어요.</p>'}<p class="note">담당자가 고친 시안을 새 버전으로 올리면 다시 "컨펌 기다리는 시안"으로 올라와요.</p></div>`;
+  <div class="panel"><div class="ph"><h2>수정 중</h2><span class="m">${fixing.length}건</span></div>${fixing.map(t => { const v = lastV(t); return `<div class="srow click" data-open="${t.id}" style="cursor:pointer"><span><b>${esc(t.title)}</b>${clip(t)} <span class="note">수정 ${t.rework || 0}회</span></span><span class="note">${v && v.fb ? '수정 요청: ' + esc(v.fb) : ''}</span></div>`; }).join('') || '<p class="note">없어요.</p>'}<p class="note">담당자가 고친 시안을 새 버전으로 올리면 다시 "컨펌 기다리는 시안"으로 올라와요.</p></div>`;
 };
 
 /* ================= 휴가 · 야근 ================= */
@@ -1156,12 +1156,12 @@ const curRoom = () => { const l = rooms(); return l.find(r => r.id === S.room) |
 /* 업무 카드: 업무 표에서 지금 값을 읽어 보여요 (업무명·담당·마감·단계). 평가 자료는 담지 않아요 */
 const mtCard = id => { const t = T(id); if (!t) return '<div class="mtc gone">지워졌거나 볼 수 없는 업무예요</div>';
   const who = t.assignees || [];
-  return `<button type="button" class="mtc" data-open="${t.id}" title="업무 상세 열기"><span class="mtt">${tag(t.dept)}<b>${esc(t.title)}</b></span><span class="mtm2">${stChip(t.stage)}${who.length ? (who.length === 1 ? pchip(who[0]) : avs(who)) : '<span class="pill bad">미배정</span>'}${dateChip(t)}</span></button>`; };
+  return `<button type="button" class="mtc" data-open="${t.id}" title="업무 상세 열기"><span class="mtt">${tag(t.dept)}<b>${esc(t.title)}</b>${clip(t)}</span><span class="mtm2">${stChip(t.stage)}${who.length ? (who.length === 1 ? pchip(who[0]) : avs(who)) : '<span class="pill bad">미배정</span>'}${dateChip(t)}</span></button>`; };
 function mtPick() {
   const q = (S.mtq || '').trim().toLowerCase(), all = D.tasks.filter(t => !q || (t.title + ' ' + dName(t.dept) + ' ' + (t.assignees || []).map(i => M(i).name).join(' ')).toLowerCase().includes(q));
   const l = all.sort((a, b) => (OPEN(b.stage) - OPEN(a.stage)) || String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 30);
   return `<div class="picker pop mtpop" role="dialog" aria-label="업무 불러오기"><input class="f" id="mtq" placeholder="업무 이름·부서·담당자로 찾기" value="${esc(S.mtq || '')}" autocomplete="off">
-    <div class="mtl">${l.map(t => `<button type="button" class="mtli" data-mtpick="${t.id}">${stChip(t.stage)}<span class="mtn">${esc(t.title)}</span><span class="note">${esc(dName(t.dept))}</span></button>`).join('') || '<p class="note">찾는 업무가 없어요.</p>'}</div>
+    <div class="mtl">${l.map(t => `<button type="button" class="mtli" data-mtpick="${t.id}">${stChip(t.stage)}<span class="mtn">${esc(t.title)}${clip(t)}</span><span class="note">${esc(dName(t.dept))}</span></button>`).join('') || '<p class="note">찾는 업무가 없어요.</p>'}</div>
     <div class="mact" style="margin-top:8px"><button type="button" class="btn s" data-a="mtclose">닫기</button></div></div>`;
 }
 const roomPeople = r => uniq([r.created_by, ...(r.members || [])]);
@@ -1318,6 +1318,10 @@ const fsz = b => b < IMG_MB ? Math.max(1, Math.round(b / 1024)) + 'KB' : (Math.r
 const taskUsed = id => imgRows().filter(x => x.task_id === id).reduce((s, x) => s + (Number(x.size) || 0), 0);
 const taskImgs = id => imgRows().filter(x => x.task_id === id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
 const canImgDel = x => isLeader() || x.created_by === S.me || (!!x.task_id && (T(x.task_id) || {}).created_by === S.me);
+/* v34 (12/23 LUX "업무 제목뒤에 첨부파일 등록된거는 첨부 아이콘으로 표시"): 제목 뒤 클립 + 장수 */
+let icRef = null, icMap = {};
+const imgCount = id => { const l = imgRows(); if (l !== icRef) { icRef = l; icMap = {}; l.forEach(x => { if (x.task_id) icMap[x.task_id] = (icMap[x.task_id] || 0) + 1; }); } return icMap[id] || 0; };
+const clip = t => { const n = t && imgOn() ? imgCount(t.id) : 0; return n ? `<span class="clip" title="첨부 이미지 ${n}장" aria-label="첨부 이미지 ${n}장">${ic('clip')}${n}</span>` : ''; };
 const imgTask = x => (x.task_id && T(x.task_id)) || null;
 const imgTitle = x => (imgTask(x) || {}).title || x.task_title || '(이름 없는 업무)';
 const ymd = iso => { const d = new Date(iso); return `${String(d.getFullYear()).slice(2)}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`; };
@@ -1608,10 +1612,11 @@ function renderModal() {
       <label class="l" for="nwT">업무 이름</label><div class="nwt"><input class="f" id="nwT" required value="${esc(f.title || '')}" placeholder="예: 1월 프로모션 배너"><button type="button" class="pdot lab${m.plan ? ' on' : ''}" data-nwplan="1" role="radio" aria-checked="${!!m.plan}"></button><span class="note">기획서 있음</span></div>
       <div class="fields"><div><label class="l" for="nwK">업무 성격 (하위 업무 자동)</label><select class="f" id="nwK"><option value="">선택</option>${kindNames().map(k => `<option${k === f.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
       <div><label class="l" for="nwD">요청 부서</label><select class="f" id="nwD">${dOpts(f.dept)}</select></div>
+      <div><label class="l" for="nwS">시작일</label><input class="f" type="date" id="nwS" value="${esc(f.start_date || '')}"></div>
+      <div><label class="l" for="nwE">마감일</label><input class="f" type="date" id="nwE" value="${esc(f.due || '')}"></div>
       <div><label class="l" for="nwP">우선순위</label><select class="f" id="nwP">${opts(PRI, f.pri || 'normal')}</select></div>
       ${needConf(f.kind) ? (topRank(m.who, S.me) >= 4 ? '<div><label class="l">컨펌자</label><p class="note" style="margin-top:10px">팀장 본인 업무라 컨펌 없이 자동 통과돼요.</p></div>' : `<div><label class="l" for="nwC">컨펌자</label><select class="f" id="nwC"><option value="">선택</option>${confOpts(m.who, S.me).map(p => `<option value="${esc(p.user_id)}"${p.user_id === f.confirmer ? ' selected' : ''}>${esc(p.name)} (${rank(p.user_id) === 3 ? '팀장' : '파트장'})</option>`).join('')}</select></div>`) : ''}
-      <div><label class="l" for="nwS">시작일</label><input class="f" type="date" id="nwS" value="${esc(f.start_date || '')}"></div>
-      <div><label class="l" for="nwE">마감일</label><input class="f" type="date" id="nwE" value="${esc(f.due || '')}"></div></div>
+</div>
       <label class="l">담당자</label>${whoChips(m.who || [], 'new', true)}${pickerHtml('new', m.who || [])}
       <label class="l" for="nwL">시안 링크 (선택)</label><input class="f" id="nwL" value="${esc(f.link || '')}" placeholder="피그마·드라이브·사내 서버 경로를 붙여 두세요">
       <div class="mact"><button type="button" class="btn" data-a="mclose">닫기</button><button class="btn pr">만들기</button></div></form>`;
