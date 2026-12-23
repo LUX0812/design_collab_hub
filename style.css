@@ -382,7 +382,7 @@ details.cardx[open]>summary .sx{display:none}
 .fixlog .fn{flex:none;font-size:13px;font-weight:400;color:var(--bad);min-width:30px}
 .fixlog .fb{flex:1;min-width:0;font-size:13px;font-weight:400;line-height:1.5}
 .tlog{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto}
-.tlog li{font-size:13px;font-weight:400;padding:6px 2px;border-top:1px solid var(--line);line-height:1.5}
+.tlog li{font-size:13px;font-weight:400;padding:5px 2px;border-top:0;line-height:1.5} /* v61 줄마다 선 없앰 (12/24 LUX) */
 .tlog li:first-child{border-top:0}.tlog b{font-weight:600}
 .fixlog .x{flex:none;border:0;background:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:var(--meta);padding:0}
 .fixlog .x:hover{background:var(--sunk);color:var(--bad)}
@@ -1131,5 +1131,20 @@ tr.moff td{opacity:.62}tr.moff .pill{white-space:nowrap;margin-left:6px}
 .prow{padding:10px 0;border-top:1px solid var(--line)}
 .prh{display:flex;gap:8px;align-items:baseline;margin-bottom:6px}
 .pchips{display:flex;flex-wrap:wrap;gap:6px}
-/* v60 업무 단계 칩: 고른 칩 테두리 2px (12/24 LUX "업무단계 활성 테두리 라인 2px") */
-.seg [data-stage-set][aria-pressed=true]{border-width:2px;padding:0 11px;box-shadow:none}
+/* v61 업무 단계 칩: 고른 칩 테두리 1px, 안쪽 선 없음 (12/24 LUX "1px로 해주고") */
+.seg [data-stage-set][aria-pressed=true]{border-width:1px;padding:0 12px;box-shadow:none}
+/* v61 파트 칸 안 편집 */
+.pedit{margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.pedit .h3:first-child{margin-top:0}
+/* v61 파트 편집 한 줄 표 */
+.dct{display:grid;gap:0}
+.dctr{display:grid;grid-template-columns:78px 110px minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) 32px;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line2)}
+.dctr.dcth{border-top:0;padding-top:0;font-size:12px}
+.dctr .f{height:32px;padding:0 8px;font-size:13px}
+.dsubc,.dcw{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}
+.dschip{display:inline-flex;align-items:center;height:26px;border:1px solid var(--line);border-radius:999px;padding:0 4px 0 8px;background:var(--card)}
+.dschip input{border:0;background:transparent;font:inherit;font-size:12px;width:auto;min-width:2em;padding:0;outline:none;color:var(--t1)}
+.dschip button{border:0;background:none;color:var(--sub);font-size:14px;line-height:1;padding:0 2px;cursor:pointer}
+.dadd{width:26px;height:26px;border-radius:999px;border:1px dashed var(--line);background:none;color:var(--p6);font-weight:700;cursor:pointer;line-height:1}
+.dcw .pop{position:absolute;z-index:20}
+@media (max-width:760px){.dctr{grid-template-columns:70px 1fr 32px}.dctr .dsubc,.dctr .dcw{grid-column:1/-1}}

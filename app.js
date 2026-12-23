@@ -1339,11 +1339,11 @@ function partPanel() {
     <label class="l">파트별 요청 부서</label>
     <ul class="tsdesc">
       <li><b>사이트 고르기</b> 파트가 주로 받는 사이트를 눌러 골라요. 아무것도 안 고르면 모든 사이트가 나와요.</li>
-      <li><b>편집</b> 사이트 추가, 이름·색, 하위 부서, 담당자·업무 대체자를 파트마다 고쳐요. 끌어서 순서도 바꿔요.</li>
+      <li><b>편집</b> 누르면 이 칸 안에서 바로 사이트 추가, 이름·색, 하위 부서, 담당자·업무 대체자를 고쳐요. X는 이 파트에서만 빼요.</li>
       <li><b>업무 지원</b> 다른 파트 일을 할 때는 요청 부서 목록 아래 "다른 파트 부서"에서 골라요.</li>
     </ul>
-    ${spaces().map(x => { const ps = partSites(x.id) || [], n = partPeople(x.id).length, mine = ps.length ? tr.filter(t => ps.includes(t.n)) : tr; return `<div class="prow"><div class="prh"><b>${esc(x.name)}</b><span class="note">${n}명${ps.length ? ` · 사이트 ${ps.length}개` : ' · 모든 사이트'}</span><button type="button" class="btn s so" data-a="deptedit" data-dpart="${esc(x.id)}" style="margin-left:auto">사이트·하위 부서·담당자 편집</button></div><div class="pchips">${tr.map(t => `<button type="button" class="fc" data-psite="${esc(x.id + '|' + t.n)}" aria-pressed="${ps.includes(t.n)}">${esc(t.n)}</button>`).join('')}</div>
-      <div class="dsum" style="margin-top:8px"><div class="dsumr dsumh note"><span></span><span>사이트</span><span>하위 부서</span><span>담당자</span><span>업무 대체자</span></div>${mine.map(s0 => { const xi = dInfo(s0.n); return `<div class="dsumr" draggable="true" data-rd="d|${esc(s0.n)}" title="끌어서 순서 바꾸기"><span class="dgrip" aria-hidden="true">⋮⋮</span><span>${tag(s0.n)}</span><span>${s0.subs.length ? `<span class="dsubs">${s0.subs.map(b => esc(b)).join(' · ')}</span>` : '<span class="note">-</span>'}</span><span>${dAvs(dOwners(xi))}</span><span>${dAvs(dBacks(xi))}</span></div>`; }).join('') || '<p class="note">사이트가 없어요.</p>'}</div></div>`; }).join('')}
+    ${spaces().map(x => { const ed = S.modal && S.modal.k === 'depts' && S.modal.part === x.id, ps = partSites(x.id) || [], n = partPeople(x.id).length, mine = ps.length ? tr.filter(t => ps.includes(t.n)) : tr; return `<div class="prow"><div class="prh"><b>${esc(x.name)}</b><span class="note">${n}명${ps.length ? ` · 사이트 ${ps.length}개` : ' · 모든 사이트'}</span>${ed ? '' : `<button type="button" class="btn s so" data-a="deptedit" data-dpart="${esc(x.id)}" style="margin-left:auto">편집</button>`}</div>${ed ? `<div class="pedit">${deptCompact(S.modal)}</div>` : `<div class="pchips">${tr.map(t => `<button type="button" class="fc" data-psite="${esc(x.id + '|' + t.n)}" aria-pressed="${ps.includes(t.n)}">${esc(t.n)}</button>`).join('')}</div>
+      <div class="dsum" style="margin-top:8px"><div class="dsumr dsumh note"><span></span><span>사이트</span><span>하위 부서</span><span>담당자</span><span>업무 대체자</span></div>${mine.map(s0 => { const xi = dInfo(s0.n); return `<div class="dsumr" draggable="true" data-rd="d|${esc(s0.n)}" title="끌어서 순서 바꾸기"><span class="dgrip" aria-hidden="true">⋮⋮</span><span>${tag(s0.n)}</span><span>${s0.subs.length ? `<span class="dsubs">${s0.subs.map(b => esc(b)).join(' · ')}</span>` : '<span class="note">-</span>'}</span><span>${dAvs(dOwners(xi))}</span><span>${dAvs(dBacks(xi))}</span></div>`; }).join('') || '<p class="note">사이트가 없어요.</p>'}</div>`}</div>`; }).join('')}
   </div>`;
 }
 VIEWS.team = () => {
@@ -1372,7 +1372,7 @@ VIEWS.team = () => {
   ${own && multiPart() ? partPanel() : ''}
   <form class="panel" id="setForm"><div class="ph"><h2>팀 정보</h2></div>
     <div class="sblk"><label class="l" for="sN">팀 이름</label><input class="f" id="sN" value="${esc(st.team_name)}"><p class="note">왼쪽 메뉴 맨 위와 알림에 보이는 이름이에요.</p></div>
-    ${multiPart() ? `<div class="sblk"><span class="l">요청 부서·업무 칩</span><p class="note">요청 부서는 위 "파트" 칸에서 파트마다 편집해요. 업무 칩(업무 성격)은 여기서 고쳐요.</p><button type="button" class="btn s so" data-a="deptedit">업무 칩 편집</button></div>
+    ${multiPart() ? `<div class="sblk"><span class="l">요청 부서·업무 칩</span><p class="note">요청 부서는 위 "파트" 칸에서 파트마다 편집해요. 업무 칩(업무 성격)과, 사이트를 모든 파트에서 완전히 지우는 건 여기서 해요.</p><button type="button" class="btn s so" data-a="deptedit">업무 칩·전체 사이트 편집</button></div>
 ` : `    <div class="sblk dsec"><div class="dsech"><span class="l">요청 부서</span><span class="note">업무를 맡긴 사이트·부서 목록이에요. 줄을 끌어서 순서를 바꿔요</span><button type="button" class="btn s so" data-a="deptedit">사이트·하위 부서 편집</button></div>
     <div class="dsum"><div class="dsumr dsumh note"><span></span><span>사이트</span><span>하위 부서</span><span>담당자</span><span>업무 대체자</span></div>
     ${dTree().map(s => { const x = dInfo(s.n); return `<div class="dsumr" draggable="true" data-rd="d|${esc(s.n)}" title="끌어서 순서 바꾸기"><span class="dgrip" aria-hidden="true">⋮⋮</span><span>${tag(s.n)}</span><span>${s.subs.length ? `<span class="dsubs">${s.subs.map(b => esc(b)).join(' · ')}</span>` : '<span class="note">-</span>'}</span><span>${dAvs(dOwners(x))}</span><span>${dAvs(dBacks(x))}</span></div>`; }).join('') || '<p class="note">요청 부서가 없어요.</p>'}</div></div>`}
@@ -1852,8 +1852,39 @@ document.addEventListener('keydown', e => {
 });
 
 /* ================= 모달 ================= */
+/* v61 파트 칸 안 편집: 한 줄에 사이트 하나 (12/24 LUX "여기서 편집하는 화면이 불편해") */
+function deptCompact(m) {
+  const ppl = people(), pshow = x => !m.ps || !x.old || m.ps.includes(x.old);
+  const who = (x, i, w, lb) => { const sel = (w === 'b' ? x.backups : x.owners) || [], k = i + '|' + w;
+    return `<span class="pkin dcw">${sel.map(u => `<span title="${esc(M(u).name)}">${av(u, 's')}</span>`).join('')}<button type="button" class="dadd" data-dpop="${k}" aria-expanded="${m.dpop === k}" aria-label="${esc(x.n)} ${lb} 고르기" title="${lb} 고르기">+</button>${m.dpop === k ? `<div class="picker pop" role="group" aria-label="${esc(x.n)} ${lb} 고르기"><div class="note" style="margin-bottom:8px">${lb}를 모두 골라 주세요 (여러 명 가능)</div><div class="pkgrid">${ppl.map(p => `<button type="button" class="pkc" data-dop="${i}|${w}|${esc(p.user_id)}" aria-pressed="${sel.includes(p.user_id)}">${av(p.user_id, 's')}<span class="wn">${esc(p.name)}</span></button>`).join('')}</div><div class="mact" style="margin-top:10px"><button type="button" class="btn s pr" data-dpop="">완료</button></div></div>` : ''}</span>`; };
+  return `<div class="dct"><div class="dctr dcth note"><span>색</span><span>사이트</span><span>하위 부서</span><span>담당자</span><span>업무 대체자</span><span></span></div>
+    ${m.dl.map((x, i) => !pshow(x) ? '' : `<div class="dctr"><select class="f dcol" data-dc="${i}" aria-label="${esc(x.n)} 색">${TAGC.map(([c, n]) => `<option value="${c}"${(x.c || DEPTC[x.n] || 'gy') === c ? ' selected' : ''}>${n}</option>`).join('')}</select><input class="f dcn" data-dn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="사이트 이름">
+      <span class="dsubc">${x.subs.map((b, j) => `<span class="dschip"><input data-dsn="${i}.${j}" maxlength="20" value="${esc(b.n)}" size="${Math.max(3, (b.n || '').length + 1)}" placeholder="이름" aria-label="${esc(x.n)} 하위 부서"><button type="button" data-dsdel="${i}.${j}" aria-label="${esc(b.n || '하위 부서')} 지우기">×</button></span>`).join('')}<button type="button" class="dadd" data-dsadd="${i}" aria-label="${esc(x.n)} 하위 부서 추가" title="하위 부서 추가">+</button></span>
+      ${who(x, i, 'o', '담당자')}${who(x, i, 'b', '업무 대체자')}<button type="button" class="btn s gh" data-ddel="${i}" aria-label="${esc(x.n)} ${x.old ? '이 파트에서 빼기' : '지우기'}" title="${x.old ? '이 파트에서만 빼요. 사이트는 남아요' : '지우기'}">${ic('x')}</button></div>`).join('')}</div>
+    <div class="addrow" style="margin-top:8px"><input class="f" id="dNew" maxlength="20" placeholder="사이트 이름 (있는 사이트를 적으면 이 파트에 다시 넣어요)"><button type="button" class="btn" data-a="dadd">추가</button></div>
+    <p class="note">이름을 바꾸면 그 이름이 붙은 업무도 새 이름으로 옮겨져요. X는 이 파트에서만 빼요.</p>
+    <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="dsave">저장</button></div>`;
+}
+function deptBody(m, inline) {
+  let body = '';
+    const ppl = people(), opt = (v, none) => `<option value="">${none}</option>` + ppl.map(p => `<option value="${esc(p.user_id)}"${p.user_id === v ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+    const pshow = x => !m.part || !m.ps || !x.old || m.ps.includes(x.old);
+    body = `<h2>${m.part ? esc(spName(m.part)) + ' 요청 부서 편집' : '요청 부서·업무 칩 편집'}</h2>${m.part ? '<p class="note">이 파트가 받는 사이트의 이름·색·담당자·업무 대체자·하위 부서를 고쳐요. 새로 추가한 사이트는 이 파트에 들어가요. 사이트 옆 X는 이 파트에서만 빼고, 사이트 자체는 남겨요.</p>' : ''}<p class="note">이름을 바꾸면 그 이름이 붙은 업무도 새 이름으로 옮겨져요. 지운 사이트·하위 부서·칩이 붙은 업무는 이름을 그대로 두고 회색으로 보여요.</p>
+    <h3 class="h3">요청 사이트 (1차 분류)</h3><p class="note">담당자와 업무 대체자는 사이트마다 정하고, 하위 부서는 사이트를 따라가요.</p><div class="drow drow2 note"><span>사이트 이름</span><span>색</span><span></span></div>
+    ${m.dl.map((x, i) => !pshow(x) ? '' : `<div class="dsite"><div class="drow drow2"><input class="f" data-dn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="사이트 이름"><select class="f" data-dc="${i}" aria-label="색">${TAGC.map(([c, n]) => `<option value="${c}"${(x.c || DEPTC[x.n] || 'gy') === c ? ' selected' : ''}>${n}</option>`).join('')}</select><button type="button" class="btn s gh" data-ddel="${i}" aria-label="${esc(x.n)} ${m.part && x.old ? '이 파트에서 빼기' : '지우기'}" title="${m.part && x.old ? '이 파트에서만 빼요. 사이트는 남아요' : '지우기'}">${ic('x')}</button></div>
+      ${[['o', '담당자', x.owners || []], ['b', '업무 대체자', x.backups || []]].map(([w, lb, sel]) => `<div class="downs"><span class="note dol">${lb}</span><span class="dchips">${sel.map(u => pchip(u)).join('') || '<span class="note">없음</span>'}</span><span class="pkin"><button type="button" class="btn s so" data-dpop="${i}|${w}" aria-expanded="${m.dpop === i + '|' + w}">${sel.length ? '+ 추가·변경' : '+ 고르기'}</button>${m.dpop === i + '|' + w ? `<div class="picker pop" role="group" aria-label="${esc(x.n)} ${lb} 고르기"><div class="note" style="margin-bottom:8px">${lb}를 모두 골라 주세요 (여러 명 가능)</div><div class="pkgrid">${ppl.map(p => `<button type="button" class="pkc" data-dop="${i}|${w}|${esc(p.user_id)}" aria-pressed="${sel.includes(p.user_id)}">${av(p.user_id, 's')}<span class="wn">${esc(p.name)}</span></button>`).join('')}</div><div class="mact" style="margin-top:10px"><button type="button" class="btn s pr" data-dpop="">완료</button></div></div>` : ''}</span></div>`).join('')}
+      <div class="dsubl">${x.subs.map((b, j) => `<span class="dsub"><input class="f" data-dsn="${i}.${j}" maxlength="20" value="${esc(b.n)}" placeholder="하위 부서 이름" aria-label="${esc(x.n)} 하위 부서 이름"><button type="button" class="btn s gh" data-dsdel="${i}.${j}" aria-label="${esc(b.n || '하위 부서')} 지우기">${ic('x')}</button></span>`).join('')}<button type="button" class="btn s gh" data-dsadd="${i}">${ic('plus')}하위 부서</button></div></div>`).join('')}
+    <div class="addrow" style="margin-top:8px"><input class="f" id="dNew" maxlength="20" placeholder="${m.part ? '사이트 이름 (있는 사이트를 적으면 이 파트에 다시 넣어요)' : '새 사이트 이름'}"><button type="button" class="btn" data-a="dadd">추가</button></div>
+    ${m.part ? '' : `<h3 class="h3" style="margin-top:16px">업무 칩</h3><p class="note">새 업무를 만들 때 고르는 업무 성격이에요. "PC·모바일"을 켜면 PC시안과 모바일 시안 하위 업무가 자동으로 생겨요.</p>
+    ${m.kl.map((x, i) => `<div class="krow"><input class="f" data-kn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="칩 이름"><label class="note"><input type="checkbox" class="tg" data-kp="${i}"${x.pcmo ? ' checked' : ''}> PC·모바일</label><button type="button" class="btn s gh" data-kdel="${i}" aria-label="${esc(x.n)} 지우기">${ic('x')}</button></div>`).join('')}
+    <div class="addrow" style="margin-top:8px"><input class="f" id="kNew" maxlength="20" placeholder="새 업무 칩 이름"><button type="button" class="btn" data-a="kadd">추가</button></div>`}
+    <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="dsave">저장</button></div>`;
+  if (inline) body = body.replace(/^<h2>[^<]*<\/h2>/, '');
+  return body;
+}
 function renderModal() {
   const m = S.modal; if (!m) { $('#modal').innerHTML = ''; return; }
+  if (m.k === 'depts' && m.part) { $('#modal').innerHTML = ''; return; } // v61 파트 편집은 팝업 없이 파트 칸 안에서 (12/24 LUX "팝업창 목록 보기 불편해")
   if (m.k === 'img') { const h = imgModal(m); if (!h) { S.modal = null; $('#modal').innerHTML = ''; return; } $('#modal').innerHTML = h; return; } // v32 첨부 이미지 크게 보기
   let body = '';
   if (m.k === 'new') {
@@ -1901,18 +1932,7 @@ function renderModal() {
   } else if (m.k === 'info') {
     body = `<h2>${esc(m.title)}</h2>${m.lines.map(x => `<p class="note" style="font-size:14px;color:var(--t2)">${esc(x)}</p>`).join('')}<div class="mact"><button class="btn pr" data-a="mclose">확인</button></div>`;
   } else if (m.k === 'depts') {
-    const ppl = people(), opt = (v, none) => `<option value="">${none}</option>` + ppl.map(p => `<option value="${esc(p.user_id)}"${p.user_id === v ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-    const pshow = x => !m.part || !m.ps || !x.old || m.ps.includes(x.old);
-    body = `<h2>${m.part ? esc(spName(m.part)) + ' 요청 부서 편집' : '요청 부서·업무 칩 편집'}</h2>${m.part ? '<p class="note">이 파트가 받는 사이트의 이름·색·담당자·업무 대체자·하위 부서를 고쳐요. 여기서 새로 추가한 사이트는 이 파트에 들어가요.</p>' : ''}<p class="note">이름을 바꾸면 그 이름이 붙은 업무도 새 이름으로 옮겨져요. 지운 사이트·하위 부서·칩이 붙은 업무는 이름을 그대로 두고 회색으로 보여요.</p>
-    <h3 class="h3">요청 사이트 (1차 분류)</h3><p class="note">담당자와 업무 대체자는 사이트마다 정하고, 하위 부서는 사이트를 따라가요.</p><div class="drow drow2 note"><span>사이트 이름</span><span>색</span><span></span></div>
-    ${m.dl.map((x, i) => !pshow(x) ? '' : `<div class="dsite"><div class="drow drow2"><input class="f" data-dn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="사이트 이름"><select class="f" data-dc="${i}" aria-label="색">${TAGC.map(([c, n]) => `<option value="${c}"${(x.c || DEPTC[x.n] || 'gy') === c ? ' selected' : ''}>${n}</option>`).join('')}</select><button type="button" class="btn s gh" data-ddel="${i}" aria-label="${esc(x.n)} 지우기">${ic('x')}</button></div>
-      ${[['o', '담당자', x.owners || []], ['b', '업무 대체자', x.backups || []]].map(([w, lb, sel]) => `<div class="downs"><span class="note dol">${lb}</span><span class="dchips">${sel.map(u => pchip(u)).join('') || '<span class="note">없음</span>'}</span><span class="pkin"><button type="button" class="btn s so" data-dpop="${i}|${w}" aria-expanded="${m.dpop === i + '|' + w}">${sel.length ? '+ 추가·변경' : '+ 고르기'}</button>${m.dpop === i + '|' + w ? `<div class="picker pop" role="group" aria-label="${esc(x.n)} ${lb} 고르기"><div class="note" style="margin-bottom:8px">${lb}를 모두 골라 주세요 (여러 명 가능)</div><div class="pkgrid">${ppl.map(p => `<button type="button" class="pkc" data-dop="${i}|${w}|${esc(p.user_id)}" aria-pressed="${sel.includes(p.user_id)}">${av(p.user_id, 's')}<span class="wn">${esc(p.name)}</span></button>`).join('')}</div><div class="mact" style="margin-top:10px"><button type="button" class="btn s pr" data-dpop="">완료</button></div></div>` : ''}</span></div>`).join('')}
-      <div class="dsubl">${x.subs.map((b, j) => `<span class="dsub"><input class="f" data-dsn="${i}.${j}" maxlength="20" value="${esc(b.n)}" placeholder="하위 부서 이름" aria-label="${esc(x.n)} 하위 부서 이름"><button type="button" class="btn s gh" data-dsdel="${i}.${j}" aria-label="${esc(b.n || '하위 부서')} 지우기">${ic('x')}</button></span>`).join('')}<button type="button" class="btn s gh" data-dsadd="${i}">${ic('plus')}하위 부서</button></div></div>`).join('')}
-    <div class="addrow" style="margin-top:8px"><input class="f" id="dNew" maxlength="20" placeholder="새 사이트 이름"><button type="button" class="btn" data-a="dadd">추가</button></div>
-    ${m.part ? '' : `<h3 class="h3" style="margin-top:16px">업무 칩</h3><p class="note">새 업무를 만들 때 고르는 업무 성격이에요. "PC·모바일"을 켜면 PC시안과 모바일 시안 하위 업무가 자동으로 생겨요.</p>
-    ${m.kl.map((x, i) => `<div class="krow"><input class="f" data-kn="${i}" maxlength="20" value="${esc(x.n)}" aria-label="칩 이름"><label class="note"><input type="checkbox" class="tg" data-kp="${i}"${x.pcmo ? ' checked' : ''}> PC·모바일</label><button type="button" class="btn s gh" data-kdel="${i}" aria-label="${esc(x.n)} 지우기">${ic('x')}</button></div>`).join('')}
-    <div class="addrow" style="margin-top:8px"><input class="f" id="kNew" maxlength="20" placeholder="새 업무 칩 이름"><button type="button" class="btn" data-a="kadd">추가</button></div>`}
-    <div class="mact"><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="dsave">저장</button></div>`;
+    body = deptBody(m);
   } else if (m.k === 'ticon') {
     body = `<h2>팀 아이콘 바꾸기</h2><p class="note">팀원 누구나 바꿀 수 있어요. 왼쪽 메뉴 로고와 브라우저 탭 아이콘이 함께 바뀌고, 팀 모두에게 같게 보여요.</p>${tiPicker()}<div class="mact"><button class="btn" data-a="mclose">닫기</button></div>`;
   } else if (m.k === 'pcguide') {
@@ -2061,13 +2081,13 @@ function deptRead(m) {
 }
 async function deptEdit(a, i) {
   const m = S.modal; if (!m || m.k !== 'depts' || !isOwner()) return; deptRead(m);
-  if (a === 'ddel') { m.dl.splice(i, 1); return render(); }
+  if (a === 'ddel') { const x = m.dl[i]; if (m.part && x && x.old) { m.ps = (m.ps || m.dl.filter(y => y.old).map(y => y.old)).filter(v => v !== x.old); return render(); } m.dl.splice(i, 1); return render(); }
   if (a === 'dpop') { m.dpop = m.dpop === i ? null : (i || null); return render(); }
   if (a === 'dop') { const [p, w, u] = String(i).split('|'), x = m.dl[+p], key = w === 'b' ? 'backups' : 'owners', o = x[key] || (x[key] = []), other = x[w === 'b' ? 'owners' : 'backups'] || []; const k = o.indexOf(u); if (k < 0) { if (other.includes(u)) return toast(w === 'b' ? '담당자로 고른 사람은 대체자로 고를 수 없어요' : '대체자로 고른 사람은 담당자로 고를 수 없어요'); o.push(u); } else o.splice(k, 1); return render(); }
   if (a === 'dsdel') { const [p, q] = String(i).split('.').map(Number); m.dl[p].subs.splice(q, 1); return render(); }
   if (a === 'dsadd') { m.dl[i].subs.push({ old: null, n: '' }); render(); const e = document.querySelector(`[data-dsn="${i}.${m.dl[i].subs.length - 1}"]`); if (e) e.focus(); return; }
   if (a === 'kdel') { m.kl.splice(i, 1); return render(); }
-  if (a === 'dadd') { const v = (($('#dNew') || {}).value || '').trim(); if (!v) return toast('새 요청 부서 이름을 적어 주세요'); m.dl.push({ old: null, n: v, c: 'gy', subs: [] }); return render(); }
+  if (a === 'dadd') { const v = (($('#dNew') || {}).value || '').trim(); if (!v) return toast('새 요청 부서 이름을 적어 주세요'); if (m.part) { const ex = m.dl.find(x => x.old && x.n === v); if (ex) { if (m.ps && !m.ps.includes(ex.old)) m.ps = [...m.ps, ex.old]; return render(); } } m.dl.push({ old: null, n: v, c: 'gy', subs: [] }); return render(); }
   if (a === 'kadd') { const v = (($('#kNew') || {}).value || '').trim(); if (!v) return toast('새 업무 칩 이름을 적어 주세요'); m.kl.push({ old: null, n: v, pcmo: false }); return render(); }
   const dn = m.dl.map(x => x.n), kn = m.kl.map(x => x.n), sn = m.dl.flatMap(x => x.subs.map(b => b.n));
   if (dn.some(x => !x) || kn.some(x => !x) || sn.some(x => !x)) return toast('비어 있는 이름이 있어요');
@@ -2082,7 +2102,7 @@ async function deptEdit(a, i) {
   m.dl.forEach(x => { const os = x.old; if (os && os !== x.n) mv.push([os, x.n]); x.subs.forEach(b => { if (!os || !b.old) return; const ov = os + '/' + b.old, nv = x.n + '/' + b.n; if (ov !== nv) mv.push([ov, nv]); if (b.old !== b.n && dRes(b.old) && dRes(b.old).v === ov) mv.push([b.old, nv]); }); });
   const ren = Object.fromEntries(m.dl.filter(x => x.old).map(x => [x.old, x.n])), pd = {};
   Object.entries(f.partDepts || {}).forEach(([sid, l]) => { const nl = uniq((l || []).map(v => ren[v]).filter(Boolean)); if (nl.length) pd[sid] = nl; });
-  if (m.part && m.ps) { const add = m.dl.filter(x => !x.old).map(x => x.n); if (add.length) pd[m.part] = uniq([...(pd[m.part] || []), ...add]); }
+  if (m.part && m.ps) { const add = m.dl.filter(x => !x.old).map(x => x.n), keep = m.ps.map(v => ren[v]).filter(Boolean), nl = uniq([...keep, ...add]); if (nl.length) pd[m.part] = nl; else delete pd[m.part]; }
   const ok = await BE.upd('settings', { id: 1 }, { depts: flat, features: { ...f, deptInfo: info, kinds: m.kl.map(x => ({ n: x.n, pcmo: !!x.pcmo })), partDepts: pd } });
   if (!ok) return;
   let moved = 0;
