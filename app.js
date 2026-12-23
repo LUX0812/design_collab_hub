@@ -296,8 +296,8 @@ function sbBackend() {
   const fetchAll = async t => { const out = []; for (let from = 0; from < 100000; from += 1000) { const r = await PK(t).reduce((q, k) => q.order(k), sb.from(t).select('*')).range(from, from + 999); if (r.error) return { error: r.error }; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } return { data: out }; };
   const fetchT = async t => { const { data, error } = await fetchAll(t); if (error) return; if (t === 'member_allow') S.allowOk = true; if (t === 'task_images') S.imgOk = true;
     let rows = (data || []).map(r => t === 'tasks' && r.stage === 'fix' ? { ...r, stage: 'confirm' } : r);
-    if (t === 'leaves') { // 팀원은 자기 휴가만 읽고, 다른 사람 휴가는 팀 달력용 이름·날짜만 받아요
-      const tl = await sb.rpc('team_leaves'); if (!tl.error && tl.data) rows = rows.concat(tl.data.filter(x => !rows.some(r => r.id === x.id)).map(x => ({ id: x.id, user_id: x.user_id, type: x.fri ? 'fri' : 'off', from_date: x.from_date, to_date: x.to_date, status: x.status || 'ok', hidden: true }))); }
+    if (t === 'leaves') { // 팀원은 자기 휴가만 읽고, 다른 사람 휴가는 팀 달력용 이름·날짜만 받아요. 파트장 이상은 종류(연차·반차·반반차 등)도 받아요 (v44, 12/23 LUX)
+      const tl = await sb.rpc('team_leaves'); if (!tl.error && tl.data) rows = rows.concat(tl.data.filter(x => !rows.some(r => r.id === x.id)).map(x => ({ id: x.id, user_id: x.user_id, type: x.kind && LT[x.kind] ? x.kind : x.fri ? 'fri' : 'off', from_date: x.from_date, to_date: x.to_date, status: x.status || 'ok', hidden: true }))); }
     D[t] = rows; };
   const bad = (r, what) => { if (r.error) { toast(what + ' 못했어요: ' + (r.error.message || '권한이 없어요')); return true; } return false; };
   const after = async t => { await fetchT(t); render(); };
