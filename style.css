@@ -1102,3 +1102,17 @@ button.wmain.sub{cursor:pointer}button.wmain.sub:hover{background:var(--p1);colo
 .uplv .ulw{min-width:0;display:flex}
 /* v55 새 업무: 업무 성격 필수 표시 */
 .l .req{color:var(--bad);font-weight:700;margin-left:2px}
+/* v56 접속 표시 (오른쪽 위) */
+.onl{position:relative;display:inline-flex}
+.onlb{gap:6px;font-weight:500}.onlb b{font-weight:600;color:var(--t1)}
+.ond{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;background:var(--faint)}
+.ond.on{background:#22C55E}.ond.off{background:var(--faint)}
+.onlm{position:absolute;right:0;top:calc(100% + 6px);z-index:60;min-width:220px;max-height:60vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:8px}
+.onlg+.onlg{margin-top:6px;padding-top:6px;border-top:1px solid var(--line2)}
+.onlh{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);font-weight:600;padding:2px 4px 4px}
+.onlr{padding:3px 4px}
+.cwait .srow .sx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.onlr{display:flex;align-items:center;justify-content:space-between;gap:8px}.onlr .note{font-size:12px;white-space:nowrap}
+.pill.onlv{font-size:11px;padding:1px 7px}
+/* v56 시안 이미지 안내 (12/23 LUX) */
+.imtip{margin:6px 0 2px;font-size:13px;font-weight:600;color:var(--p7)}

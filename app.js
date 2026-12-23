@@ -168,6 +168,17 @@ const stamp = iso => { const d = new Date(iso), h = d.getHours(); return `${Stri
 // 알림 시각: 오늘은 "n분 전", 어제는 "어제 오후 2:30", 그 전은 "26.12.08 pm2:30:24"
 const when = iso => { if (!iso) return ''; const d = new Date(iso), dd = diff(ds(d), today()); if (dd <= 0) return ago(iso); if (dd === 1) { const h = d.getHours(); return `어제 ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(d.getMinutes())}`; } return stamp(iso); };
 const avs = ids => `<span class="avs">${(ids || []).map(i => av(i)).join('')}</span>`;
+/* v56 (12/23 LUX): 오른쪽 위 "접속 중 (n/전체)" + 누르면 접속 중·자리 비움·꺼짐 목록. 수파베이스 실시간 접속(presence)만 써서 서버 표는 바꾸지 않아요 */
+/* v56 정리 (12/23 LUX "네가 추천하는 방식으로"): 접속 중·꺼짐 두 가지. 꺼짐이면 오늘 휴가 종류나 마지막 접속 시각을 보여요 */
+const onState = id => { if (!S.online && typeof BE !== 'undefined' && BE.kind !== 'sb') { S.online = {}; S.seen = {}; people().forEach((p, i) => { if (i % 4 !== 3) S.online[p.user_id] = 'on'; else S.seen[p.user_id] = new Date(Date.now() - (i + 1) * 3600e3).toISOString(); }); } if (id === S.me) return 'on'; return (S.online || {})[id] ? 'on' : 'off'; };
+const agoTxt = iso => { const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000); if (!(m >= 0)) return ''; if (m < 5) return '방금 전'; if (m < 60) return `${m}분 전`; const h = Math.floor(m / 60); if (h < 24) return `${h}시간 전`; const d = Math.floor(h / 24); return d === 1 ? '어제' : `${d}일 전`; };
+const offNote = id => { const td = today(), l = D.leaves.find(x => x.user_id === id && LIVE(x) && x.from_date <= td && x.to_date >= td); if (l) return `<span class="pill onlv">${esc((LTx(l.type) || {}).n || '휴가')}</span>`; const at = (S.seen || {})[id]; return at ? `<span class="note">${agoTxt(at)} 접속</span>` : ''; };
+function onlineBtn() {
+  const ps = people(), on = ps.filter(p => onState(p.user_id) === 'on'), off = ps.filter(p => onState(p.user_id) === 'off');
+  const grp = (n, l, c, note) => l.length ? `<div class="onlg"><div class="onlh"><i class="ond ${c}"></i>${n} ${l.length}</div>${l.map(p => `<div class="onlr">${pchip(p.user_id)}${note ? note(p.user_id) : ''}</div>`).join('')}</div>` : '';
+  return `<span class="onl" id="onl"><button type="button" class="btn s onlb" data-a="onltog" aria-expanded="${!!S.onOpen}"><i class="ond on"></i>접속 중 <b>(${on.length}/${ps.length})</b></button>${S.onOpen ? `<div class="onlm" role="menu">${grp('접속 중', on, 'on')}${grp('꺼짐', off, 'off', offNote)}</div>` : ''}</span>`;
+}
+const onlinePaint = () => { const el = document.getElementById('onl'); if (el) el.outerHTML = onlineBtn(); };
 const stChip = k => `<span class="chip st-${k}"><i></i>${SN[k]}</span>`;
 /* 요청 부서 색·담당자·업무 대체자와 업무 칩은 업무현황 > 요청 부서·업무 칩에서 고쳐요 (팀 설정 features에 저장, 관리자만) */
 const TAGC = [['hs', '파랑'], ['dc', '빨강'], ['ma', '청록'], ['en', '주황'], ['el', '자주'], ['ip', '보라'], ['gy', '회색']];
@@ -202,7 +213,7 @@ function dateChip(t, long) {
 /* v55 (12/23 LUX "하위 업무 앞에 업무성격명"): UI개선·UI신규는 "UI"로 줄여요 */
 const kShort = k => !k ? '' : /^UI/.test(k) ? 'UI' : k;
 const subLab = t => `${kShort(t.kind) ? kShort(t.kind) + ' ' : ''}하위 업무`;
-const subProg = t => { const s = t.subtasks || []; if (!s.length) return ''; const d = s.filter(x => x.done).length; return `<div class="prog"><span class="b"><i style="width:${Math.round(d / s.length * 100)}%"></i></span>${esc(subLab(t))} ${d}/${s.length}</div>`; };
+const subProg = t => { const s = t.subtasks || []; if (!s.length) return ''; const d = s.filter(x => x.done).length; return `<div class="prog"><span class="b"><i style="width:${Math.round(d / s.length * 100)}%"></i></span>하위 업무 ${d}/${s.length}</div>`; };
 const opts = (list, v) => list.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(n)}</option>`).join('');
 const pOpts = (v, none = '없음') => `<option value="">${none}</option>` + people().map(p => `<option value="${esc(p.user_id)}"${p.user_id === v ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
 const dOpts = v => { const r = dRes(v), cur = r ? r.v : null, o = (val, label) => `<option value="${esc(val === cur && v !== cur ? v : val)}"${val === cur ? ' selected' : ''}>${esc(label)}</option>`;
@@ -332,6 +343,16 @@ function sbBackend() {
       const RT_OFF = ['inbox_reads', 'leave_reasons', 'lead_notes'];
       TABLES.filter(t => !RT_OFF.includes(t) && (t !== 'task_images' || S.imgOk)).forEach(t => ch.on('postgres_changes', { event:'*', schema:'public', table:t }, () => { clearTimeout(timers[t]); timers[t] = setTimeout(() => after(t), 250); }));
       ch.subscribe(st => { S.rt = st; }); // 실시간 연결 상태 (내 정보 > PC 알림에 보여요)
+      try { // v56 접속 표시: 창이 열려 있으면 접속 중, 다른 탭·창을 보고 있으면 자리 비움, 없으면 꺼짐
+        const pc = sb.channel('online', { config: { presence: { key: S.me } } });
+        pc.on('presence', { event: 'sync' }, () => { const st = pc.presenceState(), o = {}; Object.keys(st).forEach(k => { o[k] = 'on'; }); S.online = o; onlinePaint(); });
+        pc.subscribe(st => { if (st === 'SUBSCRIBED') pc.track({ at: Date.now() }).catch(() => {}); });
+        // 마지막 접속 시각: 보드가 열려 있는 동안 5분마다 내 시각만 남기고, 2분마다 팀 시각을 받아요 (시각만 저장)
+        const seen = async () => { const r = await sb.from('member_seen').select('user_id,seen_at'); if (!r.error && r.data) { S.seen = Object.fromEntries(r.data.map(x => [x.user_id, x.seen_at])); if (S.onOpen) onlinePaint(); } };
+        const touch = () => sb.rpc('touch_seen').then(() => {}, () => {});
+        touch(); seen(); setInterval(touch, 300000); setInterval(seen, 120000);
+        window.addEventListener('pagehide', touch);
+      } catch (_) {}
       setInterval(() => { after('activity'); RT_OFF.forEach(t => fetchT(t)); }, 60000); // 실시간 연결이 끊겨도 1분마다 새 알림을 다시 받아요 (v25)
       document.addEventListener('visibilitychange', () => { if (!document.hidden) after('activity'); });
       setInterval(() => after('leaves'), 120000); // 다른 사람 휴가는 실시간 알림이 오지 않아 2분마다 새로 받아요
@@ -571,7 +592,7 @@ function render() {
   </aside>
   <main>
     <header class="top"><button type="button" class="mbtn" data-a="mnav" aria-label="메뉴 열기" aria-expanded="${!!S.mnav}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="tw"><div class="crumb">${esc(st.team_name)} / ${crumb()}</div><h1>${(() => { const ed = (S.view === 'work' || S.view === 'leave') && isManager() ? 'leaf' : isOwner() && NAVDEF[S.view] && !(S.view === 'team' && !isOwner()) ? S.view : ''; return ed ? `<button type="button" class="h1ed" data-h1ed="${ed}" title="눌러서 메뉴 이름 바꾸기">${title()}<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>` : title(); })()}${S.view === 'team' ? (() => { const n = D.members.length, off = D.members.filter(m => m.active === false).length; return `<span class="hcnt">총 ${n}명${off ? ` · 활동 ${n - off}명 · 쉬는 중 ${off}명` : ''}</span>`; })() : ''}</h1></div>
-      <div class="r">${avs(people().slice(0, 7).map(p => p.user_id))}<button class="btn pr" data-a="new">${ic('plus')}새 업무</button></div></header>
+      <div class="r">${onlineBtn()}<button class="btn pr" data-a="new">${ic('plus')}새 업무</button></div></header>
     ${S.view === 'work' ? `<div class="tabs" role="tablist">${[['list','리스트'],['board','보드'],['timeline','타임라인'],['calendar','캘린더']].map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>` : ''}
     <section class="view">${imgBanner()}${banner()}${VIEWS[S.view]()}</section>
   </main>`;
@@ -705,7 +726,7 @@ function myView() {
   ${S.myF ? `<div class="myfbar"><span>${S.myF === 'soon' ? '마감 임박(3일 안)과 오늘 마감' : '지연·이슈'} 업무만 보고 있어요</span><button type="button" class="btn s gh" data-myf="">전체 보기</button></div>` : ''}${Object.entries(g).map(([k, l]) => l.length ? `<div class="grp ${col[k] || ''}">${k} <span>${l.length}</span></div>${l.sort((a, b) => PR[a.pri] - PR[b.pri] || String(a.due).localeCompare(String(b.due))).map(taskRow).join('')}` : '').join('') || (S.myF ? '<div class="empty">해당하는 업무가 없어요.</div>' : '<div class="empty">맡은 업무가 없어요. 위의 "새 업무"로 등록해 보세요.</div>')}</div>
   <div class="grid">
     <div class="panel"><div class="ph"><h2>다가오는 팀 휴가</h2><span class="m">2주</span></div>${up.slice().sort((x, y) => String(x.from_date).localeCompare(String(y.from_date)) || String(x.to_date).localeCompare(String(y.to_date))).slice(0, 6).map(l => `<div class="srow uplv"><span class="uld">${fmtW(l.from_date)}${l.from_date === l.to_date ? '' : ` ~ ${fmtW(l.to_date)}`}</span><span class="ulw">${pchip(l.user_id)}</span><span class="tag lv-${l.type}">${LTx(l.type).n}</span></div>`).join('') || '<p class="note">2주 안에 잡힌 휴가가 없어요.</p>'}</div>
-    ${waiting.length ? `<div class="panel cwait"><div class="ph"><h2>컨펌 기다리는 내 업무</h2></div><div class="v">${waiting.length}건 <small>· ${wmax > 0 ? `가장 오래 ${wmax}일째` : '오늘 요청'}</small></div><button class="btn so s" style="margin-top:10px" data-a="nudge">컨펌자에게 알리기</button></div>` : ''}
+    ${(() => { /* v56 (12/23 LUX "컨펌 기다리는 내 업무는 필요없지"): 마감 임박 내 업무(3일 안)로 바꿨어요 */ const soon = myTasks().filter(t => OPEN(t.stage) && t.due && t.due >= td && t.due <= addD(td, 3)).sort((a, b) => a.due.localeCompare(b.due)); return `<div class="panel cwait"><div class="ph"><h2>마감 임박 내 업무</h2><span class="m">3일 안</span></div>${soon.length ? `<div class="v">${soon.length}건 <small>· 가장 가까운 마감 ${fmtW(soon[0].due)}</small></div>${soon.slice(0, 3).map(t => `<div class="srow click" data-open="${t.id}" style="cursor:pointer"><b class="sx">${esc(t.title)}</b><span class="note">${t.due === td ? '오늘' : fmtW(t.due)}</span></div>`).join('')}<button class="btn so s" style="margin-top:10px" data-myf="soon">마감 임박만 보기</button>` : '<p class="note">3일 안에 마감되는 업무가 없어요.</p>'}</div>`; })()}
   </div></div>`;
 };
 VIEWS.inbox = () => { const ib = inbox(), nw = ib.filter(a => a.new);
@@ -910,7 +931,7 @@ function listView() {
     ${c.length ? `<div class="scroll lsc" style="margin-top:8px"><table class="ltbl" style="min-width:${lmw}px">${cg}<tbody>
     ${c.map(t => { const sb = t.subtasks || [], ox = !!(S.lx && S.lx[t.id]);
       const ts = !!(S.tsel || {})[t.id];
-      return `<tr class="click${ts ? ' tsel-on' : ''}" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${sm && canDel(t) ? `<button type="button" class="ck tsel${ts ? ' on' : ''}" data-tsel="${t.id}" aria-pressed="${ts}" aria-label="${esc(t.title)} 선택" title="여러 개 골라 지우기">${ts ? ic('check') : ''}</button>` : ''}${planDot(t)}<b>${esc(t.title)}</b>${clip(t)}${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${esc(subLab(t))} ${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
+      return `<tr class="click${ts ? ' tsel-on' : ''}" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${sm && canDel(t) ? `<button type="button" class="ck tsel${ts ? ' on' : ''}" data-tsel="${t.id}" aria-pressed="${ts}" aria-label="${esc(t.title)} 선택" title="여러 개 골라 지우기">${ts ? ic('check') : ''}</button>` : ''}${planDot(t)}<b>${esc(t.title)}</b>${clip(t)}${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>하위 업무 ${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
       + (ox ? sb.map((s, i) => `<tr class="click lsub${s.done ? ' done' : ''}" data-open="${t.id}" data-subfocus="${i}"><td><span class="lsi"><button type="button" class="ck${s.done ? ' on' : ''}" data-lsdone="${t.id}|${i}" ${canEdit(t) ? '' : 'disabled'} aria-label="하위 업무 완료">${s.done ? ic('check') : ''}</button><span class="lst">${esc(s.t || '')}</span></span></td>${cols.map(x => `<td>${x === 'who' ? (s.who ? `<span class="who1">${pchip(s.who)}</span>` : '<span class="note">-</span>') : x === 'due' ? (s.due ? `<span class="note${!s.done && s.due < today() ? ' bad-t' : ''}">${fmt(s.due)}</span>` : '<span class="note">-</span>') : ''}</td>`).join('')}</tr>`).join('') : ''); }).join('')}</tbody></table></div>` : '<p class="note ldrop">여기로 끌어 놓으면 이 단계로 옮겨져요.</p>'}
     <button class="addt" data-a="new" data-stage="${k}">+ ${esc(n)}에 업무 추가</button></details>`; }).join('') + '<p class="note">업무를 끌어서 다른 단계에 놓으면 단계가 바뀌어요. 컨펌일은 시안 진행에서 컨펌수정으로 처음 넘어간 날, 완료는 완료한 날이에요.</p>';
 }
@@ -1030,7 +1051,7 @@ VIEWS.review = () => {
   const imgTab = imgOn() && S.rvTab !== 'review'; // 기본은 업무 이미지 보기
   const top = imgOn() ? `<div class="seg rvtabs" role="tablist" aria-label="시안 리뷰 보기"><button role="tab" data-rvtab="imgs" aria-pressed="${imgTab}" aria-selected="${imgTab}">업무 이미지 ${imgRows().length}</button><button role="tab" data-rvtab="review" aria-pressed="${!imgTab}" aria-selected="${!imgTab}">컨펌 기다리는 시안 ${wait.length}</button></div>` : '';
   if (imgTab) return `${top}${rvTabs}${imgsPanel()}`;
-  return `${top}<div class="banner">컨펌수정 단계 업무의 최신 시안을 모아 봐요. 진행 확인과 내부 평가 자료로만 써요. 업무에 붙인 이미지는 왼쪽 작은 그림을 누르면 크게 보여요.</div>
+  return `${top}<div class="banner">컨펌수정 단계 업무의 최신 시안을 모아 봐요. 업무에 붙인 이미지는 왼쪽 작은 그림을 누르면 크게 보여요.</div>
   ${rvTabs}
   <div class="panel"><div class="ph"><h2>올라온 시안</h2><span class="m">${wait.length}건 · 오래된 순</span></div>
   ${wait.map(t => { const v = lastV(t), c = confirmDays(t); return `<div class="ri" style="box-shadow:none;border:1px solid var(--line)">${rvThumb(t)}<div style="flex:1;min-width:0"><div class="h">${tag(t.dept)}<b class="click" data-open="${t.id}" style="cursor:pointer">${esc(t.title)}</b>${clip(t)}${c >= 3 ? `<span class="pill bad">${c}일째</span>` : `<span class="pill">${c}일째</span>`}${t.rework ? `<span class="pill">수정 ${t.rework}회</span>` : ''}</div>
@@ -1524,7 +1545,7 @@ function drawerImgs(t, ed) {
   if (!imgOn()) return '';
   const l = taskImgs(t.id), busy = S.imgBusy && S.imgBusy.task === t.id, near = imgUsed() >= IMG_WARN;
   const tu = taskUsed(t.id), full = l.length >= IMG_PER_TASK || tu >= IMG_TASK_MAX - 50 * 1024;
-  return `<p class="note imnote">첨부 이미지 ${l.length}/${IMG_PER_TASK}장 · 합계 ${l.length ? fsz(tu) : '0MB'} / 5MB · 장당 3MB까지, 올리면 자동으로 줄여요${ed && !full ? ' · 끌어 놓기·붙여넣기(Ctrl+V)도 돼요' : ''}</p>
+  return `${ed ? '<p class="imtip">주요 업무의 대표 시안만 올려 주세요.</p>' : ''}<p class="note imnote">첨부 이미지 ${l.length}/${IMG_PER_TASK}장 · 합계 ${l.length ? fsz(tu) : '0MB'} / 5MB · 장당 3MB까지, 올리면 자동으로 줄여요${ed && !full ? ' · 끌어 놓기·붙여넣기(Ctrl+V)도 돼요' : ''}</p>
   ${near ? `<p class="note wtxt">이미지 저장 공간이 ${fsz(imgUsed())} 찼어요. 950MB부터는 새 이미지를 올릴 수 없어요.</p>` : ''}
   <div class="imgs"${ed ? ` data-imgdrop="${t.id}"` : ''}>
     ${l.map(x => `<div class="imt"><button type="button" class="imth" data-iview="${x.id}" aria-label="${esc(x.name || '첨부 이미지')} 크게 보기">${imgBox(x)}</button>${canImgDel(x) ? `${ed ? `<button type="button" class="irep" data-irep="${x.id}" title="교체" aria-label="이미지 교체">${ic('repeat')}<span>교체</span></button>` : ''}<button type="button" class="x" data-idel="${x.id}" aria-label="이미지 지우기">${ic('x')}</button>` : ''}</div>`).join('')}
@@ -1695,13 +1716,13 @@ function renderDrawer() {
     <div class="h3 dfstart">수정 요청 기록 <span class="m">${fixes.length}회 · 적을 때마다 수정 횟수가 1씩 올라가요</span></div>
     ${fixes.length ? `<ol class="fixlog">${fixes.map((f, i) => `<li><span class="fn">${i + 1}회</span><div class="fb">${esc([(f.items || []).join(', '), f.text].filter(Boolean).join(' · ') || '내용 없음')}<span class="note"> · ${f.by ? esc(M(f.by).name) : '기록 이전'}${f.at ? ' · ' + stamp(f.at) : ''}</span></div>${isLeader() ? `<button class="x" data-fxdel="${i}" aria-label="${i + 1}회 기록 지우기" title="잘못 적은 기록 지우기 (팀장·파트장)">${ic('x')}</button>` : ''}</li>`).join('')}</ol>` : '<p class="note">아직 수정 요청이 없어요.</p>'}
     ${ed ? `<form id="fixLine" class="fixline"><div class="seg sm" role="group" aria-label="수정 항목">${FIXITEMS.map(it => `<button type="button" data-dfi="${esc(it)}" aria-pressed="${(S.dfi || []).includes(it)}">${esc(it)}</button>`).join('')}</div><div class="addrow"><input class="f" id="fxL" maxlength="120" placeholder="수정 요청사항 한 줄 (예: 메인 카피 두 줄로 줄이기)"><button class="btn so">기록</button></div></form>` : ''}
-    <div class="h3">하위 업무 <span class="m">${kShort(t.kind) ? esc(kShort(t.kind)) + ' · ' : ''}${dn}/${subs.length}</span>${subs.length ? `<span class="prog" style="width:160px"><span class="b"><i style="width:${dn / subs.length * 100}%"></i></span></span>` : ''}</div>
+    <div class="h3" data-fname="하위 업무">${esc(subLab(t))} <span class="m">${dn}/${subs.length}</span>${subs.length ? `<span class="prog" style="width:160px"><span class="b"><i style="width:${dn / subs.length * 100}%"></i></span></span>` : ''}</div>
     ${subs.map((s, i) => `<div class="sub${s.done ? ' done' : ''}${S.subFocus === i ? ' hl' : ''}"><button class="ck${s.done ? ' on' : ''}" data-sub="${i}" ${dis} aria-label="하위 업무 완료">${s.done ? ic('check') : ''}</button><span class="t">${esc(s.t)}</span><select data-subw="${i}" ${dis} aria-label="하위 담당">${pOpts(s.who, '담당')}</select><input type="date" data-subd="${i}" value="${esc(s.due || '')}" ${dis} aria-label="하위 마감"><button class="x" data-subx="${i}" ${dis} aria-label="하위 업무 지우기">${ic('x')}</button></div>`).join('')}
     ${ed ? `<form class="addrow" id="subForm"><input class="f" id="subT" placeholder="하위 업무 추가" required><button class="btn so">추가</button></form>` : ''}
     <div class="h3">메모${(t.memo || '').trim() ? ' <span class="m">적어 둔 메모 있음</span>' : ''}</div>
     <textarea class="f memo" id="dMemo" rows="3" placeholder="메모를 적어 두세요. 다른 곳을 누르면 저장돼요." ${dis}>${esc(t.memo || '')}</textarea>
     <div class="h3">시안 <span class="m">${vers.length ? 'v' + vers.length : '시안 없음'}${imgOn() ? ` · 이미지 ${taskImgs(t.id).length}/${IMG_PER_TASK}장` : ''}</span></div>
-    ${ed ? '<p class="note">링크를 붙이거나 이미지를 첨부한 뒤 올리기를 눌러요. 진행 확인과 내부 평가 자료로만 써요.</p>' : ''}
+    ${ed ? '<p class="note">링크를 붙이거나 이미지를 첨부한 뒤 올리기를 눌러요.</p>' : ''}
     <!-- v53 (12/23 LUX "통과 수정요청과 같은 버튼은 필요없음"): 시안 통과·수정 요청 버튼 뺌 -->
     ${vers.map((v, k) => { const lk = isUrl(v.u) ? v.u : '', txt = lk ? lk.replace(/^https?:\/\//, '') : (v.note || ''), meta = `${M(v.by).name} · ${v.at ? hm(v.at) : ''}`; return `<div class="ver vline" title="${esc(meta)}"><span class="vn">v${v.n}</span>${lk ? `<a class="vtxt" href="${esc(lk)}" target="_blank" rel="noopener">${esc(txt)}</a>` : `<span class="vtxt">${esc(txt)}</span>`}${lk ? `<button type="button" class="vcopy" data-vcopy="${k}" title="링크 복사" aria-label="v${v.n} 링크 복사"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button>` : ''}</div>`; }).join('') || '<p class="note">아직 올린 시안이 없어요.</p>'}
     ${drawerImgs(t, ed)}
@@ -1735,8 +1756,8 @@ function foldDrawer() {
   while (i < kids.length) {
     const h = kids[i]; if (h.classList.contains('dend')) break;
     if (!h.classList.contains('h3')) { i++; continue; }
-    const tn = h.firstChild && h.firstChild.nodeType === 3 ? h.firstChild : null, name = (tn ? tn.textContent : h.textContent).trim();
-    if (tn) { const sp = document.createElement('span'); sp.className = 'fname'; sp.textContent = name; h.replaceChild(sp, tn); }
+    const tn = h.firstChild && h.firstChild.nodeType === 3 ? h.firstChild : null, shown = (tn ? tn.textContent : h.textContent).trim(), name = h.dataset.fname || shown; // v56: 보이는 이름과 접기 기억 이름을 나눠요
+    if (tn) { const sp = document.createElement('span'); sp.className = 'fname'; sp.textContent = shown; h.replaceChild(sp, tn); }
     const sec = document.createElement('section'); sec.className = 'dfold'; sec.dataset.fold = name;
     h.before(sec); sec.appendChild(h);
     h.classList.add('foldh'); h.setAttribute('role', 'button'); h.tabIndex = 0;
@@ -2031,6 +2052,7 @@ const go = v => { S.view = v === 'cal' ? 'work' : v; if (v === 'cal') S.tab = 'c
 document.addEventListener('click', async e => {
   { const eb = document.getElementById('emBox'); if (eb && !eb.hidden && !e.target.closest('.embox,.embtn')) eb.hidden = true; const mb = document.getElementById('mentBox'); if (mb && !mb.hidden && !e.target.closest('.mentbox,#msgT')) { mb.hidden = true; S.ment = null; } }
   if (S.vmenu && !e.target.closest('.vplus')) { S.vmenu = false; render(); }
+  if (S.onOpen && !e.target.closest('.onl')) { S.onOpen = false; onlinePaint(); }
   if (S.mnav && e.target.closest('.side button.nav:not([data-sptog]):not([data-ytog]), .side [data-room]')) { S.mnav = false; const ap = document.getElementById('app'); if (ap) ap.classList.remove('mopen'); } // 모바일 메뉴: 화면을 고르면 닫아요
   const el = e.target.closest('[data-inv],[data-invre],[data-navm],[data-h1ed],[data-nvreset],[data-adel],[data-tidel],[data-vcopy],[data-ngpdel],[data-lsall],[data-lsx],[data-lsdone],[data-myper],[data-myf],[data-brq],[data-ti],[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
@@ -2207,6 +2229,7 @@ async function act(a, el) {
   if (a === 'pcnlater') { try { localStorage.setItem('pcn', '1'); } catch (_) {} toast('내 정보에서 언제든 켤 수 있어요'); return render(); }
   if (a === 'asave') { const m = S.modal; if (!m || m.k !== 'asset') return; const x = D.assets.find(y => y.id === m.id); if (!x || !(isLeader() || x.created_by === S.me)) return; const v = (($('#aEdN') || {}).value || '').trim(); if (v === (x.note || '')) return toast('바뀐 내용이 없어요'); if (await BE.upd('assets', { id: x.id }, { note: v || null })) toast('메모를 저장했어요'); return render(); }
   if (a === 'vplus') { S.vmenu = !S.vmenu; return render(); }
+  if (a === 'onltog') { S.onOpen = !S.onOpen; return onlinePaint(); }
   if (a === 'emopen') { const b = $('#emBox'); if (b) b.hidden = !b.hidden; return; }
   if (a === 'mtopen') { S.mtOpen = !S.mtOpen; S.mtq = ''; render(); if (S.mtOpen) setTimeout(() => { const i = $('#mtq'); if (i) i.focus(); }, 0); return; }
   if (a === 'mtclose') { S.mtOpen = false; return render(); }
