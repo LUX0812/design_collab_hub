@@ -1691,7 +1691,8 @@ function renderDrawer() {
     ${ed ? `<form class="addrow" id="subForm"><input class="f" id="subT" placeholder="하위 업무 추가" required><button class="btn so">추가</button></form>` : ''}
     <div class="h3">메모${(t.memo || '').trim() ? ' <span class="m">적어 둔 메모 있음</span>' : ''}</div>
     <textarea class="f memo" id="dMemo" rows="3" placeholder="메모를 적어 두세요. 다른 곳을 누르면 저장돼요." ${dis}>${esc(t.memo || '')}</textarea>
-    <div class="h3">시안 <span class="m">${vers.length ? 'v' + vers.length : '아직 없음'}${imgOn() ? ` · 이미지 ${taskImgs(t.id).length}/${IMG_PER_TASK}장` : ''} · 링크를 붙이거나 이미지를 첨부한 뒤 ${ownerSelf(t) ? '올리기를 눌러요 (팀장 본인 업무라 바로 통과)' : '컨펌 요청을 눌러요'}</span></div>
+    <div class="h3">시안 <span class="m">${vers.length ? 'v' + vers.length : '시안 없음'}${imgOn() ? ` · 이미지 ${taskImgs(t.id).length}/${IMG_PER_TASK}장` : ''}</span></div>
+    ${ed ? `<p class="note">링크를 붙이거나 이미지를 첨부한 뒤 ${ownerSelf(t) ? '올리기를 눌러요 (팀장 본인 업무라 바로 통과)' : '컨펌 요청을 눌러요'}</p>` : ''}
     ${t.stage === 'confirm' && (isLeader() || t.confirmer === S.me) ? `<div class="mact" style="justify-content:flex-start;margin:0 0 8px"><button class="btn s pr" data-pass="${t.id}|mo">통과 · 후속(MO)</button><button class="btn s so" data-pass="${t.id}|done">통과 · 완료</button><button class="btn s dg" data-fix="${t.id}">수정 요청</button></div>` : ''}
     ${vers.map(v => `<div class="ver"><span class="vn">v${v.n}</span><div>${isUrl(v.u) ? `<a href="${esc(v.u)}" target="_blank" rel="noopener">${esc(v.note || '시안 열기')}</a>` : esc(v.note || '')}<div class="note">${esc(M(v.by).name)} · ${v.at ? hm(v.at) : ''}${v.fb ? ' · 수정 요청: ' + esc(v.fb) : ''}</div></div>${v.result === 'fix' ? '<span class="pill bad">수정 요청</span>' : v.result === 'ok' ? '<span class="pill ok">통과</span>' : '<span class="pill info">검토 중</span>'}</div>`).join('') || '<p class="note">아직 올린 시안이 없어요.</p>'}
     ${drawerImgs(t, ed)}
@@ -1713,12 +1714,14 @@ function renderDrawer() {
 /* v41 (12/23 LUX "수정요청 이하 각 섹션별 접었다 펼쳤다", "아니 각각 접었다 펼쳤다"): 수정 요청 기록·하위 업무·메모·시안·파일·링크·댓글·활동 기록을 각각 접고 펼쳐요. 시안 버전과 첨부 이미지는 "시안" 한 섹션(링크 또는 이미지).
    처음엔 모두 접혀 있고 제목 옆 개수만 보여요. 펼친 섹션은 이 브라우저에 기억해요. */
 const FOLD_KEY = 'dfopen_v1'; // 12/23 LUX "다 펼쳐져 있어서 너무 길어": 처음엔 모두 접고, 펼친 섹션만 기억해요
+const foldK = n => n === '시안' ? '시안@52' : n; // v52: 예전에 접어 둔 시안 기억은 새로 시작
 const foldGet = () => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (_) { return {}; } };
 function foldDrawer() {
   const a = document.querySelector('#drawer aside.drawer'); if (!a) return;
   const st = foldGet(), kids = [...a.children], tk = S.open && T(S.open), nsub = ((tk && tk.subtasks) || []).length;
   /* 12/23 LUX "메모랑 댓글은 기본 열어주고 하위업무는 있는 경우만": 처음 펼침 기본값. 직접 열고 닫은 건 기억한 대로 */
-  const defOpen = n => n === '메모' || n === '댓글' || (n === '하위 업무' && nsub > 0);
+  const nsian = tk ? ((tk.versions || []).length + (imgOn() ? taskImgs(tk.id).length : 0)) : 0; // v52 (12/23 LUX "첨부된 파일을 볼 수가 없네"): 시안·이미지가 있으면 시안 섹션도 펼침
+  const defOpen = n => n === '메모' || n === '댓글' || (n === '하위 업무' && nsub > 0) || (n === '시안' && nsian > 0);
   let i = kids.findIndex(e => e.classList.contains('dfstart')); if (i < 0) return;
   while (i < kids.length) {
     const h = kids[i]; if (h.classList.contains('dend')) break;
@@ -1732,14 +1735,14 @@ function foldDrawer() {
     const body = document.createElement('div'); body.className = 'fbody'; sec.appendChild(body);
     i++;
     while (i < kids.length && !kids[i].classList.contains('h3') && !kids[i].classList.contains('dend')) { body.appendChild(kids[i]); i++; }
-    const shut = !(name in st ? !!st[name] : defOpen(name)) && !(name === '하위 업무' && S.subFocus != null);
+    const shut = !(foldK(name) in st ? !!st[foldK(name)] : defOpen(name)) && !(name === '하위 업무' && S.subFocus != null);
     sec.classList.toggle('shut', shut); h.setAttribute('aria-expanded', String(!shut));
   }
 }
 function foldTog(h) {
   const sec = h.parentElement, shut = !sec.classList.contains('shut');
   sec.classList.toggle('shut', shut); h.setAttribute('aria-expanded', String(!shut));
-  const st = foldGet(); st[sec.dataset.fold] = shut ? 0 : 1;
+  const st = foldGet(); st[foldK(sec.dataset.fold)] = shut ? 0 : 1;
   try { localStorage.setItem(FOLD_KEY, JSON.stringify(st)); } catch (_) {}
 }
 document.addEventListener('click', e => {
