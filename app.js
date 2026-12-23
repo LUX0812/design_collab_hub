@@ -410,10 +410,10 @@ async function createTask(f) {
   const subs = kindSubs(f.kind).map(([k, x]) => ({ id: uid(), k, t: x, done: false, who: f.assignees[0] || null, due: k === 'pc' ? (f.due || null) : null }));
   const row = { title: f.title, dept: f.dept || null, stage: 'todo', pri: f.pri, assignees: f.assignees, start_date: f.start_date || null, due: f.due || null,
     confirmer: f.confirmer || null, links: (f.link || '').trim() ? [{ l: linkName(f.link.trim()), u: f.link.trim() }] : [], subtasks: subs, kind: f.kind || null, has_plan: !!f.has_plan, memo: null,
-    request_id: f.request_id || null, created_by: S.me, stage_at: today(), rework: 0, fixes: [], versions: [], block: null, ...(spId() !== firstSp() ? { space: spId() } : {}) };
+    request_id: f.request_id || null, ...(f.year_tag ? { year_tag: f.year_tag } : {}), created_by: S.me, stage_at: today(), rework: 0, fixes: [], versions: [], block: null, ...(spId() !== firstSp() ? { space: spId() } : {}) };
   const r = await BE.ins('tasks', row);
   if (r) logTask(r.id, {}, {}, '업무를 만들었어요');
-  if (r) { if (f.assignees.length) notify('assign', r.id, f.assignees, `${M(S.me).name}님이 업무를 맡겼어요 · ${f.title}`); toast(f.assignees.length ? '새 업무를 만들었어요' : '새 업무를 만들었어요. 담당자는 아직 미지정이에요'); }
+  if (r) { if (f.assignees.length) notify('assign', r.id, f.assignees, `${M(S.me).name}님이 업무를 맡겼어요 · ${f.title}`); toast((f.assignees.length ? '새 업무를 만들었어요' : '새 업무를 만들었어요. 담당자는 아직 미지정이에요') + (f.year_tag ? ` · ${f.year_tag}년 폴더` : '')); }
   return r;
 }
 async function makeRecurring() {
@@ -2249,6 +2249,8 @@ document.addEventListener('submit', async e => {
       const who = S.modal.who || [];
       const nf = { title: val('nwT'), kind: val('nwK'), dept: val('nwD'), pri: val('nwP'), confirmer: needConf(val('nwK')) ? val('nwC') : '', has_plan: !!S.modal.plan, start_date: val('nwS'), due: val('nwE'), assignees: who, link: val('nwL'), request_id: S.modal.f.request_id };
       if (nf.start_date && nf.due && nf.start_date > nf.due) return toast('시작일이 마감일보다 늦어요');
+      /* v45 (12/23 LUX "27년도 일정이 안 만들어져"): 날짜 없이 만들면 만든 날(올해) 폴더로 가던 것을, 보고 있던 연도 폴더에 넣어요 */
+      if (!nf.start_date && !nf.due && curYr() !== thisYr()) nf.year_tag = curYr();
       const stage = S.modal.f.stage; S.modal = null; const r = await createTask(nf);
       if (r && stage && stage !== 'todo') await BE.upd('tasks', { id: r.id }, { stage, stage_at: today() });
       if (r && nf.request_id) await BE.upd('requests', { id: nf.request_id }, { status: 'task', task_id: r.id });
