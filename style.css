@@ -264,7 +264,7 @@ label.l{display:block;font-size:12px;font-weight:700;color:var(--sub);margin:12p
 @media(max-width:1200px){.g5{grid-template-columns:repeat(3,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1000px){.app{grid-template-columns:minmax(0,1fr)}.rail{display:none}.side{position:fixed;left:0;top:0;bottom:0;height:100%;width:min(300px,86vw);z-index:26;transform:translateX(-105%);visibility:hidden;transition:transform .2s ease,visibility .2s;box-shadow:var(--shf);border-right:0}.app.mopen .side{transform:none;visibility:visible}.g2,.g2w,.gside{grid-template-columns:minmax(0,1fr)}.top{padding:10px 16px;gap:10px}.view{padding:16px}.tabs{padding:0 16px}}
 @media(max-width:640px){.g5,.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.fields,.kvs{grid-template-columns:minmax(0,1fr)}.top .avs{display:none}.tlrow .nm,.tlhd .nm{width:130px}.cal .d{min-height:80px}.cal .ev{font-size:10px;padding:1px 3px}h1{font-size:18px}}
-@media(prefers-reduced-motion:no-preference){.drawer{animation:sl .18s ease-out}@keyframes sl{from{transform:translateX(30px);opacity:.6}}}
+@media(prefers-reduced-motion:no-preference){.drawer.anim{animation:sl .18s ease-out}@keyframes sl{from{transform:translateX(30px)}}.scrim.anim{animation:scf .18s ease-out}@keyframes scf{from{opacity:0}}}
 
 /* v2: 휴가 달력 · 카드 · 야근 */
 .lv-qam,.lv-qpm{--c:light-dark(#0A6FA8,#7CC8F2);--b:light-dark(#EEF7FC,#132C3B)}
@@ -1036,3 +1036,10 @@ img.emo{display:block;width:20px;height:20px;flex:none}
 .h4s .m{font-weight:500}
 .imnote{margin:6px 0}
 .h4s .m{color:var(--meta);font-size:12px}
+
+/* v46 업무 상세: 다시 그릴 때 흔들리지 않게 스크롤바 자리를 늘 비워 둬요 */
+.drawer{scrollbar-gutter:stable;overscroll-behavior:contain}
+/* v47 리스트 여러 개 골라 지우기 */
+.ck.tsel{margin-right:8px;opacity:.45}.ltbl tr:hover .ck.tsel,.ck.tsel.on{opacity:1}.ck.tsel.on{background:var(--p5);border-color:var(--p5);color:#fff}
+tr.tsel-on td{background:var(--p1)}
+.tselbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:10px 14px;margin:0 0 10px;border-radius:12px;background:var(--card);border:1px solid var(--p5);box-shadow:var(--shc, 0 2px 8px rgba(0,0,0,.06))}.tselbar b{margin-right:auto;color:var(--p7)}

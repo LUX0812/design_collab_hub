@@ -847,6 +847,23 @@ function lcell(k, t) {
   if (k === 'dept') return tag(t.dept);
   return '';
 }
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-tsel],[data-tsela],[data-tselclr],[data-tseldel]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); const d = b.dataset; S.tsel = S.tsel || {};
+  if (d.tsel) { const t = T(d.tsel); if (!t || !canDel(t)) return; if (S.tsel[t.id]) delete S.tsel[t.id]; else S.tsel[t.id] = true; return render(); }
+  if (d.tsela) { const [k, on] = d.tsela.split('|'); filtered().filter(t => t.stage === k && canDel(t)).forEach(t => { if (on === '1') S.tsel[t.id] = true; else delete S.tsel[t.id]; }); return render(); }
+  if (d.tselclr) { S.tsel = {}; return render(); }
+  if (d.tseldel) return tDelMany(Object.keys(S.tsel));
+}, true);
+function tDelMany(ids) {
+  const l = ids.map(T).filter(t => t && canDel(t)); if (!l.length) return;
+  const ni = l.reduce((s, t) => s + taskImgs(t.id).length, 0), nm = l.slice(0, 8).map(t => `"${t.title}"`).join(', ') + (l.length > 8 ? ` 외 ${l.length - 8}건` : '');
+  S.modal = { k: 'text', title: `업무 ${l.length}건을 지울까요?`, sub: `${nm}과 그 댓글${ni ? `, 첨부 이미지 ${ni}장이` : '이'} 모두 지워지고 되돌릴 수 없어요. 확인하려면 "지우기"라고 적어 주세요.`, ok: '지우기', ph: '지우기',
+    fn: async x => { if (x.trim() !== '지우기') return toast('지우지 않았어요'); let n = 0;
+      for (const t of l) { const di = taskImgs(t.id).filter(canImgDel); if (di.length) await BE.imgDel(di); if (await BE.del('tasks', { id: t.id })) n++; }
+      S.tsel = {}; if (S.open && !T(S.open)) S.open = null; toast(`업무 ${n}건을 지웠어요`); render(); } };
+  render();
+}
 function lMove(src, dst, after) {
   const c = lcfg(); if (src === dst || !c.order.includes(src) || !c.order.includes(dst)) return;
   c.order = c.order.filter(k => k !== src); c.order.splice(c.order.indexOf(dst) + (after ? 1 : 0), 0, src); lsave(c); render();
@@ -857,11 +874,16 @@ function listView() {
   const lmw = 240 + cols.reduce((a, k) => a + LCOLS[k][1], 0); // 좁은 화면: 업무명이 찌그러지지 않게 표 최소 폭, 머리줄과 표는 가로 스크롤을 같이 움직여요
   const withSub = l.filter(t => (t.subtasks || []).length), anyOpen = withSub.some(t => (S.lx || {})[t.id]);
   const head = `<div class="scroll lhwrap lsc"><table class="ltbl lhead" style="min-width:${lmw}px">${cg}<thead><tr><th>업무${withSub.length ? ` <button type="button" class="lsall" data-lsall="${anyOpen ? 'close' : 'open'}" aria-expanded="${anyOpen}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${anyOpen ? '하위업무 모두 접기' : '하위업무 모두 펼치기'}</button>` : ''}</th>${cols.map(k => k === 'who' ? `<th>${LCOLS[k][0]}</th>` : `<th draggable="true" data-rd="c|${k}" class="lth" title="끌어서 순서 바꾸기">${LCOLS[k][0]}</th>`).join('')}</tr></thead></table></div>`;
-  return head + STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k).sort((a, b) => k === 'done' ? String(b.done_at || '').localeCompare(String(a.done_at || '')) : PR[a.pri] - PR[b.pri] || String(a.due || '9').localeCompare(String(b.due || '9')));
-    return `<details class="panel lgrp st-${k}" data-col="${k}" ${c.length && k !== 'done' && k !== 'hold' ? 'open' : ''}><summary class="ph" style="cursor:pointer;margin:0">${stChip(k)}<span class="m">${c.length}건</span></summary>
+  /* v47 (12/23 LUX "리스트에서 업무 다중선택 지우기"): 지울 수 있는 업무만 체크 칸이 보여요. 하나 고르면 단계마다 "모두 선택"과 위쪽 지우기 줄이 나와요 */
+  S.tsel = Object.fromEntries(Object.entries(S.tsel || {}).filter(([id, v]) => v && T(id) && canDel(T(id))));
+  const nsel = Object.keys(S.tsel).length;
+  const bar = nsel ? `<div class="tselbar"><b>${nsel}건 선택</b><button type="button" class="btn s gh" data-tselclr="1">선택 풀기</button><button type="button" class="btn s dg" data-tseldel="1">선택한 ${nsel}건 지우기</button></div>` : '';
+  return bar + head + STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k).sort((a, b) => k === 'done' ? String(b.done_at || '').localeCompare(String(a.done_at || '')) : PR[a.pri] - PR[b.pri] || String(a.due || '9').localeCompare(String(b.due || '9')));
+    return `<details class="panel lgrp st-${k}" data-col="${k}" ${c.length && k !== 'done' && k !== 'hold' ? 'open' : ''}><summary class="ph" style="cursor:pointer;margin:0">${stChip(k)}<span class="m">${c.length}건</span>${nsel && c.some(canDel) ? (() => { const all = c.filter(canDel).every(t => S.tsel[t.id]); return `<button type="button" class="btn s gh a" data-tsela="${k}|${all ? 0 : 1}">${all ? '이 단계 선택 풀기' : '이 단계 모두 선택'}</button>`; })() : ''}</summary>
     ${c.length ? `<div class="scroll lsc" style="margin-top:8px"><table class="ltbl" style="min-width:${lmw}px">${cg}<tbody>
     ${c.map(t => { const sb = t.subtasks || [], ox = !!(S.lx && S.lx[t.id]);
-      return `<tr class="click" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${planDot(t)}<b>${esc(t.title)}</b>${clip(t)}${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
+      const ts = !!(S.tsel || {})[t.id];
+      return `<tr class="click${ts ? ' tsel-on' : ''}" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${canDel(t) ? `<button type="button" class="ck tsel${ts ? ' on' : ''}" data-tsel="${t.id}" aria-pressed="${ts}" aria-label="${esc(t.title)} 선택" title="여러 개 골라 지우기">${ts ? ic('check') : ''}</button>` : ''}${planDot(t)}<b>${esc(t.title)}</b>${clip(t)}${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
       + (ox ? sb.map((s, i) => `<tr class="click lsub${s.done ? ' done' : ''}" data-open="${t.id}" data-subfocus="${i}"><td><span class="lsi"><button type="button" class="ck${s.done ? ' on' : ''}" data-lsdone="${t.id}|${i}" ${canEdit(t) ? '' : 'disabled'} aria-label="하위 업무 완료">${s.done ? ic('check') : ''}</button><span class="lst">${esc(s.t || '')}</span></span></td>${cols.map(x => `<td>${x === 'who' ? (s.who ? `<span class="who1">${pchip(s.who)}</span>` : '<span class="note">-</span>') : x === 'due' ? (s.due ? `<span class="note${!s.done && s.due < today() ? ' bad-t' : ''}">${fmt(s.due)}</span>` : '<span class="note">-</span>') : ''}</td>`).join('')}</tr>`).join('') : ''); }).join('')}</tbody></table></div>` : '<p class="note ldrop">여기로 끌어 놓으면 이 단계로 옮겨져요.</p>'}
     <button class="addt" data-a="new" data-stage="${k}">+ ${esc(n)}에 업무 추가</button></details>`; }).join('') + '<p class="note">업무를 끌어서 다른 단계에 놓으면 단계가 바뀌어요. 컨펌일은 시안 진행에서 컨펌수정으로 처음 넘어간 날, 완료는 완료한 날이에요.</p>';
 }
@@ -1612,13 +1634,16 @@ function pickerHtml(ctx, cur) {
 }
 function renderDrawer() {
   const t = S.open && T(S.open);
-  if (!t) { $('#drawer').innerHTML = ''; S.open = null; return; }
+  if (!t) { $('#drawer').innerHTML = ''; S.open = null; S.dLast = null; return; }
   const ed = canEdit(t), dis = ed ? '' : 'disabled';
   const cms = D.comments.filter(c => c.task_id === t.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
   const subs = t.subtasks || [], dn = subs.filter(s => s.done).length;
   const mention = s => esc(s).replace(/@([^\s@]{1,12})/g, (m, n) => people().some(p => p.name === n) ? `<span class="mn">@${n}</span>` : m);
   const vers = t.versions || [], fixes = t.fixes || [];
-  $('#drawer').innerHTML = `<div class="scrim" data-a="close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-label="업무 상세">
+  /* v46 (12/23 LUX "손댈 때마다 좌우로 깜빡"): 다시 그릴 때마다 열림 애니메이션이 돌고 스크롤이 맨 위로 가던 것을,
+     처음 열 때만 애니메이션하고 같은 업무면 스크롤 위치를 그대로 둬요 */
+  const oldA = document.querySelector('#drawer aside.drawer'), same = !!oldA && S.dLast === t.id, keepY = same ? oldA.scrollTop : 0; S.dLast = t.id;
+  $('#drawer').innerHTML = `<div class="scrim${same ? '' : ' anim'}" data-a="close"></div><aside class="drawer${same ? '' : ' anim'}" role="dialog" aria-modal="true" aria-label="업무 상세">
     <div class="srow" style="margin:0"><span class="crumb">${esc(t.dept ? dName(t.dept).replace('·', ' / ') : '부서 없음')} / ${SN[t.stage]}</span><span><button class="btn gh s" data-a="copylink">제목 복사</button><button class="x" data-a="close" aria-label="닫기">${ic('x')}</button></span></div>
     <div class="dhead">${tag(t.dept)}${fixes.length ? `<span class="pill bad">수정 ${fixes.length}회</span>` : '<span class="pill">수정 0회</span>'}</div><input class="title" id="dTitle" value="${esc(t.title)}" ${dis} aria-label="업무 이름">
     ${ed ? '' : '<div class="banner w" style="margin-bottom:10px">다른 사람 업무라 읽기만 할 수 있어요. 댓글은 남길 수 있어요.</div>'}
@@ -1659,6 +1684,7 @@ function renderDrawer() {
     ${canDel(t) ? `<div class="mact"><button class="btn dg" data-a="deltask">업무 지우기</button></div>` : ''}
   </aside>`;
   foldDrawer();
+  if (keepY) { const na = document.querySelector('#drawer aside.drawer'); if (na) na.scrollTop = keepY; }
 }
 /* v41 (12/23 LUX "수정요청 이하 각 섹션별 접었다 펼쳤다", "아니 각각 접었다 펼쳤다"): 수정 요청 기록·하위 업무·메모·시안·파일·링크·댓글·활동 기록을 각각 접고 펼쳐요. 시안 버전과 첨부 이미지는 "시안" 한 섹션(링크 또는 이미지).
    처음엔 모두 접혀 있고 제목 옆 개수만 보여요. 펼친 섹션은 이 브라우저에 기억해요. */
