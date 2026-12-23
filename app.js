@@ -57,7 +57,7 @@ const COLORS = ['#7C5CFA','#3E63DD','#0A6FA8','#12A594','#46A758','#9AB821','#F5
 /* ================= 상태 ================= */
 const CFG = window.BOARD_CONFIG || {};
 const DEMO = !CFG.supabaseUrl || !CFG.supabaseAnonKey || /[?&]demo(=|&|$)/.test(location.search);
-const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','member_allow','overtime','requests','assets','recurring','lead_notes','chat_rooms','team_msgs'];
+const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','member_allow','overtime','requests','assets','recurring','lead_notes','chat_rooms','team_msgs','task_images'];
 const D = Object.fromEntries(TABLES.map(t => [t, []]));
 const S = { phase:'boot', view:'my', tab:'board', me:null, role:'none', filter:'all', q:'', tz:'week', tlStart:null, calM:null, lvM:null, calV:'all', calK:null, calW:null,
   yr: null, // 처음 열면 올해 (12/22 LUX)
@@ -271,6 +271,8 @@ function demoBackend() {
   Object.assign(D, makeDemo());
   const done = () => render();
   return { kind:'demo',
+    async imgAdd(row, main, thumb) { S.demoImg = S.demoImg || {}; S.demoImg[row.path] = URL.createObjectURL(main); if (thumb) S.demoImg[row.thumb_path] = URL.createObjectURL(thumb); D.task_images.push({ ...row, created_by: S.me, created_at: new Date().toISOString(), task_title: (T(row.task_id) || {}).title }); done(); },
+    async imgDel(rows) { const ids = rows.map(x => x.id); D.task_images = D.task_images.filter(x => !ids.includes(x.id)); done(); return rows.length; },
     async ins(t, row) { const r = { id: uid(), created_at: new Date().toISOString(), ...row }; if (t === 'tasks' && !r.created_by) r.created_by = S.me; D[t].push(r); done(); return r; },
     async upd(t, m, p) { D[t] = D[t].map(r => matchR(r, m) ? { ...r, ...p } : r); done(); return true; },
     async del(t, m) { D[t] = D[t].filter(r => !matchR(r, m)); done(); return true; },
@@ -292,7 +294,7 @@ function sbBackend() {
   // 수파베이스는 한 번에 1000줄까지만 줘서, 1000줄씩 나눠 끝까지 받아요
   const PK = t => ({ activity_seen: ['activity_id', 'user_id'], inbox_reads: ['user_id'], leave_reasons: ['leave_id'], member_allow: ['user_id'], members: ['user_id'], notice_reads: ['notice_id', 'user_id'] })[t] || ['id'];
   const fetchAll = async t => { const out = []; for (let from = 0; from < 100000; from += 1000) { const r = await PK(t).reduce((q, k) => q.order(k), sb.from(t).select('*')).range(from, from + 999); if (r.error) return { error: r.error }; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } return { data: out }; };
-  const fetchT = async t => { const { data, error } = await fetchAll(t); if (error) return; if (t === 'member_allow') S.allowOk = true;
+  const fetchT = async t => { const { data, error } = await fetchAll(t); if (error) return; if (t === 'member_allow') S.allowOk = true; if (t === 'task_images') S.imgOk = true;
     let rows = (data || []).map(r => t === 'tasks' && r.stage === 'fix' ? { ...r, stage: 'confirm' } : r);
     if (t === 'leaves') { // 팀원은 자기 휴가만 읽고, 다른 사람 휴가는 팀 달력용 이름·날짜만 받아요
       const tl = await sb.rpc('team_leaves'); if (!tl.error && tl.data) rows = rows.concat(tl.data.filter(x => !rows.some(r => r.id === x.id)).map(x => ({ id: x.id, user_id: x.user_id, type: x.fri ? 'fri' : 'off', from_date: x.from_date, to_date: x.to_date, status: x.status || 'ok', hidden: true }))); }
@@ -301,12 +303,27 @@ function sbBackend() {
   const after = async t => { await fetchT(t); render(); };
   return { kind:'sb', sb,
     async loadAll() { await Promise.all(TABLES.map(fetchT)); },
+    /* v32 이미지: 먼저 기록 줄을 예약(서버가 장수·용량 점검)하고, 그다음 파일을 올려요. 실패하면 예약을 지워요 */
+    async imgAdd(row, main, thumb) {
+      const r = await sb.from('task_images').insert(row); if (r.error) throw new Error((row.name || '이미지') + ': ' + (/row-level|policy/i.test(r.error.message) ? '이 업무에 이미지를 붙일 권한이 없어요' : r.error.message));
+      const st = sb.storage.from(IMG_BUCKET), opt = ct => ({ contentType: ct, upsert: false, cacheControl: '31536000' });
+      const u1 = await st.upload(row.path, main, opt(row.mime)); let u2 = { error: null };
+      if (!u1.error && thumb) u2 = await st.upload(row.thumb_path, thumb, opt(thumb.type || 'image/webp'));
+      if (u1.error || u2.error) { if (!u1.error) await st.remove([row.path]); await sb.from('task_images').delete().eq('id', row.id); const m = (u1.error || u2.error).message || ''; throw new Error((row.name || '이미지') + ': ' + (/size|exceed/i.test(m) ? '3MB를 넘어 올리지 못했어요' : '파일을 올리지 못했어요 (' + m + ')')); }
+      await after('task_images');
+    },
+    async imgDel(rows) {
+      const st = sb.storage.from(IMG_BUCKET), paths = rows.flatMap(x => [x.path, x.thumb_path]).filter(Boolean);
+      for (let i = 0; i < paths.length; i += 500) { const r = await st.remove(paths.slice(i, i + 500)); if (r.error) { toast('지우지 못했어요: ' + r.error.message); await after('task_images'); return 0; } }
+      let n = 0; for (let i = 0; i < rows.length; i += 200) { const r = await sb.from('task_images').delete().in('id', rows.slice(i, i + 200).map(x => x.id)).select('id'); if (bad(r, '지우지')) break; n += (r.data || []).length; }
+      await after('task_images'); return n;
+    },
     live() {
       const ch = sb.channel('board');
       // v25: 실시간 목록(publication)에 없는 표까지 구독하면 채널 전체가 실패해서 새 알림·변경이 아예 안 왔어요.
       // inbox_reads·leave_reasons·lead_notes는 빼고, 이 셋은 1분마다 다시 받는 것으로 대신해요.
       const RT_OFF = ['inbox_reads', 'leave_reasons', 'lead_notes'];
-      TABLES.filter(t => !RT_OFF.includes(t)).forEach(t => ch.on('postgres_changes', { event:'*', schema:'public', table:t }, () => { clearTimeout(timers[t]); timers[t] = setTimeout(() => after(t), 250); }));
+      TABLES.filter(t => !RT_OFF.includes(t) && (t !== 'task_images' || S.imgOk)).forEach(t => ch.on('postgres_changes', { event:'*', schema:'public', table:t }, () => { clearTimeout(timers[t]); timers[t] = setTimeout(() => after(t), 250); }));
       ch.subscribe(st => { S.rt = st; }); // 실시간 연결 상태 (내 정보 > PC 알림에 보여요)
       setInterval(() => { after('activity'); RT_OFF.forEach(t => fetchT(t)); }, 60000); // 실시간 연결이 끊겨도 1분마다 새 알림을 다시 받아요 (v25)
       document.addEventListener('visibilitychange', () => { if (!document.hidden) after('activity'); });
@@ -433,13 +450,13 @@ async function doInvite(b, btn) { if (!isOwner()) return; if (!/^[^@\s]+@[^@\s]+
   S.modal = null; toast(r.status === 'joined' ? `${b.name}님은 이미 가입했어요. 팀원으로 연결했어요` : r.status === 'resent' ? '초대 메일을 다시 보냈어요' : '초대 메일을 보냈어요'); await authLoad(true); render(); }
 /* 왼쪽 메뉴 이름 바꾸기 (12/22 LUX "LNB 메뉴명 직접 수정할수 있게 해줘"): 관리자가 바꾸고 팀 전체에 같게 보여요.
    팀 설정(features.navNames)에 저장해요. 비우면 기본 이름으로 돌아가요. */
-const NAVDEF = { my: '내 작업', dash: '업무현황', inbox: '알림함', notice: '공지·회의록', assets: '자료실', req: '요청 접수함', review: '시안 리뷰', team: '팀 설정', perf: '활동 내역' };
+const NAVDEF = { my: '내 작업', dash: '업무현황', inbox: '알림함', notice: '공지·회의록', assets: '자료실', imgs: '첨부 이미지', req: '요청 접수함', review: '시안 리뷰', team: '팀 설정', perf: '활동 내역' };
 const navN = (k, d) => { const v = (((setting().features || {}).navNames) || {})[k]; return v && String(v).trim() ? String(v).trim() : (NAVDEF[k] || d || ''); };
-const NAVLIST = () => [['my', 1], ['dash', 1], ['inbox', 1], ['notice', 1], ['assets', 1], ['req', feat('req')], ['review', feat('review')], ['team', 1], ...(EXT.nav.length ? [['perf', 1]] : [])].filter(x => x[1]).map(x => x[0]);
+const NAVLIST = () => [['my', 1], ['dash', 1], ['inbox', 1], ['notice', 1], ['assets', 1], ['imgs', 1], ['req', feat('req')], ['review', feat('review')], ['team', 1], ...(EXT.nav.length ? [['perf', 1]] : [])].filter(x => x[1]).map(x => x[0]);
 async function navSave(names) { const f = setting().features || {}; const clean = {}; Object.entries(names).forEach(([k, v]) => { v = String(v || '').trim().slice(0, 20); if (v && v !== NAVDEF[k]) clean[k] = v; }); const ok = await BE.upd('settings', { id: 1 }, { features: { ...f, navNames: clean } }); if (ok) toast('메뉴 이름을 저장했어요'); return ok; }
 function navItems() {
   const unread = inbox().filter(a => a.new).length;
-  const items = [['my','home','내 작업','내 작업'],['dash','grid','업무현황','현황',0,!isLeader()],['tree'],['inbox','bell','알림함','알림',unread],['notice','mega','공지·회의록','공지'],['assets','assets','자료실','자료실'],
+  const items = [['my','home','내 작업','내 작업'],['dash','grid','업무현황','현황',0,!isLeader()],['tree'],['inbox','bell','알림함','알림',unread],['notice','mega','공지·회의록','공지'],['assets','assets','자료실','자료실'],['imgs','img','첨부 이미지','이미지',0,!imgOn()],
     ['req','inbox','요청 접수함','요청',D.requests.filter(r => r.status === 'new').length,!feat('req')],['review','eye','시안 리뷰','리뷰',0,!feat('review')],['chat'],isOwner() ? ['team','gear','팀 설정','설정',0,false] : ['team','repeat','반복 업무','반복',0,!isLeader()], ...(isOwner() ? EXT.nav : [])];
   return items.filter(x => !x[5]).map(x => x.length > 2 && (NAVDEF[x[0]] && !(x[0] === 'team' && !isOwner())) ? [x[0], x[1], navN(x[0], x[2]), ...x.slice(3)] : x);
 }
@@ -453,6 +470,7 @@ const EXT = { nav: [], titles: {}, own: [], ready: false, busy: false };
 /* 왼쪽 메뉴·아이콘 줄: 선 아이콘 대신 이모지 */
 /* 메뉴 목록 아이콘: 토스 느낌의 2톤 평면 아이콘 (LUX 참고 스타일, 직접 그림). 폴더·아이콘 줄은 선 아이콘 */
 const EMO = {"home": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"3\" r=\"1.5\" fill=\"#3182F6\"/><rect x=\"1.8\" y=\"10\" width=\"3\" height=\"6.5\" rx=\"1.2\" fill=\"#3182F6\"/><rect x=\"19.2\" y=\"10\" width=\"3\" height=\"6.5\" rx=\"1.2\" fill=\"#3182F6\"/><rect x=\"4\" y=\"4.5\" width=\"16\" height=\"16\" rx=\"3.6\" fill=\"#90C2FF\"/><circle cx=\"9\" cy=\"11.3\" r=\"1.35\" fill=\"#191F28\"/><circle cx=\"15\" cy=\"11.3\" r=\"1.35\" fill=\"#191F28\"/><rect x=\"9.6\" y=\"15\" width=\"4.8\" height=\"1.8\" rx=\".9\" fill=\"#fff\"/></svg>", "grid": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><g transform=\"rotate(-38 12 12.5)\"><path d=\"M3.2 12.5l2.2-1.6v3.2z\" fill=\"#2E3648\"/><ellipse cx=\"11\" cy=\"12.5\" rx=\"7\" ry=\"5\" fill=\"#FFC342\"/><path d=\"M8.2 8.1h2.4v8.8H8.2zM12.4 7.6h2.4v9.8h-2.4z\" fill=\"#2E3648\"/><circle cx=\"18.6\" cy=\"12.5\" r=\"3.1\" fill=\"#2E3648\"/><path d=\"M19.6 9.8l1.6-3M20.8 10.6l2.4-1.6\" stroke=\"#2E3648\" stroke-width=\"1.3\" stroke-linecap=\"round\"/><ellipse cx=\"10.5\" cy=\"6.2\" rx=\"4.3\" ry=\"2.7\" fill=\"#D1D6DB\"/><ellipse cx=\"10.5\" cy=\"18.8\" rx=\"4.3\" ry=\"2.7\" fill=\"#D1D6DB\"/></g></svg>", "bell": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"19.2\" r=\"2.1\" fill=\"#F59E1B\"/><path d=\"M12 3.5c-3.6 0-6.2 2.8-6.2 6.4v3.7L4 17.2h16l-1.8-3.6V9.9c0-3.6-2.6-6.4-6.2-6.4z\" fill=\"#FFC342\" stroke=\"#FFC342\" stroke-width=\"1\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>", "mega": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"8.5\" width=\"4\" height=\"7\" rx=\"1\" fill=\"#E5484D\"/><path d=\"M7 8.5L18.5 3.8v16.4L7 15.5z\" fill=\"#F2B8BF\" stroke=\"#F2B8BF\" stroke-width=\"1\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><rect x=\"18.5\" y=\"10\" width=\"2.5\" height=\"4\" rx=\".8\" fill=\"#E5484D\"/></svg>", "assets": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"17\" rx=\"2.5\" fill=\"#FFA41B\"/><rect x=\"6\" y=\"5.5\" width=\"12\" height=\"6\" rx=\"1\" fill=\"#D1D6DB\"/><rect x=\"5\" y=\"7.5\" width=\"14\" height=\"5\" rx=\"1\" fill=\"#F2F4F6\"/><path d=\"M3 11.5h18v7A2.5 2.5 0 0 1 18.5 21h-13A2.5 2.5 0 0 1 3 18.5z\" fill=\"#FFC342\"/></svg>", "list": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M10.5 13.5L19.8 4.2\" stroke=\"#C9A27E\" stroke-width=\"2.6\" stroke-linecap=\"round\"/><g transform=\"rotate(45 8 16)\"><path d=\"M3.2 18a4.8 4.8 0 0 1 9.6 0z\" fill=\"#F04452\"/><rect x=\"2.2\" y=\"17.6\" width=\"11.6\" height=\"2.2\" rx=\"1.1\" fill=\"#B8283A\"/></g></svg>", "plane": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><ellipse cx=\"12\" cy=\"18.6\" rx=\"9\" ry=\"3.9\" fill=\"#FFC342\"/><path d=\"M3.3 19.6q2.17-1 4.34 0t4.34 0t4.34 0t4.34 0A9 3.9 0 0 1 3.3 19.6z\" fill=\"#4A90F5\"/><path d=\"M12.4 8.2c-.4 3.4-.2 6.8.6 10.2\" stroke=\"#8B5E3C\" stroke-width=\"2.2\" stroke-linecap=\"round\" fill=\"none\"/><path d=\"M12.5 7.6C10 5 6 5.6 3.8 8.4c3-1.1 5.6-.8 8.7-.8z\" fill=\"#2FBF71\"/><path d=\"M12.5 7.6C15 5 19 5.6 21.2 8.4c-3-1.1-5.6-.8-8.7-.8z\" fill=\"#2FBF71\"/><path d=\"M12.5 7.6C11.2 4.4 8.3 2.8 5.6 3.2c2.6.8 4.6 2.2 6.9 4.4z\" fill=\"#6FD18F\"/><path d=\"M12.5 7.6C13.8 4.4 16.7 2.8 19.4 3.2c-2.6.8-4.6 2.2-6.9 4.4z\" fill=\"#6FD18F\"/><circle cx=\"12.5\" cy=\"8.4\" r=\"1.3\" fill=\"#FFC342\"/></svg>", "inbox": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9.5\" fill=\"#3182F6\"/><path d=\"M12 7v8.5M8.3 12l3.7 3.7 3.7-3.7\" stroke=\"#fff\" stroke-width=\"2.3\" fill=\"none\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>", "eye": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"3.2\" cy=\"10.8\" r=\"1.3\" fill=\"#A9B4FF\"/><path d=\"M14.6 3.4l1.1-1.9 1.1 2z\" fill=\"#A9B4FF\"/><path d=\"M14 4.6A1.6 1.6 0 0 1 15.6 3H19a2 2 0 0 1 2 2v1.4a1 1 0 0 1-1 1h-2.4V12H14z\" fill=\"#A9B4FF\"/><rect x=\"3\" y=\"9.5\" width=\"15\" height=\"7.5\" rx=\"2\" fill=\"#A9B4FF\"/><path d=\"M3 14l1.5-1.2L6 14l1.5-1.2L9 14l1.5-1.2L12 14l1.5-1.2L15 14l1.5-1.2L18 14v2a1 1 0 0 1-1 1h-.5v4h-3v-4h-6v4h-3v-4H4a1 1 0 0 1-1-1z\" fill=\"#FFB3C1\"/><circle cx=\"18.3\" cy=\"5.2\" r=\".85\" fill=\"#333D4B\"/></svg>", "chat": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"1.5\" y=\"2.5\" width=\"14.5\" height=\"10.5\" rx=\"4\" fill=\"#D6E4FB\"/><path d=\"M9.5 7.5h10a3 3 0 0 1 3 3v6.2a3 3 0 0 1-3 3h-6.3l-3.2 2.6v-2.6h-.5a3 3 0 0 1-3-3v-6.2a3 3 0 0 1 3-3z\" fill=\"#3182F6\"/><circle cx=\"11.8\" cy=\"13.6\" r=\"1.25\" fill=\"#fff\"/><circle cx=\"15.3\" cy=\"13.6\" r=\"1.25\" fill=\"#fff\"/><circle cx=\"18.8\" cy=\"13.6\" r=\"1.25\" fill=\"#fff\"/></svg>", "gear": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M10.3 2.8h3.4l.6 2.5 1.7.9 2.4-1 2.4 2.4-1 2.4.8 1.7 2.6.7v3.4l-2.6.6-.8 1.7 1 2.4-2.4 2.4-2.4-1-1.7.8-.6 2.6h-3.4l-.6-2.6-1.7-.8-2.4 1-2.4-2.4 1-2.4-.8-1.7-2.6-.6v-3.4l2.6-.7.8-1.7-1-2.4 2.4-2.4 2.4 1 1.7-.9z\" fill=\"#B0B8C1\" stroke=\"#B0B8C1\" stroke-width=\"1.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><circle cx=\"12\" cy=\"12\" r=\"4\" fill=\"#4E5968\"/><circle cx=\"12\" cy=\"12\" r=\"2.2\" fill=\"#B0B8C1\"/></svg>", "repeat": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M18.4 9A7 7 0 0 0 5.8 8.2M5.6 15a7 7 0 0 0 12.6.8\" stroke=\"#3182F6\" stroke-width=\"2.4\" fill=\"none\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M19.6 4.8v4.7h-4.7z\" fill=\"#3182F6\" stroke=\"#3182F6\" stroke-width=\"1.4\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M4.4 19.2v-4.7h4.7z\" fill=\"#3182F6\" stroke=\"#3182F6\" stroke-width=\"1.4\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>", "trend": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M3.5 20.5V14l5-4.5 4 3.5L20.5 6v14.5z\" fill=\"#F2B8BF\"/><path d=\"M3.5 14l5-4.5 4 3.5L20.5 6\" stroke=\"#E5484D\" stroke-width=\"2.4\" fill=\"none\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>", "board": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"4.5\" width=\"15\" height=\"16\" rx=\"2\" fill=\"#D1D6DB\"/><rect x=\"8.5\" y=\"3\" width=\"7\" height=\"3.5\" rx=\"1\" fill=\"#4E5968\"/><path d=\"M8 11h8M8 14.5h5\" stroke=\"#B0B8C1\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>", "cal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"4\" y=\"5\" width=\"16\" height=\"15.5\" rx=\"2\" fill=\"#D1D6DB\"/><path d=\"M8.5 3.5v3M15.5 3.5v3\" stroke=\"#4E5968\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><rect x=\"7.5\" y=\"11\" width=\"3\" height=\"3\" rx=\".6\" fill=\"#3182F6\"/></svg>"};
+EMO.img = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3" fill="#90C2FF"/><circle cx="8.3" cy="9.3" r="2" fill="#FFC342"/><path d="M2.5 16.5l5.2-4.8 3.6 3.2 4.4-4.6 5.8 5.6v1.1A3 3 0 0 1 18.5 20h-13a3 3 0 0 1-3-3z" fill="#3182F6"/></svg>'; // v32 첨부 이미지 메뉴
 const emo = i => EMO[i] ? `<img class="emo" src="${svgUrl(EMO[i])}" alt="" aria-hidden="true">` : ic(i);
 async function loadExt() {
   if (EXT.ready || EXT.busy || !isRealOwner()) return; EXT.busy = true;
@@ -547,7 +565,7 @@ function render() {
     <header class="top"><button type="button" class="mbtn" data-a="mnav" aria-label="메뉴 열기" aria-expanded="${!!S.mnav}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="tw"><div class="crumb">${esc(st.team_name)} / ${crumb()}</div><h1>${(() => { const ed = (S.view === 'work' || S.view === 'leave') && isManager() ? 'leaf' : isOwner() && NAVDEF[S.view] && !(S.view === 'team' && !isOwner()) ? S.view : ''; return ed ? `<button type="button" class="h1ed" data-h1ed="${ed}" title="눌러서 메뉴 이름 바꾸기">${title()}<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>` : title(); })()}${S.view === 'team' ? (() => { const n = D.members.length, off = D.members.filter(m => m.active === false).length; return `<span class="hcnt">총 ${n}명${off ? ` · 활동 ${n - off}명 · 쉬는 중 ${off}명` : ''}</span>`; })() : ''}</h1></div>
       <div class="r">${avs(people().slice(0, 7).map(p => p.user_id))}<button class="btn pr" data-a="new">${ic('plus')}새 업무</button></div></header>
     ${S.view === 'work' ? `<div class="tabs" role="tablist">${[['list','리스트'],['board','보드'],['timeline','타임라인'],['calendar','캘린더']].map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>` : ''}
-    <section class="view">${banner()}${VIEWS[S.view]()}</section>
+    <section class="view">${imgBanner()}${banner()}${VIEWS[S.view]()}</section>
   </main>`;
   renderDrawer(); renderModal();
   if (S.view === 'team' && isOwner() && !S.authSt) authLoad();
@@ -556,7 +574,7 @@ function render() {
   if (keep) { const e = document.getElementById(keep.id); if (e) { e.value = keep.v; e.focus(); try { e.setSelectionRange(keep.s, keep.e); } catch (_) {} } }
 }
 const crumb = () => ({ my: esc(M(S.me).name), work: `${esc(curSp().name)} / ${esc(yName(curYO()))}`, leave: `${esc(curSp().name)} / ${esc(yName(curYO()))}`, dash: esc(M(S.me).name), team: '설정' })[S.view] || title();
-const title = () => ({ my: esc(navN('my')), inbox: esc(navN('inbox')), dash: esc(navN('dash')), work: esc(curYO().work || '업무'), req: esc(navN('req')), review: esc(navN('review')), leave: esc(curYO().leave || '휴가'), notice: esc(navN('notice')), assets: esc(navN('assets')), team: isOwner() ? esc(navN('team')) : '반복 업무', perf: esc(navN('perf')) })[S.view] || EXT.titles[S.view] || '';
+const title = () => ({ my: esc(navN('my')), inbox: esc(navN('inbox')), dash: esc(navN('dash')), work: esc(curYO().work || '업무'), req: esc(navN('req')), review: esc(navN('review')), leave: esc(curYO().leave || '휴가'), notice: esc(navN('notice')), assets: esc(navN('assets')), imgs: esc(navN('imgs')), team: isOwner() ? esc(navN('team')) : '반복 업무', perf: esc(navN('perf')) })[S.view] || EXT.titles[S.view] || '';
 function banner() {
   if (BE.kind !== 'demo' && S.realRole === 'owner' && S.role !== 'owner') return `<div class="banner w viewas">${ROLE_N[S.role]} 화면으로 보는 중이에요. 화면만 바뀌고 권한과 데이터는 팀장 그대로라, 여기서 바꾼 내용도 팀장으로 저장돼요. <button class="btn s pr" data-vas="owner">팀장 화면으로 돌아가기</button></div>`;
   if (BE.kind !== 'demo') return '';
@@ -989,8 +1007,8 @@ VIEWS.leave = () => {
       <div class="balr"><span>연차</span><b>${num(b.aLeft)}일</b><span class="note">${num(b.total)}일 중 ${num(b.aUsed)}일 사용${b.aWait ? ` · 대기 ${num(b.aWait)}일` : ''}</span></div>
       <div class="balr"><span>대체휴가</span><b>${num(b.cLeft)}일</b><span class="note">${b.cWait ? `대기 ${num(b.cWait)}일 · ` : ''}${b.soon.length ? `${fmt(b.soon[0].exp)}에 ${num(b.soon[0].left)}일 사라져요` : '발생 후 6개월 안에 써요'}${b.cExp > 1e-9 ? ` · 만료 ${num(b.cExp)}일` : ''}</span></div>
       <div class="balr"><span>여름휴가</span><b>${num(b.sLeft)}일</b><span class="note">${num(b.sAllow)}일 중 ${num(b.sUsed)}일 사용${M(S.me).hired && M(S.me).hired.slice(0, 4) === Y ? ' · 입사한 해 기준' : ''}</span></div></div>
-    <div class="meter"><i style="width:${Math.max(0, Math.min(100, b.aLeft / (b.total || 1) * 100))}%"></i></div>
-    <p class="note">총 휴가 = 연차 ${num(b.total)}일 + 여름휴가 ${num(b.sAllow)}일 + 대체휴가 · 반차 0.5일 · 반반차 0.25일(2시간) · 놀금은 빠지지 않아요 · 휴가는 평일만 신청돼요</p>`;
+    <div class="meter"><i style="width:${Math.max(0, Math.min(100, b.all / ((b.total + b.sAllow + b.cLeft) || 1) * 100))}%"></i></div>
+    <p class="note">총 휴가 ${num(b.all)}일 = 남은 연차 ${num(b.aLeft)}일 + 남은 여름휴가 ${num(b.sLeft)}일 + 남은 대체휴가 ${num(b.cLeft)}일 · 반차 0.5일 · 반반차 0.25일(2시간) · 놀금은 빠지지 않아요 · 휴가는 평일만 신청돼요</p>`;
   const reqBody = `<form id="lvForm"><div class="seg" role="group" aria-label="휴가 종류"> ${Object.entries(LT).filter(([k]) => !(k === 'fri' && ngCfg())).map(([k, v]) => `<button type="button" data-lt="${k}" aria-pressed="${S.lvType === k}">${v.n}</button>`).join('')}</div>
       <div class="fields"><div><label class="l" for="lvF">${range ? '시작' : '날짜'}</label><input class="f" type="date" id="lvF" required></div>${range ? `<div><label class="l" for="lvT">끝</label><input class="f" type="date" id="lvT"></div>` : ''}</div>
       ${S.lvType === 'comp' ? `<p class="note">쓸 수 있는 대체휴가 ${num(Math.max(0, b.cLeft - b.cWait))}일 · 연속 5일까지 · 정기휴가와 합쳐 월 5일까지</p>` : ''}
@@ -1198,7 +1216,7 @@ VIEWS.team = () => {
   return `${own ? `<div class="panel"><div class="ph"><h2>팀원 <span class="hcnt s">${D.members.length}명</span></h2><span class="m">역할·입사일·연차·여름휴가는 팀장만 바꿀 수 있어요</span><button type="button" class="btn s pr a" data-a="invnew">${ic('plus')}팀원 초대</button></div>
     <div class="scroll"><table class="rtbl"><thead><tr><th>이름</th><th>이메일</th><th>역할</th><th>입사일</th><th>연차</th><th>여름휴가</th><th>색</th><th>상태</th></tr></thead><tbody>
     ${D.members.map(m => `<tr data-mrow="${esc(m.user_id)}"><td><span class="mname">${av(m.user_id)}<input value="${esc(m.name)}" data-mf="name" aria-label="이름"></span></td><td>${invCell(m)}</td><td>${m.user_id === S.ownerId ? '<span class="pill p">팀장·관리자</span>' : `<select data-mf="role" aria-label="권한">${opts(ROLE_OPTS, m.role)}</select>`}</td><td><input type="date" value="${esc(m.hired || '')}" data-mf="hired" aria-label="입사일" style="width:140px"></td><td><input type="number" step=".5" min="0" value="${esc(m.annual ?? 12)}" data-mf="annual" aria-label="연차 일수" style="width:70px"></td><td><input type="number" step=".5" min="0" value="${m.summer != null ? esc(m.summer) : ''}" placeholder="자동 ${summerAuto(m, curYr())}" data-mf="summer" aria-label="여름휴가 일수" style="width:80px"></td><td><span class="swp"><button type="button" class="swb cur" style="--sw:${esc(m.color || '#7C5CFA')}" data-swopen="${esc(m.user_id)}" aria-label="색 고르기" aria-expanded="${S.swOpen === m.user_id}"></button>${S.swOpen === m.user_id ? `<span class="swpop" role="group" aria-label="색 고르기">${COLORS.map(c => `<button type="button" class="swb${c === m.color ? ' on' : ''}" style="--sw:${c}" data-mcol="${esc(m.user_id)}|${c}" aria-label="색 ${c}" aria-pressed="${c === m.color}"></button>`).join('')}</span>` : ''}</span></td><td>${m.user_id === S.me ? '<span class="note">나</span>' : `<span class="mst"><button class="btn s ${m.active === false ? 'so' : ''}" data-mact="${esc(m.user_id)}">${m.active === false ? '다시 켜기' : '쉬게 하기'}</button><button class="btn s gh dgt" data-mdel="${esc(m.user_id)}">삭제</button></span>`}</td></tr>`).join('')}</tbody></table></div>
-    <p class="note">총 휴가 = 연차 + 여름휴가. 여름휴가는 비워 두면 입사일로 정해져요: 입사한 해 1~4월 입사 4일, 5~7월 2일, 8월 이후 0일, 그다음 해부터 4일.</p>
+    <p class="note">총 휴가 = 연차 + 여름휴가 + 대체휴가(야근·특근으로 받은 것 중 남은 일수). 여름휴가는 비워 두면 입사일로 정해져요: 입사한 해 1~4월 입사 4일, 5~7월 2일, 8월 이후 0일, 그다음 해부터 4일.</p>
 </div>
   ${own ? `<div class="panel"><div class="ph"><h2>메뉴 이름</h2><span class="m">왼쪽 메뉴 이름을 팀에 맞게 바꿔요 · 메뉴 옆 … 나 화면 제목을 눌러도 돼요</span><button class="btn s so a" data-a="navn">메뉴 이름 바꾸기</button></div><div class="navchips">${NAVLIST().map(k => `<span class="navchip${navN(k) !== NAVDEF[k] ? ' on' : ''}">${esc(navN(k))}${navN(k) !== NAVDEF[k] ? `<small>기본: ${esc(NAVDEF[k])}</small>` : ''}</span>`).join('')}</div></div>` : ''}
   <div class="panel"><div class="ph"><h2>팀 아이콘</h2><span class="m">팀원 누구나 바꿀 수 있어요</span></div><div class="tinote">${tIconImg(null, 'tibig')}<p class="note">팀 아이콘은 왼쪽 메뉴 맨 위 로고를 눌러 바꿔요. 고르기·올리기·지우기 모두 거기서 해요.</p><button type="button" class="btn s so" data-a="ticon">팀 아이콘 바꾸기</button></div></div>
@@ -1284,6 +1302,238 @@ function tIconFile(file) {
   }; im.onerror = () => toast('이미지를 읽지 못했어요'); im.src = r.result; }; r.readAsDataURL(file);
 }
 
+/* ================= 업무 이미지 첨부 (v32, 12/23 LUX) =================
+   장당 3MB까지, 올리기 전에 브라우저에서 줄여요(가로 2560px·1,600만 화소 넘으면 축소, WebP 85%, GIF는 그대로).
+   파일은 비공개 저장소(task-images)에 두고, 로그인한 팀원만 1시간짜리 서명 링크로 봐요.
+   올리기: 그 업무를 고칠 수 있는 사람 / 지우기: 올린 사람·업무 만든 사람·파트장 이상 (서버 정책에서도 같게 막아요).
+   용량: 업무 하나에 3장·합계 5MB까지(첨부 칸은 하나씩 늘어나요). 전체는 무료 1GB를 1000MB로 보고, 900MB부터 관리자에게 경고, 950MB부터 서버가 새 업로드를 막아요. */
+const IMG_MB = 1024 * 1024, IMG_MAX = 3 * IMG_MB, IMG_PER_TASK = 3, IMG_TASK_MAX = 5 * IMG_MB; // 12/23 LUX: 업무당 3장, 합계 5MB
+const IMG_CAP = 1000 * IMG_MB, IMG_WARN = 900 * IMG_MB, IMG_STOP = 950 * IMG_MB, IMG_BUCKET = 'task-images';
+const IMG_TYPES = /^image\/(png|jpeg|webp|gif)$/;
+const IMG_EXT = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif' };
+const imgRows = () => D.task_images || [];
+const imgOn = () => !BE || BE.kind !== 'sb' || !!S.imgOk; // 서버에 이미지 표가 있을 때만 보여요
+const imgUsed = () => imgRows().reduce((s, x) => s + (Number(x.size) || 0) + (Number(x.thumb_size) || 0), 0);
+const fsz = b => b < IMG_MB ? Math.max(1, Math.round(b / 1024)) + 'KB' : (Math.round(b / IMG_MB * 10) / 10) + 'MB';
+const taskUsed = id => imgRows().filter(x => x.task_id === id).reduce((s, x) => s + (Number(x.size) || 0), 0);
+const taskImgs = id => imgRows().filter(x => x.task_id === id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+const canImgDel = x => isLeader() || x.created_by === S.me || (!!x.task_id && (T(x.task_id) || {}).created_by === S.me);
+const imgTask = x => (x.task_id && T(x.task_id)) || null;
+const imgTitle = x => (imgTask(x) || {}).title || x.task_title || '(이름 없는 업무)';
+const ymd = iso => { const d = new Date(iso); return `${String(d.getFullYear()).slice(2)}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`; };
+const uuid4 = () => { if (crypto.randomUUID) return crypto.randomUUID(); const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128; const h = [...b].map(x => x.toString(16).padStart(2, '0')).join(''); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; };
+
+/* 서명 링크: 화면에 필요한 것만 100개씩 묶어 받아 두고, 만료 1분 전에 다시 받아요 */
+const IU = {}, iuQ = new Set(); let iuBusy = false, iuT = null;
+function iurl(p) { if (!p) return ''; const c = IU[p]; if (!c || c.exp < Date.now() + 60000) { iuQ.add(p); clearTimeout(iuT); iuT = setTimeout(iuFetch, 30); } return c ? c.u : ''; }
+const imiss = p => !!(IU[p] && IU[p].miss);
+async function iuFetch() {
+  if (iuBusy) return; const list = [...iuQ]; iuQ.clear(); if (!list.length) return; iuBusy = true;
+  try {
+    if (BE.kind !== 'sb') list.forEach(p => { IU[p] = { u: (S.demoImg || {})[p] || '', miss: !(S.demoImg || {})[p], exp: Date.now() + 864e5 }; });
+    else for (let i = 0; i < list.length; i += 100) {
+      const part = list.slice(i, i + 100), exp = Date.now() + 3500e3;
+      const r = await BE.sb.storage.from(IMG_BUCKET).createSignedUrls(part, 3600);
+      if (r.error || !r.data) { part.forEach(p => { IU[p] = { u: (IU[p] || {}).u || '', miss: false, exp: Date.now() + 60000 }; }); continue; }
+      r.data.forEach((x, j) => { const p = x.path || part[j]; IU[p] = x.signedUrl ? { u: x.signedUrl, exp } : { u: '', miss: true, exp: Date.now() + 120000 }; });
+    }
+  } catch (_) {} finally { iuBusy = false; }
+  render(); if (iuQ.size) { clearTimeout(iuT); iuT = setTimeout(iuFetch, 30); }
+}
+const ithumb = x => iurl(x.thumb_path || x.path);
+const imgBox = (x, cls = '') => { const u = ithumb(x), miss = imiss(x.thumb_path || x.path); return u ? `<img class="${cls}" src="${esc(u)}" alt="${esc(x.name || '첨부 이미지')}" loading="lazy" decoding="async">` : `<span class="imph${miss ? ' miss' : ''}">${miss ? '파일 없음' : ''}</span>`; };
+
+/* 올리기 전 줄이기 */
+const loadImg = file => new Promise((ok, no) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => ok({ im, u }); im.onerror = () => { URL.revokeObjectURL(u); no(new Error(`${file.name || '이미지'}: 읽지 못했어요`)); }; im.src = u; });
+const toBlob = (c, type, q) => new Promise(ok => { try { c.toBlob(b => ok(b), type, q); } catch (_) { ok(null); } });
+let webpOk = null;
+async function canWebp() { if (webpOk == null) { const c = document.createElement('canvas'); c.width = c.height = 2; const b = await toBlob(c, 'image/webp', .8); webpOk = !!b && b.type === 'image/webp'; } return webpOk; }
+async function prepImg(file, budget = IMG_MAX) {
+  const nm = file.name || '붙여넣은 이미지';
+  if (!IMG_TYPES.test(file.type)) throw new Error(`${nm}: PNG·JPG·WEBP·GIF 이미지만 올릴 수 있어요`);
+  const { im, u } = await loadImg(file);
+  try {
+    const W = im.naturalWidth, H = im.naturalHeight; if (!W || !H) throw new Error(`${nm}: 읽지 못했어요`);
+    const wp = await canWebp(), enc = wp ? 'image/webp' : 'image/jpeg';
+    let main = file, type = file.type, w = W, h = H;
+    if (file.type !== 'image/gif') {
+      const k = Math.min(1, 2560 / W, Math.sqrt(16e6 / (W * H)));
+      if (k < 1 || file.size > 600 * 1024) {
+        const cw = Math.max(1, Math.round(W * k)), ch = Math.max(1, Math.round(H * k)), c = document.createElement('canvas'); c.width = cw; c.height = ch;
+        const g = c.getContext('2d'); if (enc === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch); } g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, cw, ch);
+        const b = await toBlob(c, enc, .85);
+        if (b && (k < 1 || b.size < file.size)) { main = b; type = b.type || enc; w = cw; h = ch; }
+      }
+      // 남은 용량(장당 3MB, 업무 합계 5MB)에 맞을 때까지 화질·크기를 조금씩 낮춰요
+      for (const [q, z] of [[.75, 1], [.65, 1], [.65, .8], [.6, .65], [.55, .5]]) {
+        if (main.size <= budget) break;
+        const cw = Math.max(1, Math.round(w * z)), ch = Math.max(1, Math.round(h * z)), c = document.createElement('canvas'); c.width = cw; c.height = ch;
+        const g = c.getContext('2d'); if (enc === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch); } g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, cw, ch);
+        const b = await toBlob(c, enc, q); if (b && b.size < main.size) { main = b; type = b.type || enc; w = cw; h = ch; }
+      }
+    }
+    if (!IMG_TYPES.test(type)) type = file.type;
+    if (main.size > IMG_MAX) throw new Error(`${nm}: 줄여도 ${fsz(main.size)}라 3MB를 넘어요`);
+    if (main.size > budget) throw new Error(`${nm}: 줄여도 ${fsz(main.size)}라 이 업무의 남은 용량(${fsz(budget)})을 넘어요. 업무당 합계 5MB까지예요`);
+    const Z = 360, side = Math.min(W, H), c = document.createElement('canvas'); c.width = c.height = Z; const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, Z, Z); g.imageSmoothingQuality = 'high'; g.drawImage(im, (W - side) / 2, H > W ? 0 : (H - side) / 2, side, side, 0, 0, Z, Z);
+    let thumb = await toBlob(c, enc, .72); if (thumb && thumb.size > 500 * 1024) thumb = null;
+    return { main, type, w, h, thumb, was: file.size };
+  } finally { URL.revokeObjectURL(u); }
+}
+
+async function imgUpload(taskId, files) {
+  const t = T(taskId); if (!t) return;
+  if (!canEdit(t)) return toast('이 업무를 고칠 수 있는 사람만 이미지를 붙일 수 있어요');
+  if (S.imgBusy) return toast('이미지를 올리는 중이에요. 끝나면 다시 올려 주세요');
+  let list = [...(files || [])].filter(Boolean);
+  const bad = list.filter(f => !IMG_TYPES.test(f.type)); list = list.filter(f => IMG_TYPES.test(f.type));
+  if (!list.length) return toast(bad.length ? 'PNG·JPG·WEBP·GIF 이미지만 올릴 수 있어요' : '이미지 파일을 골라 주세요');
+  const room = IMG_PER_TASK - taskImgs(taskId).length;
+  if (room <= 0) return toast(`한 업무에는 이미지를 ${IMG_PER_TASK}장까지 붙일 수 있어요. 하나를 지운 뒤 붙여 주세요`);
+  if (taskUsed(taskId) >= IMG_TASK_MAX - 50 * 1024) return toast('이 업무의 이미지 합계가 5MB에 닿았어요. 하나를 지운 뒤 붙여 주세요');
+  const cut = list.length > room; if (cut) list = list.slice(0, room);
+  if (imgUsed() >= IMG_STOP) { S.modal = { k: 'info', title: '저장 공간이 거의 찼어요', lines: [`이미지 저장 공간 1GB 중 ${fsz(imgUsed())}를 쓰고 있어요. 950MB부터는 새 이미지를 올릴 수 없어요.`, '"첨부 이미지" 화면에서 끝난 업무의 이미지를 내려받아 두고 지워 주세요.'] }; return render(); }
+  S.imgBusy = { task: taskId, n: list.length, i: 0 }; render();
+  const fails = []; let ok = 0, saved = 0;
+  for (const f of list) {
+    S.imgBusy.i++; render();
+    try {
+      const left = IMG_TASK_MAX - taskUsed(taskId); if (left < 50 * 1024) throw new Error(`${f.name || '이미지'}: 이 업무의 이미지 합계가 5MB에 닿아 더 붙일 수 없어요`);
+      const p = await prepImg(f, Math.min(IMG_MAX, left)), id = uuid4();
+      const row = { id, task_id: taskId, path: `${id}.${IMG_EXT[p.type] || 'webp'}`, thumb_path: p.thumb ? `${id}_t.webp` : null, name: String(f.name || '붙여넣은 이미지').slice(0, 120), mime: p.type, size: p.main.size, thumb_size: p.thumb ? p.thumb.size : 0, width: p.w, height: p.h };
+      await BE.imgAdd(row, p.main, p.thumb); ok++; saved += Math.max(0, p.was - p.main.size);
+    } catch (err) { fails.push(String(err && err.message || '올리지 못했어요')); }
+  }
+  S.imgBusy = null; render();
+  if (fails.length) { S.modal = { k: 'info', title: ok ? `${ok}장을 붙였고 ${fails.length}장은 못 붙였어요` : '이미지를 붙이지 못했어요', lines: [...fails.slice(0, 5), ...(fails.length > 5 ? [`외 ${fails.length - 5}장`] : []), ...(cut ? [`한 업무에 ${IMG_PER_TASK}장까지라 나머지는 올리지 않았어요.`] : [])] }; return render(); }
+  toast(`이미지 ${ok}장을 붙였어요${saved > 200 * 1024 ? ` · ${fsz(saved)} 줄였어요` : ''}${cut ? ` · ${IMG_PER_TASK}장까지라 나머지는 뺐어요` : ''}`);
+}
+function imgDelAsk(rows, after) {
+  rows = rows.filter(canImgDel); if (!rows.length) return toast('지울 수 있는 이미지가 없어요. 올린 사람이나 파트장 이상만 지울 수 있어요');
+  S.modal = { k: 'confirm', title: rows.length > 1 ? `이미지 ${rows.length}장을 지울까요?` : '이 이미지를 지울까요?', sub: `저장소에서 바로 지워져 되돌릴 수 없어요. 필요하면 먼저 내려받아 두세요. (${fsz(rows.reduce((s, x) => s + x.size + (x.thumb_size || 0), 0))} 비워져요)`, ok: '지우기', danger: 1,
+    fn: async () => { const n = await BE.imgDel(rows); if (n) { S.isel = {}; toast(`이미지 ${n}장을 지웠어요`); if (after) after(); } } };
+  render();
+}
+async function imgDown(x) {
+  try {
+    let u = '';
+    if (BE.kind === 'sb') { const r = await BE.sb.storage.from(IMG_BUCKET).createSignedUrl(x.path, 300, { download: (x.name || 'image').replace(/\.[a-z0-9]+$/i, '') + '.' + (IMG_EXT[x.mime] || 'webp') }); u = r.data && r.data.signedUrl; }
+    else u = (S.demoImg || {})[x.path];
+    if (!u) return toast('파일을 찾지 못했어요');
+    const a = document.createElement('a'); a.href = u; a.download = x.name || 'image'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+  } catch (_) { toast('내려받지 못했어요'); }
+}
+
+/* 업무 상세 서랍의 이미지 칸 */
+function drawerImgs(t, ed) {
+  if (!imgOn()) return '';
+  const l = taskImgs(t.id), busy = S.imgBusy && S.imgBusy.task === t.id, near = imgUsed() >= IMG_WARN;
+  const tu = taskUsed(t.id), full = l.length >= IMG_PER_TASK || tu >= IMG_TASK_MAX - 50 * 1024;
+  return `<div class="h3">첨부 이미지 <span class="m">${l.length}/${IMG_PER_TASK}장 · 합계 ${l.length ? fsz(tu) : '0MB'} / 5MB · 장당 3MB까지, 올리면 자동으로 줄여요${ed && !full ? ' · 끌어 놓기·붙여넣기(Ctrl+V)도 돼요' : ''}</span></div>
+  ${near ? `<p class="note wtxt">이미지 저장 공간이 ${fsz(imgUsed())} 찼어요. 950MB부터는 새 이미지를 올릴 수 없어요.</p>` : ''}
+  <div class="imgs"${ed ? ` data-imgdrop="${t.id}"` : ''}>
+    ${l.map(x => `<div class="imt"><button type="button" class="imth" data-iview="${x.id}" aria-label="${esc(x.name || '첨부 이미지')} 크게 보기">${imgBox(x)}</button>${canImgDel(x) ? `<button type="button" class="x" data-idel="${x.id}" aria-label="이미지 지우기">${ic('x')}</button>` : ''}</div>`).join('')}
+    ${ed && !full ? `<label class="imadd${busy ? ' busy' : ''}">${busy ? `<span>올리는 중 ${S.imgBusy.i}/${S.imgBusy.n}</span>` : `${ic('plus')}<span>${l.length ? '추가' : '이미지 첨부'}</span>`}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-imgfile="${t.id}" ${busy ? 'disabled' : ''} hidden></label>` : ''}
+    ${!l.length && !ed ? '<p class="note">붙인 이미지가 없어요.</p>' : ''}${ed && full && l.length ? `<p class="note">${l.length >= IMG_PER_TASK ? '3장을 모두 붙였어요.' : '합계 5MB를 다 썼어요.'} 바꾸려면 하나를 지운 뒤 붙여 주세요.</p>` : ''}
+  </div>`;
+}
+
+/* 크게 보기 */
+function imgModal(m) {
+  const x = imgRows().find(r => r.id === m.id); if (!x) return '';
+  const list = m.list || [x.id], i = list.indexOf(x.id), prev = list[i - 1], next = list[i + 1], t = imgTask(x), u = iurl(x.path);
+  return `<div class="modal imodal" role="dialog" aria-modal="true" aria-label="첨부 이미지 크게 보기"><div class="scrim" data-a="mclose"></div><div class="box">
+    <div class="srow" style="margin:0 0 10px"><div style="min-width:0"><b class="imtt">${esc(imgTitle(x))}</b><div class="note">${t ? `담당 ${esc((t.assignees || []).map(a => M(a).name).join(', ') || '미지정')} · ` : '지운 업무 · '}${esc(M(x.created_by).name)} 올림 · ${ymd(x.created_at)} · ${fsz(x.size)}${x.width ? ` · ${x.width}×${x.height}` : ''}</div></div><button class="x" data-a="mclose" aria-label="닫기">${ic('x')}</button></div>
+    <div class="imbig">${u ? `<img src="${esc(u)}" alt="${esc(x.name || '첨부 이미지')}">` : `<span class="imph${imiss(x.path) ? ' miss' : ''}">${imiss(x.path) ? '파일을 찾지 못했어요' : '불러오는 중이에요'}</span>`}
+      ${prev ? `<button class="imnav l" data-iview="${prev}" aria-label="이전 이미지">‹</button>` : ''}${next ? `<button class="imnav r" data-iview="${next}" aria-label="다음 이미지">›</button>` : ''}</div>
+    <div class="mact">${list.length > 1 ? `<span class="note" style="margin-right:auto">${i + 1} / ${list.length}</span>` : ''}${t && S.open !== t.id ? `<button class="btn" data-iopen="${t.id}">업무 열기</button>` : ''}<button class="btn" data-idl="${x.id}">내려받기</button>${canImgDel(x) ? `<button class="btn dg" data-idel="${x.id}">지우기</button>` : ''}</div>
+  </div></div>`;
+}
+
+/* 첨부 이미지 모아보기 화면 */
+function imgFiltered() {
+  const q = (S.imq || '').trim().toLowerCase(), f = S.ifl || 'all', who = S.iwho || '', yr = S.iyr || '';
+  let l = imgRows().filter(x => {
+    const t = imgTask(x);
+    if (f === 'mine' && x.created_by !== S.me) return false;
+    if (f === 'my' && !(t && (t.assignees || []).includes(S.me))) return false;
+    if (f === 'done' && !(t && t.stage === 'done')) return false;
+    if (f === 'gone' && t) return false;
+    if (who && !(t && (t.assignees || []).includes(who))) return false;
+    if (yr && String(x.created_at).slice(0, 4) !== yr) return false;
+    if (q && !imgTitle(x).toLowerCase().includes(q) && !String(x.name || '').toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const s = S.isort || 'new';
+  l.sort((a, b) => s === 'big' ? (b.size - a.size) : s === 'old' ? String(a.created_at).localeCompare(String(b.created_at)) : String(b.created_at).localeCompare(String(a.created_at)));
+  return l;
+}
+function imgUsage() {
+  const used = imgUsed(), n = imgRows().length, pct = Math.min(100, used / IMG_CAP * 100), avg = n ? used / n : 0.5 * IMG_MB, left = Math.max(0, IMG_STOP - used);
+  const tone = used >= IMG_STOP ? 'bad' : used >= IMG_WARN ? 'warn' : '';
+  return `<div class="panel imuse ${tone}"><div class="srow" style="margin:0"><b>이미지 저장 공간</b><span class="note">${fsz(used)} / 1GB · ${n.toLocaleString()}장</span></div>
+    <div class="imbar" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="저장 공간 사용량"><i style="width:${pct}%"></i><s style="left:90%"></s><s style="left:95%"></s></div>
+    <p class="note">${used >= IMG_STOP ? '950MB를 넘어 새 이미지를 올릴 수 없어요. 끝난 업무의 이미지를 내려받아 두고 지워 주세요.' : used >= IMG_WARN ? `90%를 넘었어요. 950MB부터는 새 이미지를 올릴 수 없어요. 남은 공간 ${fsz(left)}.` : `남은 공간 ${fsz(left)}, ${n ? `지금 평균(장당 ${fsz(avg)})으로` : '장당 0.5MB로 치면'} 약 ${Math.floor(left / avg).toLocaleString()}장 더 올릴 수 있어요. 업무마다 5MB를 꽉 채우면 약 190개 업무 분량이에요.`}</p></div>`;
+}
+VIEWS.imgs = () => {
+  if (!imgOn()) return '<div class="empty">이미지 저장소가 아직 준비되지 않았어요.</div>';
+  const all = imgFiltered(), lim = S.imgN || 60, l = all.slice(0, lim), sel = S.isel || {}, nsel = Object.keys(sel).filter(k => sel[k] && imgRows().some(r => r.id === k)).length;
+  const years = uniq(imgRows().map(x => String(x.created_at).slice(0, 4))).sort().reverse(), ids = all.map(x => x.id);
+  return `${imgUsage()}
+  <div class="fbar">${[['all', '전체'], ['mine', '내가 올린'], ['my', '내 업무'], ['done', '완료된 업무'], ['gone', '지운 업무']].map(([k, n]) => `<button class="fc" data-ifl="${k}" aria-pressed="${(S.ifl || 'all') === k}">${n}</button>`).join('')}
+    <span class="imtools"><label class="search imq">${ic('search')}<input id="imq" placeholder="업무명 검색" value="${esc(S.imq || '')}" aria-label="업무명 검색"></label>
+    <select class="f" id="iwho" aria-label="담당자"><option value="">담당자 전체</option>${people().map(p => `<option value="${esc(p.user_id)}"${p.user_id === S.iwho ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+    <select class="f" id="iyr" aria-label="올린 연도"><option value="">연도 전체</option>${years.map(y => `<option${y === S.iyr ? ' selected' : ''}>${y}</option>`).join('')}</select>
+    <select class="f" id="isort" aria-label="정렬">${opts([['new', '최근 올린 순'], ['old', '오래된 순'], ['big', '용량 큰 순']], S.isort || 'new')}</select></span></div>
+  <div class="srow imsel"><span class="note">${all.length.toLocaleString()}장${all.length ? ` · ${fsz(all.reduce((s, x) => s + x.size + (x.thumb_size || 0), 0))}` : ''}</span><span>${all.some(canImgDel) ? `<button class="btn s gh" data-isall="1">${nsel ? '선택 풀기' : '보이는 것 모두 선택'}</button>` : ''}${nsel ? `<button class="btn s dg" data-idelsel="1">선택한 ${nsel}장 지우기</button>` : ''}</span></div>
+  <div class="igrid">${l.map(x => { const t = imgTask(x), can = canImgDel(x); return `<div class="icard${sel[x.id] ? ' on' : ''}">
+    <button type="button" class="ithumb" data-iview="${x.id}" data-ilist="1" aria-label="${esc(imgTitle(x))} 이미지 크게 보기">${imgBox(x)}</button>
+    ${can ? `<label class="ick" title="선택"><input type="checkbox" data-isel="${x.id}"${sel[x.id] ? ' checked' : ''} aria-label="이 이미지 선택"></label>` : ''}
+    <div class="iinfo">${t ? `<button type="button" class="ittl" data-iopen="${t.id}" title="업무 열기">${esc(t.title)}</button>` : `<span class="ittl gone">${esc(imgTitle(x))} <span class="pill">지운 업무</span></span>`}
+      <div class="iwho">${t && (t.assignees || []).length ? (t.assignees || []).slice(0, 3).map(a => pchip(a)).join('') + ((t.assignees || []).length > 3 ? `<span class="note">+${t.assignees.length - 3}</span>` : '') : '<span class="note">담당 미지정</span>'}</div>
+      <div class="note">${ymd(x.created_at)} · ${esc(M(x.created_by).name)} · ${fsz(x.size)}</div></div>
+    ${can ? `<button type="button" class="x" data-idel="${x.id}" aria-label="이미지 지우기">${ic('x')}</button>` : ''}</div>`; }).join('') || `<div class="empty">${imgRows().length ? '조건에 맞는 이미지가 없어요.' : '아직 붙인 이미지가 없어요. 업무 상세에서 "이미지 추가"로 붙여 보세요.'}</div>`}</div>
+  ${all.length > lim ? `<div class="mact" style="justify-content:center"><button class="btn" data-imore="1">더 보기 (${(all.length - lim).toLocaleString()}장 남음)</button></div>` : ''}
+  <details class="panel imhelp"><summary><b>저장 공간이 1GB를 넘으면 어떻게 하나요?</b></summary><ol class="note">
+    <li>올릴 때 자동으로 줄여서 공간을 아껴요. 업무 하나에 3장, 합계 5MB까지라 한 업무가 공간을 많이 차지하지 않아요.</li>
+    <li>900MB(90%)를 넘으면 관리자 화면 위쪽에 경고가 떠요. 950MB부터는 새 이미지를 올릴 수 없어요.</li>
+    <li>"완료된 업무"나 "용량 큰 순"으로 모아 보고, 필요한 것은 내려받아 둔 뒤 지우면 바로 공간이 비워져요.</li>
+    <li>그래도 모자라면 수파베이스 유료 플랜(Pro, 월 25달러, 저장 100GB)으로 올리거나, 오래된 시안은 드라이브에 두고 업무의 "파일·링크"로 연결해요.</li></ol></details>`;
+};
+function imgBanner() {
+  if (!imgOn() || !isOwner() || S.view === 'imgs' || imgUsed() < IMG_WARN) return '';
+  return `<div class="banner w">이미지 저장 공간이 ${fsz(imgUsed())} 찼어요 (1GB 중). ${imgUsed() >= IMG_STOP ? '지금은 새 이미지를 올릴 수 없어요.' : '950MB부터는 새 이미지를 올릴 수 없어요.'} <button class="btn s pr" data-go="imgs">첨부 이미지 정리하기</button></div>`;
+}
+
+/* 이미지 칸 동작 (기존 클릭 처리와 따로) */
+document.addEventListener('click', e => {
+  const el = e.target.closest && e.target.closest('[data-iview],[data-idel],[data-iopen],[data-idl],[data-ifl],[data-imore],[data-isall],[data-idelsel]'); if (!el) return;
+  const d = el.dataset, row = id => imgRows().find(r => r.id === id);
+  if (d.iview) { const list = d.ilist ? imgFiltered().map(x => x.id) : S.modal && S.modal.k === 'img' ? S.modal.list : (() => { const x = row(d.iview); return x ? taskImgs(x.task_id).map(y => y.id) : [d.iview]; })(); S.modal = { k: 'img', id: d.iview, list }; return render(); }
+  if (d.idel) { const x = row(d.idel); if (!x) return; const m = S.modal && S.modal.k === 'img' ? S.modal : null; return imgDelAsk([x], () => { if (m) { const rest = (m.list || []).filter(i => i !== x.id && row(i)); if (rest.length) { S.modal = { k: 'img', id: rest[Math.min((m.list || []).indexOf(x.id), rest.length - 1)] || rest[0], list: rest }; render(); } } }); }
+  if (d.iopen) { S.modal = null; S.open = d.iopen; return render(); }
+  if (d.idl) { const x = row(d.idl); if (x) imgDown(x); return; }
+  if (d.ifl) { S.ifl = d.ifl; S.imgN = 60; return render(); }
+  if (d.imore) { S.imgN = (S.imgN || 60) + 60; return render(); }
+  if (d.isall) { const sel = S.isel || {}; const on = Object.values(sel).some(Boolean); S.isel = on ? {} : Object.fromEntries(imgFiltered().slice(0, S.imgN || 60).filter(canImgDel).map(x => [x.id, true])); return render(); }
+  if (d.idelsel) return imgDelAsk(imgRows().filter(x => (S.isel || {})[x.id]));
+});
+document.addEventListener('change', e => {
+  const el = e.target; if (!el || !el.dataset) return;
+  if (el.dataset.imgfile) { const f = [...(el.files || [])]; el.value = ''; return imgUpload(el.dataset.imgfile, f); }
+  if (el.dataset.isel) { S.isel = { ...(S.isel || {}), [el.dataset.isel]: el.checked }; return render(); }
+  if (el.id === 'iwho') { S.iwho = el.value; S.imgN = 60; return render(); }
+  if (el.id === 'iyr') { S.iyr = el.value; S.imgN = 60; return render(); }
+  if (el.id === 'isort') { S.isort = el.value; return render(); }
+});
+document.addEventListener('input', e => { if (e.target && e.target.id === 'imq') { S.imq = e.target.value; S.imgN = 60; clearTimeout(S.imqT); S.imqT = setTimeout(render, 200); } });
+document.addEventListener('dragover', e => { const z = e.target.closest && e.target.closest('[data-imgdrop]'); if (!z || !e.dataTransfer || ![...(e.dataTransfer.types || [])].includes('Files')) return; e.preventDefault(); z.classList.add('over'); });
+document.addEventListener('dragleave', e => { const z = e.target.closest && e.target.closest('[data-imgdrop]'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('over'); });
+document.addEventListener('drop', e => { const z = e.target.closest && e.target.closest('[data-imgdrop]'); if (!z || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return; e.preventDefault(); z.classList.remove('over'); imgUpload(z.dataset.imgdrop, e.dataTransfer.files); });
+document.addEventListener('paste', e => { const t = S.open && T(S.open); if (!t || !document.querySelector('.drawer') || S.modal) return; const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => IMG_TYPES.test(f.type)); if (!fs.length) return; e.preventDefault(); if (!canEdit(t)) return toast('이 업무를 고칠 수 있는 사람만 이미지를 붙일 수 있어요'); imgUpload(t.id, fs); });
+document.addEventListener('keydown', e => { if (!S.modal || S.modal.k !== 'img') return; if (e.key === 'Escape') { S.modal = null; return render(); } const l = S.modal.list || [], i = l.indexOf(S.modal.id); if (e.key === 'ArrowLeft' && i > 0) { S.modal = { ...S.modal, id: l[i - 1] }; render(); } if (e.key === 'ArrowRight' && i >= 0 && i < l.length - 1) { S.modal = { ...S.modal, id: l[i + 1] }; render(); } });
+
 /* ================= 업무 상세 서랍 ================= */
 /* 담당자: 지정된 사람만 칩으로 보여 주고, 추가·바꾸기·빼기 */
 function whoChips(list, ctx, ed) {
@@ -1333,6 +1583,7 @@ function renderDrawer() {
     ${t.stage === 'confirm' && (isLeader() || t.confirmer === S.me) ? `<div class="mact" style="justify-content:flex-start;margin:0 0 8px"><button class="btn s pr" data-pass="${t.id}|mo">통과 · 후속(MO)</button><button class="btn s so" data-pass="${t.id}|done">통과 · 완료</button><button class="btn s dg" data-fix="${t.id}">수정 요청</button></div>` : ''}
     ${vers.map(v => `<div class="ver"><span class="vn">v${v.n}</span><div>${isUrl(v.u) ? `<a href="${esc(v.u)}" target="_blank" rel="noopener">${esc(v.note || '시안 열기')}</a>` : esc(v.note || '')}<div class="note">${esc(M(v.by).name)} · ${v.at ? hm(v.at) : ''}${v.fb ? ' · 수정 요청: ' + esc(v.fb) : ''}</div></div>${v.result === 'fix' ? '<span class="pill bad">수정 요청</span>' : v.result === 'ok' ? '<span class="pill ok">통과</span>' : '<span class="pill info">검토 중</span>'}</div>`).join('') || '<p class="note">아직 올린 시안이 없어요.</p>'}
     ${ed ? `<form class="addrow" id="verForm"><input class="f" id="vU" required placeholder="시안 링크나 메모 한 줄 (예: https://figma.com/… PC·MO 2안)"><button class="btn so">${ownerSelf(t) ? '올리기' : '컨펌 요청'}</button></form>` : ''}
+    ${drawerImgs(t, ed)}
     <div class="h3">파일·링크</div>
     <div class="links">${(t.links || []).map((l, i) => `<div class="lk">${isUrl(l.u) ? `<a href="${esc(l.u)}" target="_blank" rel="noopener">${ic('link')} ${esc(l.l || '링크')}</a>` : `<b>${esc(l.l || '경로')}</b>`}<span class="u">${esc(l.u)}</span>${ed ? `<button class="x" data-lx="${i}" aria-label="링크 지우기">${ic('x')}</button>` : ''}</div>`).join('') || ''}</div>
     ${ed ? `<form class="addrow" id="linkAdd"><input class="f" id="lU" required placeholder="피그마·드라이브·사내 서버 경로를 붙여 두세요"><button class="btn so">붙이기</button></form>` : ''}
@@ -1349,6 +1600,7 @@ function renderDrawer() {
 /* ================= 모달 ================= */
 function renderModal() {
   const m = S.modal; if (!m) { $('#modal').innerHTML = ''; return; }
+  if (m.k === 'img') { const h = imgModal(m); if (!h) { S.modal = null; $('#modal').innerHTML = ''; return; } $('#modal').innerHTML = h; return; } // v32 첨부 이미지 크게 보기
   let body = '';
   if (m.k === 'new') {
     const f = m.f || {};
@@ -1839,7 +2091,7 @@ async function act(a, el) {
   if (a === 'copyrep' || a === 'copylink') { const txt = a === 'copyrep' ? weeklyText() : (T(S.open) || {}).title; try { await navigator.clipboard.writeText(txt); toast('복사했어요'); } catch (_) { S.modal = { k: 'text', title: '복사가 막혔어요', sub: '아래 글을 직접 선택해 복사해 주세요.', ok: '닫기', ph: '', fn: () => {} }; render(); $('#mtx').value = txt; } return; }
   if (a === 'memo') { await BE.ups('lead_notes', { id: 1, body: val('memo'), updated_at: new Date().toISOString() }, ['id']); return toast('팀장 메모를 저장했어요'); }
   if (a === 'mkrec') return makeRecurring();
-  if (a === 'deltask') { const t = T(S.open); S.modal = { k: 'text', title: '업무를 지울까요?', sub: `"${t.title}"와 댓글이 모두 지워지고 되돌릴 수 없어요. 확인하려면 "지우기"라고 적어 주세요.`, ok: '지우기', ph: '지우기', fn: async x => { if (x.trim() !== '지우기') return toast('지우지 않았어요'); S.open = null; await BE.del('tasks', { id: t.id }); toast('업무를 지웠어요'); } }; return render(); }
+  if (a === 'deltask') { const t = T(S.open), tim = taskImgs(t.id); S.modal = { k: 'text', title: '업무를 지울까요?', sub: `"${t.title}"와 댓글${tim.length ? `, 첨부 이미지 ${tim.length}장이` : '이'} 모두 지워지고 되돌릴 수 없어요. 확인하려면 "지우기"라고 적어 주세요.`, ok: '지우기', ph: '지우기', fn: async x => { if (x.trim() !== '지우기') return toast('지우지 않았어요'); S.open = null; const di = taskImgs(t.id).filter(canImgDel); if (di.length) await BE.imgDel(di); await BE.del('tasks', { id: t.id }); toast('업무를 지웠어요'); } }; return render(); }
   if (a === 'clearq') { S.q = ''; return render(); }
   if (a === 'tltoday') { S.tlStart = null; S.yr = null; try { localStorage.removeItem('yr'); } catch (_) {} return render(); }
   if (a === 'logout') { await BE.sb.auth.signOut(); location.reload(); }
