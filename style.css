@@ -1116,3 +1116,8 @@ button.wmain.sub{cursor:pointer}button.wmain.sub:hover{background:var(--p1);colo
 .pill.onlv{font-size:11px;padding:1px 7px}
 /* v56 시안 이미지 안내 (12/23 LUX) */
 .imtip{margin:6px 0 2px;font-size:13px;font-weight:600;color:var(--p7)}
+/* v58 수정 항목 칩: 앞 5개와 뒤 4개 사이 간격 (12/23 LUX "보기 편하게") */
+.seg [data-dfi="오탈자"],.seg [data-fi="오탈자"]{margin-left:14px}
+/* v58 비활성 팀원 (12/23 LUX "안보이게 하지말고 비활성화 상태로만") */
+tr.moff td{opacity:.62}tr.moff .pill{white-space:nowrap;margin-left:6px}
+.tlv.moff summary{opacity:.62}
