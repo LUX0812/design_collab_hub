@@ -1015,3 +1015,9 @@ img.emo{display:block;width:20px;height:20px;flex:none}
 /* v39 (12/23 LUX "로그아웃 버튼형식으로"): 내 정보 아래 로그아웃은 작은 테두리 버튼 */
 .side .sbout{align-self:flex-start;margin:6px 0 0 10px;color:var(--t2);font-weight:500}
 .side .sbout:hover{border-color:var(--inp);background:var(--line2)}
+/* v40 주 담당 표시 */
+.wmain{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:6px;background:var(--p5);color:#fff;font-size:10px;font-weight:700;margin-right:2px;flex:none}
+.wch.main{box-shadow:0 0 0 1.5px var(--p5)}
+.wmk{border:0;background:var(--line2);color:var(--sub);font-size:10px;font-weight:700;border-radius:6px;height:18px;padding:0 5px;margin-right:2px;opacity:0;transition:opacity .12s}
+.wch:hover .wmk,.wch:focus-within .wmk{opacity:1}
+@media(hover:none){.wmk{opacity:1}}

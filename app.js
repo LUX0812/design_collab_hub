@@ -1536,7 +1536,7 @@ const imgsPanel = () => {
   <div class="srow imsel"><span class="note">업무 ${groups.length.toLocaleString()}개 · 이미지 ${all.length.toLocaleString()}장${all.length ? ` · ${fsz(all.reduce((s, x) => s + x.size + (x.thumb_size || 0), 0))}` : ''}</span><span>${all.some(canImgDel) ? `<button class="btn s gh" data-isall="1">${nsel ? '선택 풀기' : '보이는 것 모두 선택'}</button>` : ''}${nsel ? `<button class="btn s dg" data-idelsel="1">선택한 ${nsel}장 지우기</button>` : ''}</span></div>
   <div class="tgrid">${gl.map(g => { const t = g.t, last = g.l.reduce((m, x) => String(x.created_at) > m ? String(x.created_at) : m, ''); return `<div class="tcard">
     <div class="tch">${t ? `${tag(t.dept)}<button type="button" class="ittl" data-iopen="${t.id}" title="업무 열기">${esc(t.title)}</button>${stChip(t.stage)}` : `<span class="ittl gone">${esc(g.title)}</span><span class="pill">지운 업무</span>`}</div>
-    <div class="iwho">${t && (t.assignees || []).length ? (t.assignees || []).slice(0, 3).map(a => pchip(a)).join('') + ((t.assignees || []).length > 3 ? `<span class="note">+${t.assignees.length - 3}</span>` : '') : '<span class="note">담당 미지정</span>'}<span class="note" style="margin-left:auto">${ymd(last)} 올림 · ${g.l.length}장</span></div>
+    <div class="iwho">${t && (t.assignees || []).length ? (t.assignees || []).slice(0, 3).map((a, i) => (i === 0 && t.assignees.length > 1 ? '<span class="wmain" title="주 담당">주</span>' : '') + pchip(a)).join('') + ((t.assignees || []).length > 3 ? `<span class="note">+${t.assignees.length - 3}</span>` : '') : '<span class="note">담당 미지정</span>'}<span class="note" style="margin-left:auto">${ymd(last)} 올림 · ${g.l.length}장</span></div>
     <div class="tthumbs">${g.l.map(x => { const can = canImgDel(x); return `<div class="imt${sel[x.id] ? ' on' : ''}"><button type="button" class="imth" data-iview="${x.id}" aria-label="${esc(x.name || '첨부 이미지')} 크게 보기" title="${esc(M(x.created_by).name)} · ${ymd(x.created_at)} · ${fsz(x.size)}">${imgBox(x)}</button>${can ? `<label class="ick" title="선택"><input type="checkbox" data-isel="${x.id}"${sel[x.id] ? ' checked' : ''} aria-label="이 이미지 선택"></label>${t && canEdit(t) ? `<button type="button" class="irep" data-irep="${x.id}" title="교체" aria-label="이미지 교체">${ic('repeat')}<span>교체</span></button>` : ''}<button type="button" class="x" data-idel="${x.id}" aria-label="이미지 지우기">${ic('x')}</button>` : ''}</div>`; }).join('')}</div>
     ${t && EXT.rvCard ? EXT.rvCard(t) : ''}
   </div>`; }).join('') || `<div class="empty">${imgRows().length ? '조건에 맞는 이미지가 없어요.' : '아직 붙인 이미지가 없어요. 업무 상세의 "이미지 첨부"로 붙이면 여기에 모여요.'}</div>`}</div>
@@ -1552,6 +1552,13 @@ function rvThumb(t, sm) {
   return `<button type="button" class="rvth${sm ? ' sm' : ''}" data-iview="${l[0].id}" aria-label="${esc(t.title)} 시안 이미지 ${l.length}장 크게 보기">${imgBox(l[0])}${l.length > 1 ? `<span class="rvn">+${l.length - 1}</span>` : ''}</button>`;
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-rvsp],[data-rvmine],[data-rvtab]'); if (!b) return; if (b.dataset.rvtab) { S.rvTab = b.dataset.rvtab; S.imgN = 60; if (b.dataset.go) return; } else if (b.dataset.rvsp) { S.rvSp = b.dataset.rvsp; S.imgN = 60; } else { S.rvMine = !S.rvMine; S.imgN = 60; } render(); });
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-wmain]'); if (!b) return; e.stopPropagation();
+  const [ctx, u] = b.dataset.wmain.split('|');
+  if (ctx === 'new' && S.modal && S.modal.k === 'new') { S.modal.who = [u, ...(S.modal.who || []).filter(x => x !== u)]; return render(); }
+  const t = S.open && T(S.open); if (!t || !canEdit(t)) return;
+  patchTask(t.id, { assignees: [u, ...(t.assignees || []).filter(x => x !== u)] }, true).then(ok => ok !== false && toast(`${M(u).name}님을 주 담당으로 바꿨어요`));
+}, true);
 function imgBanner() {
   if (!imgOn() || !isOwner() || (S.view === 'review' && S.rvTab !== 'review') || imgUsed() < IMG_WARN) return '';
   return `<div class="banner w">이미지 저장 공간이 ${fsz(imgUsed())} 찼어요 (1GB 중). ${imgUsed() >= IMG_STOP ? '지금은 새 이미지를 올릴 수 없어요.' : '950MB부터는 새 이미지를 올릴 수 없어요.'} <button class="btn s pr" data-go="review" data-rvtab="imgs">첨부 이미지 정리하기</button></div>`;
@@ -1589,8 +1596,11 @@ document.addEventListener('keydown', e => { if (!S.modal || S.modal.k !== 'img')
 
 /* ================= 업무 상세 서랍 ================= */
 /* 담당자: 지정된 사람만 칩으로 보여 주고, 추가·바꾸기·빼기 */
+/* v40 (12/23 LUX "주담당 1명이 점수 100%", "지금 넣어줘"): 담당자 목록의 첫 사람이 주 담당, 나머지는 보조.
+   업무 상세·새 업무에서 "주 담당으로"를 누르면 그 사람이 맨 앞으로 와요. 기존 업무도 첫 담당자가 주 담당이에요. */
+const mainMark = (ctx, list, i, u, ed) => (ctx === 'natt' || list.length < 2) ? '' : i === 0 ? '<span class="wmain" title="주 담당">주</span>' : ed ? `<button type="button" class="wmk" data-wmain="${ctx}|${esc(u)}" title="${esc(M(u).name)}님을 주 담당으로">주 담당으로</button>` : '';
 function whoChips(list, ctx, ed) {
-  const chips = list.map(u => `<span class="wch">${av(u, 's')}${ed ? `<button type="button" class="wn" data-wrep="${ctx}|${esc(u)}" title="다른 사람으로 바꾸기">${esc(M(u).name)}</button><button type="button" class="x" data-wdel="${ctx}|${esc(u)}" aria-label="${esc(M(u).name)} 빼기">${ic('x')}</button>` : `<span class="wn">${esc(M(u).name)}</span>`}</span>`).join('');
+  const chips = list.map((u, i) => `<span class="wch${i === 0 && list.length > 1 && ctx !== 'natt' ? ' main' : ''}">${mainMark(ctx, list, i, u, ed)}${av(u, 's')}${ed ? `<button type="button" class="wn" data-wrep="${ctx}|${esc(u)}" title="다른 사람으로 바꾸기">${esc(M(u).name)}</button><button type="button" class="x" data-wdel="${ctx}|${esc(u)}" aria-label="${esc(M(u).name)} 빼기">${ic('x')}</button>` : `<span class="wn">${esc(M(u).name)}</span>`}</span>`).join('');
   return `<div class="whoc">${chips || '<span class="pill">미지정</span>'}${ed ? `<button type="button" class="btn s so" data-wadd="${ctx}">${list.length ? '+ 추가·변경' : (ctx === 'natt' ? '참석자 지정' : '담당자 지정')}</button>${list.length > 1 ? `<button type="button" class="btn s gh" data-wclear="${ctx}">모두 빼기</button>` : ''}` : ''}</div>`;
 }
 function pickerHtml(ctx, cur) {
