@@ -106,9 +106,22 @@ function spaces() {
   return [{ id: 's1', name: '팀공간', years: ys.reverse().map(y => ({ y })) }];
 }
 const firstSp = () => spaces()[0].id;
-const spId = () => { const l = spaces(); return l.some(x => x.id === S.space) ? S.space : l[0].id; };
+const spId = () => { const l = spaces(); if (l.some(x => x.id === S.space) && canSeeSp(S.space)) return S.space; return canSeeSp(l[0].id) ? l[0].id : myPart(); };
 const curSp = () => spaces().find(x => x.id === spId());
 const tSp = t => t.space || firstSp();
+/* v59 파트 (12/24 LUX "디자인1파트 2파트", "추천한대로", "파트장은 수정도"): 팀공간 하나가 파트 하나예요.
+   팀원 소속은 members.part(비어 있으면 첫 파트, 관리자만 바꿈). 보기 방식 features.partView: 'shared' 서로 보기(기본) / 'own' 각자 보기.
+   관리자·팀장은 늘 모든 파트. 각자 보기면 파트장·팀원은 자기 파트만. 서로 보기면 다른 파트도 보이고, 파트장 이상은 고칠 수도 있어요. */
+const multiPart = () => spaces().length > 1;
+const partOf = u => { const m = (D.members || []).find(x => x.user_id === u), p = m && m.part; return p && spaces().some(x => x.id === p) ? p : firstSp(); };
+const myPart = () => partOf(S.me);
+const partShared = () => (setting().features || {}).partView !== 'own';
+const seeAllParts = () => !multiPart() || isManager() || partShared();
+const canSeeSp = sid => seeAllParts() || sid === myPart();
+const visSpaces = () => spaces().filter(x => canSeeSp(x.id));
+const partPeople = sid => multiPart() ? people().filter(p => partOf(p.user_id) === sid) : people();
+const lvVis = l => seeAllParts() || partOf(l.user_id) === myPart();
+const spName = sid => (spaces().find(x => x.id === sid) || {}).name || '';
 const yName = o => (o && o.name) || `${o ? o.y : curYr()}년`;
 const curYO = () => (curSp().years || []).find(o => o.y === curYr()) || { y: curYr() };
 function yearList() { return [...new Set([...(curSp().years || []).map(o => o.y), thisYr()])].sort().reverse(); }
@@ -131,7 +144,7 @@ function setYear(y, quiet) {
    진짜 팀원 계정과 똑같이: 팀원은 자기가 만들었거나 담당·컨펌자인 업무만 고쳐요 (서버 규칙도 같아요) */
 const previewing = () => !!BE && BE.kind !== 'demo' && S.realRole === 'owner' && S.role !== 'owner';
 const meE = () => previewing() ? '\u0000preview' : S.me;
-const canEdit = t => isLeader() || t.created_by === meE() || (t.assignees || []).includes(meE()) || t.confirmer === meE();
+const canEdit = t => (isLeader() && (isManager() || partShared() || tSp(t) === myPart())) || t.created_by === meE() || (t.assignees || []).includes(meE()) || t.confirmer === meE();
 const canDel = t => isLeader() || t.created_by === meE();
 const T = id => D.tasks.find(t => t.id === id);
 const myTasks = () => D.tasks.filter(t => (t.assignees || []).includes(S.me));
@@ -225,8 +238,13 @@ const subLab = t => `${kShort(t.kind) ? kShort(t.kind) + ' ' : ''}하위 업무`
 const subProg = t => { const s = t.subtasks || []; if (!s.length) return ''; const d = s.filter(x => x.done).length; return `<div class="prog"><span class="b"><i style="width:${Math.round(d / s.length * 100)}%"></i></span>하위 업무 ${d}/${s.length}</div>`; };
 const opts = (list, v) => list.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(n)}</option>`).join('');
 const pOpts = (v, none = '없음') => `<option value="">${none}</option>` + people().map(p => `<option value="${esc(p.user_id)}"${p.user_id === v ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-const dOpts = v => { const r = dRes(v), cur = r ? r.v : null, o = (val, label) => `<option value="${esc(val === cur && v !== cur ? v : val)}"${val === cur ? ' selected' : ''}>${esc(label)}</option>`;
-  return `<option value="">없음</option>` + (v && !r ? `<option value="${esc(v)}" selected>${esc(v)} (지금 분류에 없음)</option>` : '') + dTree().map(t => t.subs.length ? `<optgroup label="${esc(t.n)}">${o(t.n, t.n + ' 전체')}${t.subs.map(b => o(t.n + '/' + b, b)).join('')}</optgroup>` : o(t.n, t.n)).join(''); };
+/* v59 파트별 요청 부서 (12/24 LUX "팀에 사용되는 부서명도 나눌수 있어?"): features.partDepts[파트] = 사이트 이름 목록. 비어 있으면 모든 사이트.
+   다른 파트 부서는 목록 아래 "다른 파트 부서 (업무 지원)"에서 골라요. */
+const partSites = sid => { const m = (setting().features || {}).partDepts || {}; return Array.isArray(m[sid]) && m[sid].length ? m[sid] : null; };
+const dOpts = (v, sid) => { const r = dRes(v), cur = r ? r.v : null, o = (val, label) => `<option value="${esc(val === cur && v !== cur ? v : val)}"${val === cur ? ' selected' : ''}>${esc(label)}</option>`;
+  const tr = dTree(), ps = sid && multiPart() ? partSites(sid) : null, own = ps ? tr.filter(t => ps.includes(t.n)) : tr, oth = ps ? tr.filter(t => !ps.includes(t.n)) : [];
+  return `<option value="">없음</option>` + (v && !r ? `<option value="${esc(v)}" selected>${esc(v)} (지금 분류에 없음)</option>` : '') + own.map(t => t.subs.length ? `<optgroup label="${esc(t.n)}">${o(t.n, t.n + ' 전체')}${t.subs.map(b => o(t.n + '/' + b, b)).join('')}</optgroup>` : o(t.n, t.n)).join('')
+    + (oth.length ? `<optgroup label="다른 파트 부서 (업무 지원)">${oth.map(t => o(t.n, t.n) + t.subs.map(b => o(t.n + '/' + b, t.n + ' · ' + b)).join('')).join('')}</optgroup>` : ''); };
 const workdays = (a, b) => { let n = 0; for (let d = a; d <= b; d = addD(d, 1)) { const w = pd(d).getDay(); if (w && w < 6 && !HOL()[d]) n++; } return n; };
 const isWork = d => { const w = pd(d).getDay(); return w > 0 && w < 6 && !HOL()[d]; };
 const LTx = k => LT[k] || { n: k, v: 0, p: '' };
@@ -526,7 +544,7 @@ const treeSt = () => { if (!S.tree) { try { S.tree = JSON.parse(localStorage.get
 const treeSet = (k, v) => { treeSt()[k] = v; try { localStorage.setItem('tree', JSON.stringify(S.tree)); } catch (_) {} };
 function spTree() {
   const T0 = treeSt(), car = o => `<svg class="i car${o ? ' o' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
-  return `<div class="tree">${spaces().map(sp => {
+  return `<div class="tree">${visSpaces().map(sp => {
     const so = T0[sp.id] !== false;
     return `<div class="trow"><button class="nav tsp" data-sptog="${esc(sp.id)}" aria-expanded="${so}">${car(so)}${ic('board')}<span class="tn">${esc(sp.name)}</span>${dot(sp.id === spId() && (dotOn('work') || dotOn('leave')))}</button>${isManager() ? `<button class="tbtn" data-ymenu="${esc(sp.id)}" title="연도 이름 바꾸기·지우기" aria-label="${esc(sp.name)} 연도 편집">…</button><button class="tbtn" data-yadd="${esc(sp.id)}" title="연도 만들기" aria-label="${esc(sp.name)}에 연도 만들기">+</button>` : ''}</div>
     ${so ? (sp.years || []).map(o => {
@@ -598,8 +616,7 @@ function render() {
     <label class="search">${ic('search')}<input id="q" placeholder="업무·사람 검색" value="${esc(S.q)}" aria-label="업무 검색"></label>
     ${navItems().map(([k, i, n, sn, c]) => k === 'tree' ? spTree() : k === 'chat' ? chatNav() : `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}${isOwner() && NAVDEF[k] ? '<div class="trow navrow">' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${emo(i)}${esc(n)}${c ? `<span class="cnt">${c}</span>` : dot(dotOn(k))}</button>${isOwner() && NAVDEF[k] ? `<button type="button" class="tbtn nvm" data-navm="${k}" title="메뉴 이름 바꾸기" aria-label="${esc(n)} 메뉴 이름 바꾸기">…</button></div>` : ''}`).join('')}
     <div class="sec sp">내 정보</div>
-    <button class="nav sp" data-a="me">${av(S.me)}${esc(me.name)}</button>
-    ${BE.kind === 'sb' ? `<button type="button" class="btn s sp sbout" data-a="logout">로그아웃</button>` : ''}
+    <div class="sbmerow sp"><button class="nav" data-a="me">${av(S.me)}${esc(me.name)}</button>${BE.kind === 'sb' ? `<button type="button" class="btn s sbout" data-a="logout">로그아웃</button>` : ''}</div>
   </aside>
   <main>
     <header class="top"><button type="button" class="mbtn" data-a="mnav" aria-label="메뉴 열기" aria-expanded="${!!S.mnav}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="tw"><div class="crumb">${esc(st.team_name)} / ${crumb()}</div><h1>${(() => { const ed = (S.view === 'work' || S.view === 'leave') && isManager() ? 'leaf' : isOwner() && NAVDEF[S.view] && !(S.view === 'team' && !isOwner()) ? S.view : ''; return ed ? `<button type="button" class="h1ed" data-h1ed="${ed}" title="눌러서 메뉴 이름 바꾸기">${title()}<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>` : title(); })()}${S.view === 'team' ? (() => { const n = D.members.length, off = D.members.filter(m => m.active === false).length; return `<span class="hcnt">총 ${n}명${off ? ` · 활동 ${n - off}명 · 쉬는 중 ${off}명` : ''}</span>`; })() : ''}</h1></div>
@@ -728,7 +745,7 @@ function myView() {
   const col = { 지연: 'bad-t', 오늘: '', '이번 주': '' };
   const waiting = mine.filter(t => t.stage === 'confirm');
   const wmax = waiting.reduce((m, t) => Math.max(m, confirmDays(t)), 0);
-  const ib = inbox(), up = D.leaves.filter(l => LIVE(l) && l.to_date >= td && l.from_date <= addD(td, 14)).sort((a, b) => a.from_date.localeCompare(b.from_date));
+  const ib = inbox(), up = D.leaves.filter(l => LIVE(l) && lvVis(l) && l.to_date >= td && l.from_date <= addD(td, 14)).sort((a, b) => a.from_date.localeCompare(b.from_date));
   const h = new Date().getHours(), hi = h < 11 ? '좋은 아침이에요' : h < 18 ? '안녕하세요' : '오늘도 수고했어요';
   const nw = ib.filter(a => a.new);
   return `<p class="lede">${hi}, ${esc(M(S.me).name)}님. 오늘 할 일 ${g.오늘.length}건${g.지연.length ? `, 지연 ${g.지연.length}건` : ''}이 있어요.</p>
@@ -796,7 +813,7 @@ function weekly() {
   const td = today(), ws = monday(td), we = addD(ws, 6), nws = addD(ws, 7), nwe = addD(ws, 11);
   const done = D.tasks.filter(t => t.stage === 'done' && t.done_at >= ws && t.done_at <= we);
   const lateL = D.tasks.filter(late), next = D.tasks.filter(t => OPEN(t.stage) && t.due >= nws && t.due <= nwe);
-  const lv = D.leaves.filter(l => USED(l) && l.to_date >= ws && l.from_date <= we);
+  const lv = D.leaves.filter(l => USED(l) && lvVis(l) && l.to_date >= ws && l.from_date <= we);
   return { ws, we, done, late: lateL, next, lv, lvP: uniq(lv.map(l => l.user_id)).length, lvD: lv.reduce((s, l) => s + leaveDays({ ...l, from_date: l.from_date < ws ? ws : l.from_date, to_date: l.to_date > we ? we : l.to_date }), 0) };
 }
 function weeklyText() {
@@ -1010,7 +1027,7 @@ function patBar(g, ws) {
   return `<${tag} class="lvbar ${g.cls}${g.task ? ' tk' : ''}" style="grid-column:${g.c} / span ${g.n};grid-row:${g.lane + 2};grid-template-columns:repeat(${g.n},minmax(0,1fr))" title="${esc(g.title)}"${g.open ? ` data-open="${g.open}"` : ''}>${cells}${first >= 0 ? `<em style="left:calc(${first} * 100% / ${g.n})">${esc(g.label)}</em>` : ''}</${tag}>`;
 }
 // 휴가 막대: 근무일은 진한 막대, 토·일·공휴일은 연한 점선으로만 이어져요
-const leaveItems = (u = null) => D.leaves.filter(LIVE).filter(l => !u || l.user_id === u).filter(l => workdays(l.from_date, l.to_date) || !LTx(l.type).v).map(l => ({ from: l.from_date, to: l.to_date, pat: 1, label: `${M(l.user_id).name} ${LTx(l.type).n}${l.status === 'wait' ? ' (대기)' : l.status === 'cancel_wait' ? ' (취소 요청)' : ''}`, cls: `lv-${l.type}${l.status === 'wait' ? ' dim' : ''}`, title: `${M(l.user_id).name} · ${LTx(l.type).n} · ${lvRange(l)} · ${LST[l.status][0]}`, o: 1 }));
+const leaveItems = (u = null) => D.leaves.filter(LIVE).filter(lvVis).filter(l => !u || l.user_id === u).filter(l => workdays(l.from_date, l.to_date) || !LTx(l.type).v).map(l => ({ from: l.from_date, to: l.to_date, pat: 1, label: `${M(l.user_id).name} ${LTx(l.type).n}${l.status === 'wait' ? ' (대기)' : l.status === 'cancel_wait' ? ' (취소 요청)' : ''}`, cls: `lv-${l.type}${l.status === 'wait' ? ' dim' : ''}`, title: `${M(l.user_id).name} · ${LTx(l.type).n} · ${lvRange(l)} · ${LST[l.status][0]}`, o: 1 }));
 const ymOf = d => d.slice(0, 7), ymAdd = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
 const calHead = (key, ym, extra = '') => `<div class="ph"><h2>${ym.slice(0, 4)}년 ${+ym.slice(5)}월</h2><button class="btn s" data-cm="${key}|-1" aria-label="이전 달">‹</button><button class="btn s" data-cm="${key}|0">오늘</button><button class="btn s" data-cm="${key}|1" aria-label="다음 달">›</button>${extra}</div>`;
 function workCal() {
@@ -1197,7 +1214,8 @@ VIEWS.leave = () => {
 /* ================= 공지·회의록 ================= */
 VIEWS.notice = () => {
   const min = S.ntab === 'minutes', NMAX = 10;
-  const all = D.notices.filter(n => n.kind === S.ntab);
+  const mp = S.mpart && canSeeSp(S.mpart) ? S.mpart : myPart();
+  const all = D.notices.filter(n => n.kind === S.ntab && (!min || !multiPart() || (n.space || firstSp()) === mp));
   const l = all.slice().sort((a, b) => min ? String(b.meet_date || b.created_at).localeCompare(String(a.meet_date || a.created_at)) : (b.must ? 1 : 0) - (a.must ? 1 : 0) || b.created_at.localeCompare(a.created_at));
   const nCount = D.notices.filter(n => n.kind === 'notice').length;
   const readers = id => D.notice_reads.filter(r => r.notice_id === id).map(r => r.user_id);
@@ -1220,7 +1238,7 @@ VIEWS.notice = () => {
     <label class="l" for="nB">내용</label><textarea class="f" id="nB" rows="4" placeholder="${min ? '회의에서 나눈 이야기' : '팀원에게 알릴 내용'}">${esc(ed ? ed.body || '' : '')}</textarea>
     ${min ? `<label class="l" for="nX">결정·할 일</label><textarea class="f" id="nX" rows="3" placeholder="한 줄에 하나씩">${esc(ed ? ed.decisions || '' : '')}</textarea>` : `<label class="note" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="nM" ${ed && ed.must ? 'checked' : ''}> 필독 공지 (모두에게 알림)</label>`}
     <div class="mact">${ed ? '<button type="button" class="btn" data-a="nedx">수정 그만</button>' : ''}<button class="btn pr">${ed ? '저장' : (min ? '기록하기' : '올리기')}</button></div>`}</form>`;
-  return `<div class="fbar"><button class="fc" data-nt="notice" aria-pressed="${!min}">공지</button><button class="fc" data-nt="minutes" aria-pressed="${min}">회의록</button><span class="note" style="margin-left:auto">팀원 누구나 쓰고 고치고 지울 수 있어요</span></div>
+  return `<div class="fbar"><button class="fc" data-nt="notice" aria-pressed="${!min}">공지</button><button class="fc" data-nt="minutes" aria-pressed="${min}">회의록</button>${min && multiPart() && visSpaces().length > 1 ? `<select class="f" id="mpartSel" aria-label="회의록 파트" style="width:auto;height:32px;margin-left:8px">${visSpaces().map(x => `<option value="${esc(x.id)}"${x.id === mp ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : min && multiPart() ? `<span class="pill" style="margin-left:8px">${esc(spName(mp))}</span>` : ''}<span class="note" style="margin-left:auto">팀원 누구나 쓰고 고치고 지울 수 있어요</span></div>
   <div class="grid gside"><div class="nwrap">${min ? (l.length ? `<div class="panel mlist">${l.map(minRow).join('')}</div>` : '<div class="empty">회의록이 없어요.</div>') : (l.map(notCard).join('') || '<div class="empty">공지가 없어요.</div>')}</div>
   ${dock}</div>`;
 };
@@ -1254,7 +1272,7 @@ const mtCard = id => { const t = T(id); if (!t) return '<div class="mtc gone">�
   const who = t.assignees || [];
   return `<button type="button" class="mtc" data-open="${t.id}" title="업무 상세 열기"><span class="mtt">${tag(t.dept)}<b>${esc(t.title)}</b>${clip(t)}</span><span class="mtm2">${stChip(t.stage)}${who.length ? (who.length === 1 ? pchip(who[0]) : avs(who)) : '<span class="pill bad">미배정</span>'}${dateChip(t)}</span></button>`; };
 function mtPick() {
-  const q = (S.mtq || '').trim().toLowerCase(), all = D.tasks.filter(t => !q || (t.title + ' ' + dName(t.dept) + ' ' + (t.assignees || []).map(i => M(i).name).join(' ')).toLowerCase().includes(q));
+  const q = (S.mtq || '').trim().toLowerCase(), all = D.tasks.filter(t => canSeeSp(tSp(t))).filter(t => !q || (t.title + ' ' + dName(t.dept) + ' ' + (t.assignees || []).map(i => M(i).name).join(' ')).toLowerCase().includes(q));
   const l = all.sort((a, b) => (OPEN(b.stage) - OPEN(a.stage)) || String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 30);
   return `<div class="picker pop mtpop" role="dialog" aria-label="업무 불러오기"><input class="f" id="mtq" placeholder="업무 이름·부서·담당자로 찾기" value="${esc(S.mtq || '')}" autocomplete="off">
     <div class="mtl">${l.map(t => `<button type="button" class="mtli" data-mtpick="${t.id}">${stChip(t.stage)}<span class="mtn">${esc(t.title)}${clip(t)}</span><span class="note">${esc(dName(t.dept))}</span></button>`).join('') || '<p class="note">찾는 업무가 없어요.</p>'}</div>
@@ -1306,38 +1324,66 @@ VIEWS.assets = () => {
 };
 
 /* ================= 팀 설정 ================= */
+function partPanel() {
+  const pv = partShared(), tr = dTree();
+  return `<div class="panel"><div class="ph"><h2>파트</h2><span class="m">관리자만 보고 바꿔요</span></div>
+    <label class="l">보기 방식</label>
+    <div class="feat pvw"><label><input type="radio" name="pview" value="shared" ${pv ? 'checked' : ''}> 파트 서로 보기</label><label><input type="radio" name="pview" value="own" ${pv ? '' : 'checked'}> 파트 각자 보기</label></div>
+    <ul class="tsdesc">
+      <li><b>서로 보기</b> 다른 파트 업무·휴가도 볼 수 있어요. 파트장 이상은 다른 파트 업무도 고칠 수 있고, 팀원은 보기만 해요.</li>
+      <li><b>각자 보기</b> 파트장·팀원에게는 자기 파트만 보여요. 관리자·팀장은 언제나 모든 파트를 봐요.</li>
+      <li><b>담당자 고르기</b> 업무 담당자는 그 업무가 있는 파트 사람 중에서 골라요.</li>
+      <li><b>회의록</b> 파트마다 따로 써요. 공지는 팀 전체에 하나예요.</li>
+      <li><b>팀 채팅</b> 대화방을 만들 때 "디자인1파트 모두"처럼 파트 사람을 한 번에 초대할 수 있어요.</li>
+    </ul>
+    <label class="l">파트별 요청 부서</label>
+    <p class="note">파트가 주로 받는 사이트를 골라요. 아무것도 안 고르면 모든 사이트가 나와요. 업무 지원으로 다른 파트 일을 할 때는 요청 부서 목록 아래 "다른 파트 부서"에서 고르면 돼요.</p>
+    ${spaces().map(x => { const ps = partSites(x.id) || [], n = partPeople(x.id).length; return `<div class="prow"><div class="prh"><b>${esc(x.name)}</b><span class="note">${n}명${ps.length ? ` · 사이트 ${ps.length}개` : ' · 모든 사이트'}</span></div><div class="pchips">${tr.map(t => `<button type="button" class="fc" data-psite="${esc(x.id + '|' + t.n)}" aria-pressed="${ps.includes(t.n)}">${esc(t.n)}</button>`).join('')}</div></div>`; }).join('')}
+  </div>`;
+}
 VIEWS.team = () => {
   const st = setting(), hol = Object.entries(st.holidays || {}).filter(([d, n]) => KR_HOL[d] !== n).sort().map(([d, n]) => d + ' ' + n).join('\n');
   const own = isOwner();
-  return `${own ? `<div class="panel"><div class="ph"><h2>팀원 <span class="hcnt s">${D.members.length}명</span></h2><span class="m">역할·입사일·연차·여름휴가는 팀장만 바꿀 수 있어요</span><button type="button" class="btn s pr a" data-a="invnew">${ic('plus')}팀원 초대</button></div>
-    <div class="scroll"><table class="rtbl"><thead><tr><th>이름</th><th>이메일</th><th>역할</th><th>입사일</th><th>연차</th><th>여름휴가</th><th>색</th><th>상태</th></tr></thead><tbody>
-    ${[...D.members].sort(byRank).map(m => `<tr data-mrow="${esc(m.user_id)}"${m.active === false ? ' class="moff"' : ''}><td><span class="mname">${av(m.user_id)}<input value="${esc(m.name)}" data-mf="name" aria-label="이름">${m.active === false ? `<span class="pill">비활성 · ${offLab(m)}${m.left_at ? ' ' + esc(m.left_at) : ''}</span>` : ''}</span></td><td>${invCell(m)}</td><td>${m.user_id === S.ownerId ? '<span class="pill p">관리자</span>' : `<select data-mf="role" aria-label="권한">${opts(ROLE_OPTS, m.role)}</select>`}</td><td><input type="date" value="${esc(m.hired || '')}" data-mf="hired" aria-label="입사일" style="width:140px"></td><td><input type="number" step=".5" min="0" value="${esc(m.annual ?? 12)}" data-mf="annual" aria-label="연차 일수" style="width:70px"></td><td><input type="number" step=".5" min="0" value="${m.summer != null ? esc(m.summer) : ''}" placeholder="자동 ${summerAuto(m, curYr())}" data-mf="summer" aria-label="여름휴가 일수" style="width:80px"></td><td><span class="swp"><button type="button" class="swb cur" style="--sw:${esc(m.color || '#7C5CFA')}" data-swopen="${esc(m.user_id)}" aria-label="색 고르기" aria-expanded="${S.swOpen === m.user_id}"></button>${S.swOpen === m.user_id ? `<span class="swpop" role="group" aria-label="색 고르기">${COLORS.map(c => `<button type="button" class="swb${c === m.color ? ' on' : ''}" style="--sw:${c}" data-mcol="${esc(m.user_id)}|${c}" aria-label="색 ${c}" aria-pressed="${c === m.color}"></button>`).join('')}</span>` : ''}</span></td><td>${m.user_id === S.me ? '<span class="note">나</span>' : `<span class="mst"><button class="btn s ${m.active === false ? 'so' : ''}" data-mact="${esc(m.user_id)}">${m.active === false ? '다시 켜기' : '쉬게 하기'}</button><button class="btn s gh dgt" data-mdel="${esc(m.user_id)}"${m.left_at ? ' disabled title="이미 내보낸 팀원이에요"' : ''}>내보내기</button></span>`}</td></tr>`).join('')}</tbody></table></div>
+  return `${own ? `<div class="panel"><div class="ph"><h2>팀원 <span class="hcnt s">${D.members.length}명</span></h2><span class="m">관리자만 보고 바꿔요</span><button type="button" class="btn s pr a" data-a="invnew">${ic('plus')}팀원 초대</button></div>
+    <div class="scroll"><table class="rtbl"><thead><tr><th>이름</th><th>이메일</th><th>역할</th>${multiPart() ? '<th>파트</th>' : ''}<th>입사일</th><th>연차</th><th>여름휴가</th><th>색</th><th>상태</th></tr></thead><tbody>
+    ${[...D.members].sort(byRank).map(m => `<tr data-mrow="${esc(m.user_id)}"${m.active === false ? ' class="moff"' : ''}><td><span class="mname">${av(m.user_id)}<input value="${esc(m.name)}" data-mf="name" aria-label="이름">${m.active === false ? `<span class="pill">비활성 · ${offLab(m)}${m.left_at ? ' ' + esc(m.left_at) : ''}</span>` : ''}</span></td><td>${invCell(m)}</td><td>${m.user_id === S.ownerId ? '<span class="pill p">관리자</span>' : `<select data-mf="role" aria-label="권한">${opts(ROLE_OPTS, m.role)}</select>`}</td>${multiPart() ? `<td><select data-mf="part" aria-label="소속 파트">${spaces().map(x => `<option value="${esc(x.id)}"${x.id === partOf(m.user_id) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td>` : ''}<td><input type="date" value="${esc(m.hired || '')}" data-mf="hired" aria-label="입사일" style="width:140px"></td><td><input type="number" step=".5" min="0" value="${esc(m.annual ?? 12)}" data-mf="annual" aria-label="연차 일수" style="width:70px"></td><td><input type="number" step=".5" min="0" value="${m.summer != null ? esc(m.summer) : ''}" placeholder="자동 ${summerAuto(m, curYr())}" data-mf="summer" aria-label="여름휴가 일수" style="width:80px"></td><td><span class="swp"><button type="button" class="swb cur" style="--sw:${esc(m.color || '#7C5CFA')}" data-swopen="${esc(m.user_id)}" aria-label="색 고르기" aria-expanded="${S.swOpen === m.user_id}"></button>${S.swOpen === m.user_id ? `<span class="swpop" role="group" aria-label="색 고르기">${COLORS.map(c => `<button type="button" class="swb${c === m.color ? ' on' : ''}" style="--sw:${c}" data-mcol="${esc(m.user_id)}|${c}" aria-label="색 ${c}" aria-pressed="${c === m.color}"></button>`).join('')}</span>` : ''}</span></td><td>${m.user_id === S.me ? '<span class="note">나</span>' : `<span class="mst"><button class="btn s ${m.active === false ? 'so' : ''}" data-mact="${esc(m.user_id)}">${m.active === false ? '다시 켜기' : '쉬게 하기'}</button><button class="btn s gh dgt" data-mdel="${esc(m.user_id)}"${m.left_at ? ' disabled title="이미 내보낸 팀원이에요"' : ''}>내보내기</button></span>`}</td></tr>`).join('')}</tbody></table></div>
+    <ul class="tsdesc">
+      <li><b>역할</b> 할 수 있는 일을 정해요. 아래 "권한 요약"에 정리돼 있어요.</li>
+      ${multiPart() ? '<li><b>파트</b> 이 사람이 속한 파트예요. 그 파트 업무에 담당자로 나와요.</li>' : ''}
+      <li><b>입사일</b> 여름휴가 일수를 자동으로 정할 때 써요.</li>
+      <li><b>연차·여름휴가</b> 1년 동안 쓸 수 있는 휴가 일수예요.</li>
+      <li><b>색</b> 달력과 이름 아이콘에 쓰는 그 사람 색이에요.</li>
+      <li><b>쉬게 하기</b> 잠시 보드를 못 쓰게 해요. 휴가·업무 기록은 그대로 남고 흐리게 보여요.</li>
+      <li><b>내보내기</b> 팀을 떠난 사람으로 바꿔요. 기록은 지우지 않고 남겨요.</li>
+      <li><b>다시 켜기</b> 쉬던 사람이나 내보낸 사람을 다시 쓰게 해요.</li>
+    </ul>
     <p class="note">총 휴가 = 연차 + 여름휴가 + 대체휴가(야근·특근으로 받은 것 중 남은 일수). 여름휴가는 비워 두면 입사일로 정해져요: 입사한 해 1~4월 입사 4일, 5~7월 2일, 8월 이후 0일, 그다음 해부터 4일.</p>
 </div>
   ${own ? `<div class="panel"><div class="ph"><h2>메뉴 이름</h2><span class="m">왼쪽 메뉴 이름을 팀에 맞게 바꿔요 · 메뉴 옆 … 나 화면 제목을 눌러도 돼요</span><button class="btn s so a" data-a="navn">메뉴 이름 바꾸기</button></div><div class="navchips">${NAVLIST().map(k => `<span class="navchip${navN(k) !== NAVDEF[k] ? ' on' : ''}">${esc(navN(k))}${navN(k) !== NAVDEF[k] ? `<small>기본: ${esc(NAVDEF[k])}</small>` : ''}</span>`).join('')}</div></div>` : ''}
   <div class="panel"><div class="ph"><h2>팀 아이콘</h2><span class="m">팀원 누구나 바꿀 수 있어요</span></div><div class="tinote">${tIconImg(null, 'tibig')}<p class="note">팀 아이콘은 왼쪽 메뉴 맨 위 로고를 눌러 바꿔요. 고르기·올리기·지우기 모두 거기서 해요.</p><button type="button" class="btn s so" data-a="ticon">팀 아이콘 바꾸기</button></div></div>
   <div class="panel"><div class="ph"><h2>팀공간</h2><span class="m">관리자만 추가·삭제·이름 변경</span><button class="btn s so a" data-a="spedit">팀공간 편집</button></div>
     ${spaces().map(sp => `<div class="rep"><span>${esc(sp.name)}</span><b class="note">${(sp.years || []).map(o => esc(yName(o))).join(' · ')}</b></div>`).join('')}
-    <p class="note">연도는 왼쪽 메뉴에서 팀공간 이름 옆 + 와 … 로 만들고 이름을 바꿔요 (관리자·팀장).</p></div>
-  <div class="panel"><div class="ph"><h2>놀금 나눠 쓰기</h2><span class="m">관리자만 보고 고쳐요 · 팀원 화면과 알림에는 나오지 않아요</span><button class="btn s so a" data-a="nggedit">편집</button></div>
-    ${ngGroups().length ? ngGroups().map(g => `<div class="nggrp">${g.map(u => pchip(u)).join('')}<span class="note">· 한 회차에 ${Math.ceil(g.length / 2)}명까지</span></div>`).join('') : '<p class="note">아직 정하지 않았어요. 정하면 같은 줄 사람끼리 두 회차를 반반 나눠 쓰고, 한 회차가 차면 남은 사람은 다른 회차로 자동 배치돼요.</p>'}</div>
+    <p class="note">팀공간 하나가 파트 하나예요(예: 디자인1파트, 디자인2파트). 연도는 왼쪽 메뉴에서 팀공간 이름 옆 + 와 … 로 만들고 이름을 바꿔요 (관리자·팀장).</p></div>
+  ${own && multiPart() ? partPanel() : ''}
   <form class="panel" id="setForm"><div class="ph"><h2>팀 정보</h2></div>
-    <div class="sblk"><label class="l" for="sN">팀 이름</label><input class="f" id="sN" value="${esc(st.team_name)}"></div>
-    <div class="sblk dsec"><div class="dsech"><span class="l">요청 부서</span><span class="note">줄을 끌어서 순서를 바꿔요</span><button type="button" class="btn s so" data-a="deptedit">사이트·하위 부서 편집</button></div>
+    <div class="sblk"><label class="l" for="sN">팀 이름</label><input class="f" id="sN" value="${esc(st.team_name)}"><p class="note">왼쪽 메뉴 맨 위와 알림에 보이는 이름이에요.</p></div>
+    <div class="sblk dsec"><div class="dsech"><span class="l">요청 부서</span><span class="note">업무를 맡긴 사이트·부서 목록이에요. 줄을 끌어서 순서를 바꿔요</span><button type="button" class="btn s so" data-a="deptedit">사이트·하위 부서 편집</button></div>
     <div class="dsum"><div class="dsumr dsumh note"><span></span><span>사이트</span><span>하위 부서</span><span>담당자</span><span>업무 대체자</span></div>
     ${dTree().map(s => { const x = dInfo(s.n); return `<div class="dsumr" draggable="true" data-rd="d|${esc(s.n)}" title="끌어서 순서 바꾸기"><span class="dgrip" aria-hidden="true">⋮⋮</span><span>${tag(s.n)}</span><span>${s.subs.length ? `<span class="dsubs">${s.subs.map(b => esc(b)).join(' · ')}</span>` : '<span class="note">-</span>'}</span><span>${dAvs(dOwners(x))}</span><span>${dAvs(dBacks(x))}</span></div>`; }).join('') || '<p class="note">요청 부서가 없어요.</p>'}</div></div>
     <div class="sblk">
     <label class="l">메뉴 보이기</label><div class="feat"><label><input type="checkbox" class="tg" id="fReq" ${feat('req') ? 'checked' : ''}> 요청 접수함</label><label><input type="checkbox" class="tg" id="fRev" ${feat('review') ? 'checked' : ''}> 시안 리뷰</label></div><p class="note">끄면 모든 사람의 왼쪽 메뉴에서 숨겨져요. 기존 기록은 그대로 남아요.</p>
     <label class="l">컨펌자</label><div class="feat"><label><input type="checkbox" class="tg" id="fConf" ${feat('confirm') ? 'checked' : ''}> 컨펌자 쓰기 (UI개선·UI신규 업무만)</label></div><p class="note">켜면 UI개선·UI신규 업무에서만 컨펌자를 고르고, 담당자보다 윗사람만 고를 수 있어요(팀원 → 팀장·파트장, 파트장 → 팀장). 팀장 본인 업무는 자동 통과예요.</p>
     <label class="l">휴가 자동 승인</label><div class="feat"><label><input type="checkbox" class="tg" id="fAuto" ${feat('autoLeave') ? 'checked' : ''}> 팀원·파트장의 새 휴가 신청을 바로 승인</label></div><p class="note">기본은 꺼짐이에요. 취소 요청과 야근·특근은 켜져 있어도 팀장이 승인해요.</p>
-    <label class="l">업무 상태 색</label><div class="stc">${STAGES.map(([k, n]) => `<label class="stcl st-${k}"><input type="color" id="stc_${k}" value="${esc(stageHex(k))}" aria-label="${esc(n)} 색"><span>${esc(n)}</span></label>`).join('')}<button type="button" class="btn s gh" data-a="stcreset">기본 색으로</button></div>
+    <label class="l">업무 상태 색</label><div class="stc">${STAGES.map(([k, n]) => `<label class="stcl st-${k}"><input type="color" id="stc_${k}" value="${esc(stageHex(k))}" aria-label="${esc(n)} 색"><span>${esc(n)}</span></label>`).join('')}<button type="button" class="btn s gh" data-a="stcreset">기본 색으로</button></div><p class="note">업무 목록과 달력에서 단계마다 보이는 색이에요.</p>
     <label class="l" for="sH">회사 휴무일 (한 줄에 "YYYY-MM-DD 이름")</label><p class="note">2026~2027년 법정 공휴일과 대체공휴일은 이미 들어 있어요. 창립기념일 같은 회사 휴무일만 더해 주세요.</p><textarea id="sH" rows="5">${esc(hol)}</textarea></div>
-    <div class="mact"><button class="btn pr">저장</button></div></form>` : ''}
+    <div class="mact"><button class="btn pr">저장</button></div></form>
+  <div class="panel"><div class="ph"><h2>놀금 나눠 쓰기</h2><span class="m">관리자만 보고 고쳐요 · 팀원 화면과 알림에는 나오지 않아요</span><button class="btn s so a" data-a="nggedit">편집</button></div>
+    ${ngGroups().length ? ngGroups().map(g => `<div class="nggrp">${g.map(u => pchip(u)).join('')}<span class="note">· 한 회차에 ${Math.ceil(g.length / 2)}명까지</span></div>`).join('') : '<p class="note">아직 정하지 않았어요. 정하면 같은 줄 사람끼리 두 회차를 반반 나눠 쓰고, 한 회차가 차면 남은 사람은 다른 회차로 자동 배치돼요.</p>'}</div>` : ''}
   <div class="panel"><div class="ph"><h2>반복 업무</h2><span class="m">매주 같은 요일에 자동으로 업무 초안을 만들어요</span>${isLeader() && pendingRec() ? `<button class="btn s pr a" data-a="mkrec">이번 주 ${pendingRec()}건 만들기</button>` : ''}</div>
     ${D.recurring.map(r => `<div class="srow"><span><b>${esc(r.title)}</b> <span class="note">매주 ${'월화수목금'[r.weekday || 0]}요일 마감 · ${r.lead_days || 0}일 전 시작 · ${(r.assignees || []).map(i => esc(M(i).name)).join(', ') || '미배정'}${r.last_made ? ' · 마지막 ' + fmt(r.last_made) : ''}</span></span>${isLeader() ? `<span><button class="btn s gh" data-rect="${r.id}">${r.active ? '끄기' : '켜기'}</button><button class="btn s gh" data-recd="${r.id}">지우기</button></span>` : `<span class="pill">${r.active ? '켜짐' : '꺼짐'}</span>`}</div>`).join('') || '<p class="note">반복 업무가 없어요.</p>'}
     ${isLeader() ? `<form id="recForm" class="addrow"><input class="f" id="rcT" required placeholder="예: 주간 메인 배너 교체"><select class="f" id="rcW" style="flex:0 0 100px">${'월화수목금'.split('').map((d, i) => `<option value="${i}">${d}요일</option>`).join('')}</select><select class="f" id="rcP" style="flex:0 0 120px">${pOpts('', '담당 미정')}</select><input class="f" id="rcS" placeholder="하위 업무 (쉼표로 구분)"><button class="btn pr">추가</button></form>` : ''}</div>
   ${own ? `<div class="panel"><div class="ph"><h2>권한 요약</h2><span class="m">팀원2는 지금 팀원1과 같아요. 나중에 직급을 나눌 때 써요</span></div><div class="scroll"><table><thead><tr><th>할 수 있는 일</th><th>관리자</th><th>팀장</th><th>파트장</th><th>팀원1·2</th></tr></thead><tbody>
-    ${[['팀 설정 · 권한 바꾸기 · 팀원 초대·삭제 · 연차 일수','O','X','X','X'],['휴가·야근 승인 · 팀원 휴가 사용내역','O','O','X','X'],['업무 배정 · 다른 사람 업무 수정 · 컨펌','O','O','O','자기 업무만'],['요청을 업무로 만들기 · 반복 업무','O','O','O','접수만'],['공지 · 회의록 쓰기','O','O','O','O'],['업무 등록 · 휴가 신청 · 팀 휴가 달력','O','O','O','O']].map(r => `<tr>${r.map((c, i) => `<td${i ? ' style="text-align:center"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    ${[['팀 설정 · 권한 바꾸기 · 팀원 초대·삭제 · 연차 일수','O','X','X','X'],['휴가·야근 승인 · 팀원 휴가 사용내역','O','O','X','X'],['업무 배정 · 다른 사람 업무 수정 · 컨펌','O','O','O','자기 업무만'],...(multiPart() ? [['다른 파트 보기','O','O','서로 보기일 때','서로 보기일 때'],['다른 파트 업무 수정','O','O','서로 보기일 때','X']] : []),['요청을 업무로 만들기 · 반복 업무','O','O','O','접수만'],['공지 · 회의록 쓰기','O','O','O','O'],['업무 등록 · 휴가 신청 · 팀 휴가 달력','O','O','O','O']].map(r => `<tr>${r.map((c, i) => `<td${i ? ' style="text-align:center"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="note">모든 칸은 화면이 아니라 Supabase 데이터베이스 권한 규칙(RLS)으로 막혀 있어요.</p></div>` : ''}`;
 };
 
@@ -1407,7 +1453,7 @@ const IMG_MB = 1024 * 1024, IMG_MAX = 3 * IMG_MB, IMG_PER_TASK = 3, IMG_TASK_MAX
 const IMG_CAP = 1000 * IMG_MB, IMG_WARN = 900 * IMG_MB, IMG_STOP = 950 * IMG_MB, IMG_BUCKET = 'task-images';
 const IMG_TYPES = /^image\/(png|jpeg|webp|gif)$/;
 const IMG_EXT = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif' };
-const imgRows = () => D.task_images || [];
+const imgRows = () => (D.task_images || []).filter(r => { const t = T(r.task_id); return !t || canSeeSp(tSp(t)); });
 const imgOn = () => !BE || BE.kind !== 'sb' || !!S.imgOk; // 서버에 이미지 표가 있을 때만 보여요
 const imgUsed = () => imgRows().reduce((s, x) => s + (Number(x.size) || 0) + (Number(x.thumb_size) || 0), 0);
 const fsz = b => b < IMG_MB ? Math.max(1, Math.round(b / 1024)) + 'KB' : (Math.round(b / IMG_MB * 10) / 10) + 'MB';
@@ -1693,7 +1739,9 @@ function whoChips(list, ctx, ed) {
 }
 function pickerHtml(ctx, cur) {
   const p = S.pick; if (!p || p.ctx !== ctx) return '';
-  const list = p.mode === 'replace' ? people().filter(x => !cur.includes(x.user_id)) : people();
+  const dt = ctx === 'drawer' && S.open && T(S.open), sid = dt ? tSp(dt) : ctx === 'natt' ? (S.mpart || myPart()) : spId();
+  const pool = multiPart() ? [...partPeople(sid), ...people().filter(x => cur.includes(x.user_id) && partOf(x.user_id) !== sid)] : people();
+  const list = p.mode === 'replace' ? pool.filter(x => !cur.includes(x.user_id)) : pool;
   return `<div class="pkanchor"><div class="picker pop" role="group" aria-label="${ctx === 'natt' ? '참석자' : '담당자'} 고르기"><div class="note" style="margin-bottom:8px">${p.mode === 'replace' ? `${esc(M(p.target).name)}님 대신 ${ctx === 'natt' ? '참석할' : '맡을'} 사람을 골라 주세요` : `${ctx === 'natt' ? '참석한' : '맡을'} 사람을 모두 골라 주세요 (여러 명 가능)`}</div>
     ${list.length ? `<div class="pkgrid">${list.map(x => `<button type="button" class="pkc" data-pkt="${esc(x.user_id)}" aria-pressed="${p.sel.includes(x.user_id)}" title="${esc(x.name)}${x.role === 'leader' ? ' · 파트장' : ''}">${av(x.user_id, 's')}<span class="wn">${esc(x.name)}</span></button>`).join('')}</div>` : '<p class="note">고를 사람이 없어요.</p>'}
     <div class="mact" style="margin-top:10px"><button type="button" class="btn s" data-pkx="1">닫기</button><button type="button" class="btn s pr" data-pkok="${ctx}">적용</button></div></div></div>`;
@@ -1719,7 +1767,7 @@ function renderDrawer() {
       <div class="kv"><span>시작일</span><input class="f" type="date" id="dStart" value="${esc(t.start_date || '')}" ${dis} style="height:34px"></div>
       <div class="kv"><span>마감일</span><span style="display:flex;gap:6px;align-items:center"><input class="f" type="date" id="dDue" value="${esc(t.due || '')}" ${dis} style="height:34px">${late(t) ? `<span class="dt bad">${diff(t.due, today())}일 지남</span>` : ''}</span></div>
       <div class="kv"><span>우선순위</span><select class="f" id="dPri" ${dis} style="height:34px">${opts(PRI, t.pri)}</select></div>
-      <div class="kv"><span>요청 부서</span><select class="f" id="dDept" ${dis} style="height:34px">${dOpts(t.dept)}</select></div>
+      <div class="kv"><span>요청 부서</span><select class="f" id="dDept" ${dis} style="height:34px">${dOpts(t.dept, tSp(t))}</select></div>
       ${needConf(t.kind) ? `<div class="kv"><span>컨펌자</span>${ownerSelf(t) ? '<span class="note">팀장 본인 업무 · 자동 통과</span>' : `<select class="f" id="dConf" ${dis} style="height:34px"><option value="">선택</option>${confOpts(t.assignees, t.created_by).map(p => `<option value="${esc(p.user_id)}"${p.user_id === t.confirmer ? ' selected' : ''}>${esc(p.name)} (${rank(p.user_id) === 3 ? '팀장' : '파트장'})</option>`).join('')}</select>`}</div>` : ''}
       <div class="kv"><span>컨펌일</span><span class="note">${t.confirm_at ? fmt(t.confirm_at) : '-'}</span></div>
       <div class="kv"><span>완료일</span><span class="note">${t.done_at ? fmt(t.done_at) : '-'}</span></div>
@@ -1807,7 +1855,7 @@ function renderModal() {
     body = `<form id="newForm"><h2>새 업무</h2><p class="note">담당자는 처음엔 미지정이에요. 필요하면 "담당자 지정"으로 여러 명을 고를 수 있어요.</p>
       <label class="l" for="nwT">업무 이름</label><div class="nwt"><input class="f" id="nwT" required value="${esc(f.title || '')}" placeholder="예: 1월 프로모션 배너"><button type="button" class="pdot lab${m.plan ? ' on' : ''}" data-nwplan="1" role="radio" aria-checked="${!!m.plan}" title="기획서 ${m.plan ? '있음' : '없음'}">${m.plan ? ENV_OPEN : ENV_SHUT}</button><span class="note">기획서 있음</span></div>
       <div class="fields"><div><label class="l" for="nwK">업무 성격 <b class="req" aria-label="필수">*</b></label><select class="f" id="nwK" aria-required="true"><option value="">선택</option>${kindNames().map(k => `<option${k === f.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
-      <div><label class="l" for="nwD">요청 부서</label><select class="f" id="nwD">${dOpts(f.dept)}</select></div>
+      <div><label class="l" for="nwD">요청 부서</label><select class="f" id="nwD">${dOpts(f.dept, spId())}</select></div>
       <div><label class="l" for="nwS">시작일</label><input class="f" type="date" id="nwS" value="${esc(f.start_date || '')}"></div>
       <div><label class="l" for="nwE">마감일</label><input class="f" type="date" id="nwE" value="${esc(f.due || '')}"></div>
       <div><label class="l" for="nwP">우선순위</label><select class="f" id="nwP">${opts(PRI, f.pri || 'normal')}</select></div>
@@ -1868,7 +1916,7 @@ function renderModal() {
     <label class="l" for="rmN">방 이름</label><input class="f" id="rmN" maxlength="30" value="${esc(m.name || '')}" placeholder="예: 연말 이벤트 작업방">
     <label class="l">초대할 사람 <span class="note">${m.mem.length}명</span></label>
     <div class="pkgrid">${ppl.map(p => `<button type="button" class="pkc" data-rmp="${esc(p.user_id)}" aria-pressed="${m.mem.includes(p.user_id)}">${av(p.user_id, 's')}<span class="wn">${esc(p.name)}</span></button>`).join('')}</div>
-    <div class="mact" style="margin-top:14px"><button class="btn s gh" data-a="rmall">모두 초대</button><span style="flex:1"></span><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="rmsave">${m.id ? '저장' : '만들기'}</button></div>`;
+    <div class="mact" style="margin-top:14px"><button class="btn s gh" data-a="rmall">모두 초대</button>${multiPart() ? visSpaces().map(x => `<button type="button" class="btn s gh" data-rmpart="${esc(x.id)}">${esc(x.name)} 모두</button>`).join('') : ''}<span style="flex:1"></span><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="rmsave">${m.id ? '저장' : '만들기'}</button></div>`;
   } else if (m.k === 'rep') {
     const r = weekly(), who = t => (t.assignees || []).length ? ' · ' + t.assignees.map(i => M(i).name).join(', ') : '';
     const sec = (h, l, f) => `<h3 class="h3">${h} <span class="m">${l.length}</span></h3>${l.length ? `<ul class="replist">${l.map(f).join('')}</ul>` : '<p class="note">없어요.</p>'}`;
@@ -2192,6 +2240,10 @@ document.addEventListener('click', async e => {
   if (d.mtpick) { S.msgTask = d.mtpick; S.mtOpen = false; render(); const i = $('#msgT'); if (i) i.focus(); return; }
   if (d.roomed) return roomEdit((D.chat_rooms || []).find(x => x.id === d.roomed));
   if (d.room) { S.room = d.room; S.msgMore = 0; try { localStorage.setItem('room', d.room); } catch (_) {} go('msg'); setTimeout(msgScroll, 0); return; }
+  if (d.psite && isOwner()) { const [sid, site] = d.psite.split('|'), f = setting().features || {}, pd = { ...(f.partDepts || {}) }, cur = Array.isArray(pd[sid]) ? pd[sid] : [];
+    const nx = cur.includes(site) ? cur.filter(x => x !== site) : [...cur, site]; if (nx.length) pd[sid] = nx; else delete pd[sid];
+    if (await BE.upd('settings', { id: 1 }, { features: { ...f, partDepts: pd } })) render(); return; }
+  if (d.rmpart) { const m = S.modal; if (!m || m.k !== 'room') return; m.name = ($('#rmN') || {}).value || m.name; m.mem = uniq([...m.mem, ...partPeople(d.rmpart).filter(p => p.user_id !== S.me).map(p => p.user_id)]); return render(); }
   if (d.rmp) { const m = S.modal; if (!m || m.k !== 'room') return; m.name = ($('#rmN') || {}).value || ''; m.mem = m.mem.includes(d.rmp) ? m.mem.filter(x => x !== d.rmp) : [...m.mem, d.rmp]; return render(); }
   if (d.msgdel) { const m = (D.team_msgs || []).find(x => x.id === d.msgdel); if (!m) return; S.modal = { k: 'confirm', title: '이 메시지를 지울까요?', sub: '지우면 모든 사람의 대화방에서 사라지고 되돌릴 수 없어요.', ok: '삭제', danger: 1, fn: async () => { if (await BE.del('team_msgs', { id: m.id })) toast('지웠어요'); } }; return render(); }
   if (d.ndel) { const n = D.notices.find(x => x.id === d.ndel); S.modal = { k: 'confirm', title: `"${n.title}"을 지울까요?`, sub: '지우면 되돌릴 수 없어요.', ok: '삭제', danger: 1, fn: async () => { if (S.nedit === n.id) S.nedit = null; if (await BE.del('notices', { id: n.id })) toast('지웠어요'); } }; return render(); }
@@ -2308,6 +2360,7 @@ async function act(a, el) {
   if (a === 'clearq') { S.q = ''; return render(); }
   if (a === 'tltoday') { S.tlStart = null; S.yr = null; try { localStorage.removeItem('yr'); } catch (_) {} return render(); }
   if (a === 'logout') { await BE.sb.auth.signOut(); location.reload(); }
+  if (a === 'relogin') { location.reload(); }
 }
 document.addEventListener('change', e => {
   const el = e.target, t = S.open && T(S.open);
@@ -2317,6 +2370,8 @@ document.addEventListener('change', e => {
   if (el.id === 'nwK' && S.modal && S.modal.k === 'new') { const g = id => { const x = $('#' + id); return x ? x.value : undefined; }, keep = { title: g('nwT'), start_date: g('nwS'), due: g('nwE'), dept: g('nwD'), pri: g('nwP'), memo: g('nwM') }; Object.keys(keep).forEach(k => keep[k] === undefined && delete keep[k]); S.modal.f = { ...S.modal.f, ...keep, kind: el.value }; return render(); } // v55: 성격을 바꿔도 적어 둔 이름·날짜·메모가 남게
   if (el.id === 'calK') { S.calK = el.value; return render(); }
   if (el.id === 'calW') { S.calW = el.value; return render(); }
+  if (el.id === 'mpartSel') { S.mpart = el.value; return render(); }
+  if (el.name === 'pview' && isOwner()) { const v = el.value === 'own' ? 'own' : 'shared'; return BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), partView: v } }).then(ok => { if (ok) { toast(v === 'own' ? '파트 각자 보기로 바꿨어요' : '파트 서로 보기로 바꿨어요'); render(); } }); }
   if (['otD', 'otS', 'otE'].includes(el.id)) return otSync();
   if ((el.id === 'lvF' || el.id === 'lvT') && el.value) {
     if (!isWork(el.value)) { const n = HOL()[el.value]; el.value = ''; return toast(`${n ? n + '이라 ' : '주말이라 '}휴가로 신청할 수 없어요. 평일을 골라 주세요`); }
@@ -2420,7 +2475,7 @@ document.addEventListener('submit', async e => {
       if (!row.title) return toast('제목을 적어 주세요');
       if (S.nedit) { const ok = await BE.upd('notices', { id: S.nedit }, row); if (ok) { S.nedit = null; S.natt = []; f.reset(); render(); toast('고쳤어요'); } return; }
       if (!min && D.notices.filter(n => n.kind === 'notice').length >= 10) return toast('공지는 최대 10개까지예요. 오래된 공지를 지운 뒤 써 주세요');
-      const r = await BE.ins('notices', { kind: S.ntab, ...row, author: S.me });
+      const r = await BE.ins('notices', { kind: S.ntab, ...row, ...(S.ntab === 'minutes' && multiPart() ? { space: S.mpart && canSeeSp(S.mpart) ? S.mpart : myPart() } : {}), author: S.me });
       if (r) { S.natt = []; f.reset(); render(); if (must) notify('notice', null, people().map(p => p.user_id), `${M(S.me).name}님이 필독 공지를 올렸어요 · ${r.title}`); toast('올렸어요'); } return; }
     case 'asForm': { const r = await BE.ins('assets', { cat: val('aC'), title: val('aT'), url: val('aU') || null, note: val('aN') || null, created_by: S.me }); if (r) toast('자료를 추가했어요'); return; }
     case 'setForm': { const hol = { ...KR_HOL }; val('sH').split('\n').forEach(l => { const m = l.trim().match(/^(\d{4}-\d{2}-\d{2})\s*(.*)$/); if (m) hol[m[1]] = m[2] || '휴일'; });
@@ -2468,6 +2523,8 @@ async function start() {
   if (!data.session) return loginScreen();
   S.me = data.session.user.id; S.email = data.session.user.email;
   const r = await BE.sb.rpc('my_role'); S.role = r.data || 'none'; S.realRole = S.role; { const o = await BE.sb.rpc('owner_id'); S.ownerId = o.data || null; }
+  /* 12/23 LUX "넣어줘": 쉬게 하거나 내보낸 사람은 이유 없이 한 줄만 보여 주고 로그아웃해요 */
+  if (S.role === 'none') { const off = await BE.sb.rpc('am_inactive'); if (off.data === true) { await BE.sb.auth.signOut(); return authScreen(`<h1>지금은 보드를 쓸 수 없어요</h1><p class="note">관리자에게 문의해 주세요.</p><div class="mact"><button class="btn" data-a="relogin">로그인 화면으로</button></div>`); } }
   if (S.role === 'none') return authScreen(`<h1>아직 팀에 연결되지 않았어요</h1><p class="note">${esc(S.email)} 계정으로 로그인했어요. 팀장에게 이 이메일로 팀원 연결을 부탁해 주세요.</p><div class="mact"><button class="btn" data-a="logout">로그아웃</button></div>`);
   await BE.loadAll(); BE.live(); S.phase = 'app'; S.view = isLeader() ? 'dash' : 'my'; render(); loadExt();
 }

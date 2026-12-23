@@ -1121,3 +1121,13 @@ button.wmain.sub{cursor:pointer}button.wmain.sub:hover{background:var(--p1);colo
 /* v58 비활성 팀원 (12/23 LUX "안보이게 하지말고 비활성화 상태로만") */
 tr.moff td{opacity:.62}tr.moff .pill{white-space:nowrap;margin-left:6px}
 .tlv.moff summary{opacity:.62}
+/* v59 내 정보: 이름 옆 한 줄 로그아웃 (12/23 LUX) */
+.sbmerow{display:flex;align-items:center;gap:6px}.sbmerow .nav{flex:1;min-width:0}
+.sbmerow .sbout{flex:none;align-self:center;margin:0}
+/* v59 팀 설정 설명·파트 (12/24 LUX "팀설정에 설명도", "다 기억할수가 없어서") */
+.tsdesc{margin:10px 0 4px;padding:0;list-style:none;display:grid;gap:4px;font-size:13px;color:var(--sub)}
+.tsdesc li b{display:inline-block;min-width:92px;color:var(--t1);font-weight:600}
+.pvw{margin-bottom:4px}
+.prow{padding:10px 0;border-top:1px solid var(--line)}
+.prh{display:flex;gap:8px;align-items:baseline;margin-bottom:6px}
+.pchips{display:flex;flex-wrap:wrap;gap:6px}
