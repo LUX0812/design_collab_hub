@@ -983,3 +983,35 @@ img.emo{display:block;width:20px;height:20px;flex:none}
 /* v34 첨부 아이콘 (업무 제목 뒤) */
 .clip{display:inline-flex;align-items:center;gap:1px;margin-left:5px;font-size:11px;font-weight:600;color:var(--meta);vertical-align:middle;white-space:nowrap;line-height:1}
 .clip .i{width:13px;height:13px;stroke-width:2}
+/* v36 (12/23 LUX): 업무 상세 댓글 아래 @이름 버튼은 가로 한 줄로 (채팅 메시지 목록 .mlist 규칙과 겹치지 않게) */
+.drawer .mlist{flex-direction:row;flex-wrap:wrap;flex:none;overflow:visible;padding:0;gap:4px;margin-top:6px}
+/* v37 시안 리뷰: 보기 탭·팀공간 탭·업무 첨부 이미지 썸네일 */
+.rvtabs{margin:0 0 12px;max-width:420px}
+.ri:has(>.rvth){grid-template-columns:auto minmax(0,1fr) auto;align-items:start}
+.rvth{position:relative;width:96px;height:72px;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--sunk);cursor:zoom-in;flex:none}
+.rvth img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block}
+.rvth.sm{width:44px;height:34px;border-radius:7px;margin-right:8px;vertical-align:middle}
+.rvn{position:absolute;right:4px;bottom:4px;background:rgba(24,24,27,.72);color:#fff;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;line-height:1.5}
+.rvth.sm .rvn{right:2px;bottom:2px;font-size:10px;padding:0 4px}
+.rvfix{display:inline-flex;align-items:center;gap:0}
+@media(max-width:720px){.ri:has(>.rvth){grid-template-columns:auto minmax(0,1fr)}.ri:has(>.rvth)>.a{grid-column:1/-1}.rvth{width:72px;height:56px}}
+/* v37 시안 리뷰 > 업무 이미지: 업무별 카드 */
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.tgrid>.empty{grid-column:1/-1}
+.tcard{background:var(--card);border-radius:14px;box-shadow:var(--sh);padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.tch{display:flex;align-items:center;gap:6px;min-width:0}
+.tch .ittl{flex:1;min-width:0}
+.tthumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tthumbs .imt{aspect-ratio:4/3}
+.tthumbs .imt.on .imth{box-shadow:0 0 0 2px var(--p5)}
+.tthumbs .ick{top:5px;left:5px;width:22px;height:22px;border-radius:6px}
+.tthumbs .ick input{width:14px;height:14px}
+@media(max-width:720px){.tgrid{grid-template-columns:1fr}}
+/* v37 이미지 교체 버튼 (작은 그림 왼쪽 아래) */
+.irep{position:absolute;left:4px;bottom:4px;height:22px;padding:0 7px 0 5px;border:0;border-radius:99px;display:inline-flex;align-items:center;gap:3px;background:rgba(24,24,27,.66);color:#fff;font-size:11px;font-weight:700;opacity:0;transition:opacity .12s}
+.irep .i{width:12px;height:12px}
+.imt:hover .irep,.imt:focus-within .irep{opacity:1}
+@media(hover:none){.irep{opacity:1}}
+/* v39 (12/23 LUX "로그아웃 버튼형식으로"): 내 정보 아래 로그아웃은 작은 테두리 버튼 */
+.side .sbout{align-self:flex-start;margin:6px 0 0 10px;color:var(--t2);font-weight:500}
+.side .sbout:hover{border-color:var(--inp);background:var(--line2)}

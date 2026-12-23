@@ -305,7 +305,7 @@ function sbBackend() {
     async loadAll() { await Promise.all(TABLES.map(fetchT)); },
     /* v32 이미지: 먼저 기록 줄을 예약(서버가 장수·용량 점검)하고, 그다음 파일을 올려요. 실패하면 예약을 지워요 */
     async imgAdd(row, main, thumb) {
-      const r = await sb.from('task_images').insert(row); if (r.error) throw new Error((row.name || '이미지') + ': ' + (/row-level|policy/i.test(r.error.message) ? '이 업무에 이미지를 붙일 권한이 없어요' : r.error.message));
+      const r = await sb.from('task_images').insert(row); if (r.error) throw new Error((row.name || '이미지') + ': ' + (/row-level|policy/i.test(r.error.message) ? '이 업무에 이미지를 붙일 권한이 없어요' : r.error.message.replace('첨부 이미지 화면에서', '시안 리뷰의 "업무 이미지"에서')));
       const st = sb.storage.from(IMG_BUCKET), opt = ct => ({ contentType: ct, upsert: false, cacheControl: '31536000' });
       const u1 = await st.upload(row.path, main, opt(row.mime)); let u2 = { error: null };
       if (!u1.error && thumb) u2 = await st.upload(row.thumb_path, thumb, opt(thumb.type || 'image/webp'));
@@ -450,13 +450,13 @@ async function doInvite(b, btn) { if (!isOwner()) return; if (!/^[^@\s]+@[^@\s]+
   S.modal = null; toast(r.status === 'joined' ? `${b.name}님은 이미 가입했어요. 팀원으로 연결했어요` : r.status === 'resent' ? '초대 메일을 다시 보냈어요' : '초대 메일을 보냈어요'); await authLoad(true); render(); }
 /* 왼쪽 메뉴 이름 바꾸기 (12/22 LUX "LNB 메뉴명 직접 수정할수 있게 해줘"): 관리자가 바꾸고 팀 전체에 같게 보여요.
    팀 설정(features.navNames)에 저장해요. 비우면 기본 이름으로 돌아가요. */
-const NAVDEF = { my: '내 작업', dash: '업무현황', inbox: '알림함', notice: '공지·회의록', assets: '자료실', imgs: '첨부 이미지', req: '요청 접수함', review: '시안 리뷰', team: '팀 설정', perf: '활동 내역' };
+const NAVDEF = { my: '내 작업', dash: '업무현황', inbox: '알림함', notice: '공지·회의록', assets: '자료실', req: '요청 접수함', review: '시안 리뷰', team: '팀 설정', perf: '활동 내역' };
 const navN = (k, d) => { const v = (((setting().features || {}).navNames) || {})[k]; return v && String(v).trim() ? String(v).trim() : (NAVDEF[k] || d || ''); };
-const NAVLIST = () => [['my', 1], ['dash', 1], ['inbox', 1], ['notice', 1], ['assets', 1], ['imgs', 1], ['req', feat('req')], ['review', feat('review')], ['team', 1], ...(EXT.nav.length ? [['perf', 1]] : [])].filter(x => x[1]).map(x => x[0]);
+const NAVLIST = () => [['my', 1], ['dash', 1], ['inbox', 1], ['notice', 1], ['assets', 1], ['req', feat('req')], ['review', feat('review')], ['team', 1], ...(EXT.nav.length ? [['perf', 1]] : [])].filter(x => x[1]).map(x => x[0]);
 async function navSave(names) { const f = setting().features || {}; const clean = {}; Object.entries(names).forEach(([k, v]) => { v = String(v || '').trim().slice(0, 20); if (v && v !== NAVDEF[k]) clean[k] = v; }); const ok = await BE.upd('settings', { id: 1 }, { features: { ...f, navNames: clean } }); if (ok) toast('메뉴 이름을 저장했어요'); return ok; }
 function navItems() {
   const unread = inbox().filter(a => a.new).length;
-  const items = [['my','home','내 작업','내 작업'],['dash','grid','업무현황','현황',0,!isLeader()],['tree'],['inbox','bell','알림함','알림',unread],['notice','mega','공지·회의록','공지'],['assets','assets','자료실','자료실'],['imgs','img','첨부 이미지','이미지',0,!imgOn()],
+  const items = [['my','home','내 작업','내 작업'],['dash','grid','업무현황','현황',0,!isLeader()],['tree'],['inbox','bell','알림함','알림',unread],['notice','mega','공지·회의록','공지'],['assets','assets','자료실','자료실'],
     ['req','inbox','요청 접수함','요청',D.requests.filter(r => r.status === 'new').length,!feat('req')],['review','eye','시안 리뷰','리뷰',0,!feat('review')],['chat'],isOwner() ? ['team','gear','팀 설정','설정',0,false] : ['team','repeat','반복 업무','반복',0,!isLeader()], ...(isOwner() ? EXT.nav : [])];
   return items.filter(x => !x[5]).map(x => x.length > 2 && (NAVDEF[x[0]] && !(x[0] === 'team' && !isOwner())) ? [x[0], x[1], navN(x[0], x[2]), ...x.slice(3)] : x);
 }
@@ -473,12 +473,13 @@ const EMO = {"home": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24
 EMO.img = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3" fill="#90C2FF"/><circle cx="8.3" cy="9.3" r="2" fill="#FFC342"/><path d="M2.5 16.5l5.2-4.8 3.6 3.2 4.4-4.6 5.8 5.6v1.1A3 3 0 0 1 18.5 20h-13a3 3 0 0 1-3-3z" fill="#3182F6"/></svg>'; // v32 첨부 이미지 메뉴
 const emo = i => EMO[i] ? `<img class="emo" src="${svgUrl(EMO[i])}" alt="" aria-hidden="true">` : ic(i);
 async function loadExt() {
-  if (EXT.ready || EXT.busy || !isRealOwner()) return; EXT.busy = true;
+  if (EXT.ready || EXT.busy) return; EXT.busy = true; // v38: 서버가 계정마다 받을 수 있는 칸만 줘요(없으면 빈 목록)
   try {
-    let src = null;
-    if (BE && BE.kind === 'sb') { const r = await BE.sb.from('ext_module').select('code').eq('id', 1).maybeSingle(); src = r.data && r.data.code; }
-    else src = window.__EXT_SRC || null;
-    if (src) { new Function('X', src)({ D, S, EXT, VIEWS, ICON, render, esc, toast, M, HOL, today, addD, BE, isOwner, setting, LT }); EXT.ready = true; render(); }
+    let list = [];
+    if (BE && BE.kind === 'sb') { const r = await BE.sb.from('ext_module').select('id,code').order('id'); list = (r.data || []).map(x => x.code).filter(Boolean); }
+    else if (window.__EXT_SRC && isRealOwner()) list = [window.__EXT_SRC];
+    for (const src of list) { try { new Function('X', src)({ D, S, EXT, VIEWS, ICON, render, esc, toast, M, HOL, today, addD, BE, isOwner, setting, LT }); } catch (err) { console.warn('ext', err); } }
+    if (list.length) { EXT.ready = true; render(); }
   } catch (err) { console.warn('ext', err); } finally { EXT.busy = false; }
 }
 /* 왼쪽 메뉴의 팀공간 트리 */
@@ -559,7 +560,7 @@ function render() {
     ${navItems().map(([k, i, n, sn, c]) => k === 'tree' ? spTree() : k === 'chat' ? chatNav() : `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}${isOwner() && NAVDEF[k] ? '<div class="trow navrow">' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${emo(i)}${esc(n)}${c ? `<span class="cnt">${c}</span>` : dot(dotOn(k))}</button>${isOwner() && NAVDEF[k] ? `<button type="button" class="tbtn nvm" data-navm="${k}" title="메뉴 이름 바꾸기" aria-label="${esc(n)} 메뉴 이름 바꾸기">…</button></div>` : ''}`).join('')}
     <div class="sec sp">내 정보</div>
     <button class="nav sp" data-a="me">${av(S.me)}${esc(me.name)}</button>
-    ${BE.kind === 'sb' ? `<button class="nav sp" data-a="logout">로그아웃</button>` : ''}
+    ${BE.kind === 'sb' ? `<button type="button" class="btn s sp sbout" data-a="logout">로그아웃</button>` : ''}
   </aside>
   <main>
     <header class="top"><button type="button" class="mbtn" data-a="mnav" aria-label="메뉴 열기" aria-expanded="${!!S.mnav}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="tw"><div class="crumb">${esc(st.team_name)} / ${crumb()}</div><h1>${(() => { const ed = (S.view === 'work' || S.view === 'leave') && isManager() ? 'leaf' : isOwner() && NAVDEF[S.view] && !(S.view === 'team' && !isOwner()) ? S.view : ''; return ed ? `<button type="button" class="h1ed" data-h1ed="${ed}" title="눌러서 메뉴 이름 바꾸기">${title()}<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>` : title(); })()}${S.view === 'team' ? (() => { const n = D.members.length, off = D.members.filter(m => m.active === false).length; return `<span class="hcnt">총 ${n}명${off ? ` · 활동 ${n - off}명 · 쉬는 중 ${off}명` : ''}</span>`; })() : ''}</h1></div>
@@ -574,7 +575,7 @@ function render() {
   if (keep) { const e = document.getElementById(keep.id); if (e) { e.value = keep.v; e.focus(); try { e.setSelectionRange(keep.s, keep.e); } catch (_) {} } }
 }
 const crumb = () => ({ my: esc(M(S.me).name), work: `${esc(curSp().name)} / ${esc(yName(curYO()))}`, leave: `${esc(curSp().name)} / ${esc(yName(curYO()))}`, dash: esc(M(S.me).name), team: '설정' })[S.view] || title();
-const title = () => ({ my: esc(navN('my')), inbox: esc(navN('inbox')), dash: esc(navN('dash')), work: esc(curYO().work || '업무'), req: esc(navN('req')), review: esc(navN('review')), leave: esc(curYO().leave || '휴가'), notice: esc(navN('notice')), assets: esc(navN('assets')), imgs: esc(navN('imgs')), team: isOwner() ? esc(navN('team')) : '반복 업무', perf: esc(navN('perf')) })[S.view] || EXT.titles[S.view] || '';
+const title = () => ({ my: esc(navN('my')), inbox: esc(navN('inbox')), dash: esc(navN('dash')), work: esc(curYO().work || '업무'), req: esc(navN('req')), review: esc(navN('review')), leave: esc(curYO().leave || '휴가'), notice: esc(navN('notice')), assets: esc(navN('assets')), team: isOwner() ? esc(navN('team')) : '반복 업무', perf: esc(navN('perf')) })[S.view] || EXT.titles[S.view] || '';
 function banner() {
   if (BE.kind !== 'demo' && S.realRole === 'owner' && S.role !== 'owner') return `<div class="banner w viewas">${ROLE_N[S.role]} 화면으로 보는 중이에요. 화면만 바뀌고 권한과 데이터는 팀장 그대로라, 여기서 바꾼 내용도 팀장으로 저장돼요. <button class="btn s pr" data-vas="owner">팀장 화면으로 돌아가기</button></div>`;
   if (BE.kind !== 'demo') return '';
@@ -970,16 +971,24 @@ VIEWS.req = () => {
 /* ================= 시안 리뷰 ================= */
 VIEWS.review = () => {
   const lastV = t => (t.versions || []).slice(-1)[0];
-  const wait = D.tasks.filter(t => t.stage === 'confirm' && (lastV(t) || {}).result !== 'fix').sort((a, b) => confirmDays(b) - confirmDays(a));
-  const fixing = D.tasks.filter(t => t.stage === 'confirm' && (lastV(t) || {}).result === 'fix');
+  /* v37 (12/23 LUX "시안리뷰에 올려진 이미지도 구분"): 팀공간 탭·내 담당 필터, 업무 첨부 이미지 썸네일(대표 1장 + +N) */
+  const sps = spaces(); if (S.rvSp && S.rvSp !== 'all' && !sps.some(x => x.id === S.rvSp)) S.rvSp = 'all';
+  const rvOk = t => (!S.rvSp || S.rvSp === 'all' || tSp(t) === S.rvSp) && (!S.rvMine || (t.assignees || []).includes(S.me));
+  const wait = D.tasks.filter(t => t.stage === 'confirm' && (lastV(t) || {}).result !== 'fix' && rvOk(t)).sort((a, b) => confirmDays(b) - confirmDays(a));
+  const fixing = D.tasks.filter(t => t.stage === 'confirm' && (lastV(t) || {}).result === 'fix' && rvOk(t));
+  const rvTabs = `<div class="fbar">${sps.length > 1 ? [['all', '전체'], ...sps.map(x => [x.id, x.name])].map(([k, n]) => `<button class="fc" data-rvsp="${esc(k)}" aria-pressed="${(S.rvSp || 'all') === k}">${esc(n)}</button>`).join('') : ''}<button class="fc" data-rvmine="1" aria-pressed="${!!S.rvMine}" style="${sps.length > 1 ? 'margin-left:auto' : ''}">내 담당</button></div>`;
   const can = t => isLeader() || t.confirmer === S.me;
-  return `<div class="banner">컨펌수정 단계 업무의 최신 시안을 모아 보고 바로 통과·수정 요청을 남겨요. 수정 요청은 항목·한 줄 내용과 함께 수정 회차에 쌓여요.</div>
+  const imgTab = imgOn() && S.rvTab !== 'review'; // 기본은 업무 이미지 보기
+  const top = imgOn() ? `<div class="seg rvtabs" role="tablist" aria-label="시안 리뷰 보기"><button role="tab" data-rvtab="imgs" aria-pressed="${imgTab}" aria-selected="${imgTab}">업무 이미지 ${imgRows().length}</button><button role="tab" data-rvtab="review" aria-pressed="${!imgTab}" aria-selected="${!imgTab}">컨펌 기다리는 시안 ${wait.length}</button></div>` : '';
+  if (imgTab) return `${top}${rvTabs}${imgsPanel()}`;
+  return `${top}<div class="banner">컨펌수정 단계 업무의 최신 시안을 모아 보고 바로 통과·수정 요청을 남겨요. 업무에 붙인 이미지는 왼쪽 작은 그림을 누르면 크게 보여요.</div>
+  ${rvTabs}
   <div class="panel"><div class="ph"><h2>컨펌 기다리는 시안</h2><span class="m">${wait.length}건 · 오래 기다린 순</span></div>
-  ${wait.map(t => { const v = lastV(t), c = confirmDays(t); return `<div class="ri" style="box-shadow:none;border:1px solid var(--line)"><div><div class="h">${tag(t.dept)}<b class="click" data-open="${t.id}" style="cursor:pointer">${esc(t.title)}</b>${clip(t)}${c >= 3 ? `<span class="pill bad">${c}일째</span>` : `<span class="pill">${c}일째</span>`}${t.rework ? `<span class="pill">수정 ${t.rework}회</span>` : ''}</div>
+  ${wait.map(t => { const v = lastV(t), c = confirmDays(t); return `<div class="ri" style="box-shadow:none;border:1px solid var(--line)">${rvThumb(t)}<div style="flex:1;min-width:0"><div class="h">${tag(t.dept)}<b class="click" data-open="${t.id}" style="cursor:pointer">${esc(t.title)}</b>${clip(t)}${c >= 3 ? `<span class="pill bad">${c}일째</span>` : `<span class="pill">${c}일째</span>`}${t.rework ? `<span class="pill">수정 ${t.rework}회</span>` : ''}</div>
     <div class="note" style="margin:4px 0">담당 ${(t.assignees || []).map(i => esc(M(i).name)).join(', ') || '미배정'} · 컨펌자 ${t.confirmer ? esc(M(t.confirmer).name) : '미정'}</div>
-    ${v ? `<div>${isUrl(v.u) ? `<a href="${esc(v.u)}" target="_blank" rel="noopener">${ic('link')} v${v.n} 시안 열기</a>` : `<b>v${v.n}</b>`}${v.note ? ` <span class="note">· ${esc(v.note)}</span>` : ''}</div>` : '<span class="note">올린 시안 버전이 없어요. 업무 상세에서 시안 링크를 버전으로 올려 주세요.</span>'}</div>
+    ${v ? `<div>${isUrl(v.u) ? `<a href="${esc(v.u)}" target="_blank" rel="noopener">${ic('link')} v${v.n} 시안 열기</a>` : `<b>v${v.n}</b>`}${v.note ? ` <span class="note">· ${esc(v.note)}</span>` : ''}</div>` : '<span class="note">올린 시안 버전이 없어요. 업무 상세에서 시안 링크를 버전으로 올려 주세요.</span>'}${EXT.rvCard ? EXT.rvCard(t) : ''}</div>
     <div class="a">${can(t) ? `<button class="btn s pr" data-pass="${t.id}|mo">통과 · 후속(MO)</button><button class="btn s so" data-pass="${t.id}|done">통과 · 완료</button><button class="btn s dg" data-fix="${t.id}">수정 요청</button>` : `<span class="note">컨펌자·팀장·파트장이 결정해요</span>`}</div></div>`; }).join('') || '<p class="note">컨펌 기다리는 업무가 없어요.</p>'}</div>
-  <div class="panel"><div class="ph"><h2>수정 중</h2><span class="m">${fixing.length}건</span></div>${fixing.map(t => { const v = lastV(t); return `<div class="srow click" data-open="${t.id}" style="cursor:pointer"><span><b>${esc(t.title)}</b>${clip(t)} <span class="note">수정 ${t.rework || 0}회</span></span><span class="note">${v && v.fb ? '수정 요청: ' + esc(v.fb) : ''}</span></div>`; }).join('') || '<p class="note">없어요.</p>'}<p class="note">담당자가 고친 시안을 새 버전으로 올리면 다시 "컨펌 기다리는 시안"으로 올라와요.</p></div>`;
+  <div class="panel"><div class="ph"><h2>수정 중</h2><span class="m">${fixing.length}건</span></div>${fixing.map(t => { const v = lastV(t); return `<div class="srow click" data-open="${t.id}" style="cursor:pointer"><span class="rvfix">${rvThumb(t, 1)}<b>${esc(t.title)}</b>${clip(t)} <span class="note">수정 ${t.rework || 0}회</span></span><span class="note">${v && v.fb ? '수정 요청: ' + esc(v.fb) : ''}</span></div>`; }).join('') || '<p class="note">없어요.</p>'}<p class="note">담당자가 고친 시안을 새 버전으로 올리면 다시 "컨펌 기다리는 시안"으로 올라와요.</p></div>`;
 };
 
 /* ================= 휴가 · 야근 ================= */
@@ -1397,7 +1406,7 @@ async function imgUpload(taskId, files) {
   if (room <= 0) return toast(`한 업무에는 이미지를 ${IMG_PER_TASK}장까지 붙일 수 있어요. 하나를 지운 뒤 붙여 주세요`);
   if (taskUsed(taskId) >= IMG_TASK_MAX - 50 * 1024) return toast('이 업무의 이미지 합계가 5MB에 닿았어요. 하나를 지운 뒤 붙여 주세요');
   const cut = list.length > room; if (cut) list = list.slice(0, room);
-  if (imgUsed() >= IMG_STOP) { S.modal = { k: 'info', title: '저장 공간이 거의 찼어요', lines: [`이미지 저장 공간 1GB 중 ${fsz(imgUsed())}를 쓰고 있어요. 950MB부터는 새 이미지를 올릴 수 없어요.`, '"첨부 이미지" 화면에서 끝난 업무의 이미지를 내려받아 두고 지워 주세요.'] }; return render(); }
+  if (imgUsed() >= IMG_STOP) { S.modal = { k: 'info', title: '저장 공간이 거의 찼어요', lines: [`이미지 저장 공간 1GB 중 ${fsz(imgUsed())}를 쓰고 있어요. 950MB부터는 새 이미지를 올릴 수 없어요.`, '시안 리뷰의 "업무 이미지"에서 끝난 업무의 이미지를 내려받아 두고 지워 주세요.'] }; return render(); }
   S.imgBusy = { task: taskId, n: list.length, i: 0 }; render();
   const fails = []; let ok = 0, saved = 0;
   for (const f of list) {
@@ -1419,6 +1428,33 @@ function imgDelAsk(rows, after) {
     fn: async () => { const n = await BE.imgDel(rows); if (n) { S.isel = {}; toast(`이미지 ${n}장을 지웠어요`); if (after) after(); } } };
   render();
 }
+/* v37 (12/23 LUX "교체 버튼 넣어줘"): 새 이미지를 줄여서 확인한 뒤 옛 이미지를 지우고 새 이미지를 올려요.
+   권한은 지우기와 같고(올린 사람·업무 만든 사람·파트장 이상) 그 업무를 고칠 수 있어야 해요. 교체한 이미지는 그 업무 이미지 중 맨 뒤로 가요. */
+function imgReplacePick(id) {
+  const x = imgRows().find(r => r.id === id); if (!x) return;
+  const t = imgTask(x); if (!t) return toast('지운 업무의 이미지는 바꿀 수 없어요. 지우기만 할 수 있어요');
+  if (!canImgDel(x) || !canEdit(t)) return toast('이미지를 올린 사람이나 파트장 이상만 바꿀 수 있어요');
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp,image/gif';
+  inp.onchange = () => { const f = inp.files && inp.files[0]; if (f) imgReplace(x, f); }; inp.click();
+}
+async function imgReplace(x, file) {
+  const t = imgTask(x); if (!t) return;
+  if (S.imgBusy) return toast('이미지를 올리는 중이에요. 끝나면 다시 해 주세요');
+  if (!IMG_TYPES.test(file.type)) return toast('PNG·JPG·WEBP·GIF 이미지만 올릴 수 있어요');
+  const wasModal = S.modal && S.modal.k === 'img';
+  S.imgBusy = { task: t.id, n: 1, i: 1 }; render();
+  try {
+    const left = IMG_TASK_MAX - (taskUsed(t.id) - x.size), p = await prepImg(file, Math.min(IMG_MAX, left));
+    const after = imgUsed() - x.size - (x.thumb_size || 0) + p.main.size + (p.thumb ? p.thumb.size : 0);
+    if (after > IMG_STOP) throw new Error('저장 공간이 950MB를 넘게 돼서 바꿀 수 없어요');
+    const n = await BE.imgDel([x]); if (!n) throw new Error('옛 이미지를 지우지 못해서 바꾸지 않았어요');
+    const id = uuid4(), row = { id, task_id: t.id, path: `${id}.${IMG_EXT[p.type] || 'webp'}`, thumb_path: p.thumb ? `${id}_t.webp` : null, name: String(file.name || '이미지').slice(0, 120), mime: p.type, size: p.main.size, thumb_size: p.thumb ? p.thumb.size : 0, width: p.w, height: p.h };
+    try { await BE.imgAdd(row, p.main, p.thumb); }
+    catch (err) { S.imgBusy = null; S.modal = { k: 'info', title: '새 이미지를 올리지 못했어요', lines: ['옛 이미지는 지워졌어요. 업무 상세의 "이미지 첨부"로 다시 붙여 주세요.', String(err && err.message || '')] }; return render(); }
+    S.imgBusy = null; if (wasModal) S.modal = { k: 'img', id, list: taskImgs(t.id).map(y => y.id) };
+    render(); toast('이미지를 바꿨어요');
+  } catch (err) { S.imgBusy = null; render(); toast(String(err && err.message || '바꾸지 못했어요')); }
+}
 async function imgDown(x) {
   try {
     let u = '';
@@ -1437,7 +1473,7 @@ function drawerImgs(t, ed) {
   return `<div class="h3">첨부 이미지 <span class="m">${l.length}/${IMG_PER_TASK}장 · 합계 ${l.length ? fsz(tu) : '0MB'} / 5MB · 장당 3MB까지, 올리면 자동으로 줄여요${ed && !full ? ' · 끌어 놓기·붙여넣기(Ctrl+V)도 돼요' : ''}</span></div>
   ${near ? `<p class="note wtxt">이미지 저장 공간이 ${fsz(imgUsed())} 찼어요. 950MB부터는 새 이미지를 올릴 수 없어요.</p>` : ''}
   <div class="imgs"${ed ? ` data-imgdrop="${t.id}"` : ''}>
-    ${l.map(x => `<div class="imt"><button type="button" class="imth" data-iview="${x.id}" aria-label="${esc(x.name || '첨부 이미지')} 크게 보기">${imgBox(x)}</button>${canImgDel(x) ? `<button type="button" class="x" data-idel="${x.id}" aria-label="이미지 지우기">${ic('x')}</button>` : ''}</div>`).join('')}
+    ${l.map(x => `<div class="imt"><button type="button" class="imth" data-iview="${x.id}" aria-label="${esc(x.name || '첨부 이미지')} 크게 보기">${imgBox(x)}</button>${canImgDel(x) ? `${ed ? `<button type="button" class="irep" data-irep="${x.id}" title="교체" aria-label="이미지 교체">${ic('repeat')}<span>교체</span></button>` : ''}<button type="button" class="x" data-idel="${x.id}" aria-label="이미지 지우기">${ic('x')}</button>` : ''}</div>`).join('')}
     ${ed && !full ? `<label class="imadd${busy ? ' busy' : ''}">${busy ? `<span>올리는 중 ${S.imgBusy.i}/${S.imgBusy.n}</span>` : `${ic('plus')}<span>${l.length ? '추가' : '이미지 첨부'}</span>`}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-imgfile="${t.id}" ${busy ? 'disabled' : ''} hidden></label>` : ''}
     ${!l.length && !ed ? '<p class="note">붙인 이미지가 없어요.</p>' : ''}${ed && full && l.length ? `<p class="note">${l.length >= IMG_PER_TASK ? '3장을 모두 붙였어요.' : '합계 5MB를 다 썼어요.'} 바꾸려면 하나를 지운 뒤 붙여 주세요.</p>` : ''}
   </div>`;
@@ -1451,7 +1487,7 @@ function imgModal(m) {
     <div class="srow" style="margin:0 0 10px"><div style="min-width:0"><b class="imtt">${esc(imgTitle(x))}</b><div class="note">${t ? `담당 ${esc((t.assignees || []).map(a => M(a).name).join(', ') || '미지정')} · ` : '지운 업무 · '}${esc(M(x.created_by).name)} 올림 · ${ymd(x.created_at)} · ${fsz(x.size)}${x.width ? ` · ${x.width}×${x.height}` : ''}</div></div><button class="x" data-a="mclose" aria-label="닫기">${ic('x')}</button></div>
     <div class="imbig">${u ? `<img src="${esc(u)}" alt="${esc(x.name || '첨부 이미지')}">` : `<span class="imph${imiss(x.path) ? ' miss' : ''}">${imiss(x.path) ? '파일을 찾지 못했어요' : '불러오는 중이에요'}</span>`}
       ${prev ? `<button class="imnav l" data-iview="${prev}" aria-label="이전 이미지">‹</button>` : ''}${next ? `<button class="imnav r" data-iview="${next}" aria-label="다음 이미지">›</button>` : ''}</div>
-    <div class="mact">${list.length > 1 ? `<span class="note" style="margin-right:auto">${i + 1} / ${list.length}</span>` : ''}${t && S.open !== t.id ? `<button class="btn" data-iopen="${t.id}">업무 열기</button>` : ''}<button class="btn" data-idl="${x.id}">내려받기</button>${canImgDel(x) ? `<button class="btn dg" data-idel="${x.id}">지우기</button>` : ''}</div>
+    <div class="mact">${list.length > 1 ? `<span class="note" style="margin-right:auto">${i + 1} / ${list.length}</span>` : ''}${t && S.open !== t.id ? `<button class="btn" data-iopen="${t.id}">업무 열기</button>` : ''}<button class="btn" data-idl="${x.id}">내려받기</button>${canImgDel(x) && t && canEdit(t) ? `<button class="btn" data-irep="${x.id}">교체</button>` : ''}${canImgDel(x) ? `<button class="btn dg" data-idel="${x.id}">지우기</button>` : ''}</div>
   </div></div>`;
 }
 
@@ -1461,8 +1497,10 @@ function imgFiltered() {
   let l = imgRows().filter(x => {
     const t = imgTask(x);
     if (f === 'mine' && x.created_by !== S.me) return false;
-    if (f === 'my' && !(t && (t.assignees || []).includes(S.me))) return false;
+    if (S.rvSp && S.rvSp !== 'all' && !(t && tSp(t) === S.rvSp)) return false;
+    if (S.rvMine && !(t && (t.assignees || []).includes(S.me))) return false;
     if (f === 'done' && !(t && t.stage === 'done')) return false;
+    if (S.ist && !(t && t.stage === S.ist)) return false;
     if (f === 'gone' && t) return false;
     if (who && !(t && (t.assignees || []).includes(who))) return false;
     if (yr && String(x.created_at).slice(0, 4) !== yr) return false;
@@ -1480,47 +1518,57 @@ function imgUsage() {
     <div class="imbar" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="저장 공간 사용량"><i style="width:${pct}%"></i><s style="left:90%"></s><s style="left:95%"></s></div>
     <p class="note">${used >= IMG_STOP ? '950MB를 넘어 새 이미지를 올릴 수 없어요. 끝난 업무의 이미지를 내려받아 두고 지워 주세요.' : used >= IMG_WARN ? `90%를 넘었어요. 950MB부터는 새 이미지를 올릴 수 없어요. 남은 공간 ${fsz(left)}.` : `남은 공간 ${fsz(left)}, ${n ? `지금 평균(장당 ${fsz(avg)})으로` : '장당 0.5MB로 치면'} 약 ${Math.floor(left / avg).toLocaleString()}장 더 올릴 수 있어요. 업무마다 5MB를 꽉 채우면 약 190개 업무 분량이에요.`}</p></div>`;
 }
-VIEWS.imgs = () => {
+/* v37 (12/23 LUX "첨부이미지는 메뉴 없애고 시안리뷰에 첨부이미지를 넣어줘"): 시안 리뷰 > 첨부 이미지 탭 */
+const imgsPanel = () => {
   if (!imgOn()) return '<div class="empty">이미지 저장소가 아직 준비되지 않았어요.</div>';
-  const all = imgFiltered(), lim = S.imgN || 60, l = all.slice(0, lim), sel = S.isel || {}, nsel = Object.keys(sel).filter(k => sel[k] && imgRows().some(r => r.id === k)).length;
-  const years = uniq(imgRows().map(x => String(x.created_at).slice(0, 4))).sort().reverse(), ids = all.map(x => x.id);
+  /* 업무별로 묶어 보여요 (12/23 LUX "시안 컨펌 하지 않아도 해당 업무 이미지 확인") */
+  const all = imgFiltered(), groups = [], gi = {};
+  all.forEach(x => { const k = x.task_id || 'gone:' + (x.task_title || x.id); if (!gi[k]) { gi[k] = { k, t: imgTask(x), title: imgTitle(x), l: [] }; groups.push(gi[k]); } gi[k].l.push(x); });
+  const lim = S.imgN || 30, gl = groups.slice(0, lim), sel = S.isel || {}, nsel = Object.keys(sel).filter(k => sel[k] && imgRows().some(r => r.id === k)).length;
+  const years = uniq(imgRows().map(x => String(x.created_at).slice(0, 4))).sort().reverse();
   return `${imgUsage()}
-  <div class="fbar">${[['all', '전체'], ['mine', '내가 올린'], ['my', '내 업무'], ['done', '완료된 업무'], ['gone', '지운 업무']].map(([k, n]) => `<button class="fc" data-ifl="${k}" aria-pressed="${(S.ifl || 'all') === k}">${n}</button>`).join('')}
+  <div class="fbar">${[['all', '전체'], ['mine', '내가 올린'], ['gone', '지운 업무']].map(([k, n]) => `<button class="fc" data-ifl="${k}" aria-pressed="${(S.ifl || 'all') === k}">${n}</button>`).join('')}
     <span class="imtools"><label class="search imq">${ic('search')}<input id="imq" placeholder="업무명 검색" value="${esc(S.imq || '')}" aria-label="업무명 검색"></label>
+    <select class="f" id="ist" aria-label="진행 단계"><option value="">단계 전체</option>${STAGES.map(([k, n]) => `<option value="${k}"${S.ist === k ? ' selected' : ''}>${n}</option>`).join('')}</select>
     <select class="f" id="iwho" aria-label="담당자"><option value="">담당자 전체</option>${people().map(p => `<option value="${esc(p.user_id)}"${p.user_id === S.iwho ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
     <select class="f" id="iyr" aria-label="올린 연도"><option value="">연도 전체</option>${years.map(y => `<option${y === S.iyr ? ' selected' : ''}>${y}</option>`).join('')}</select>
     <select class="f" id="isort" aria-label="정렬">${opts([['new', '최근 올린 순'], ['old', '오래된 순'], ['big', '용량 큰 순']], S.isort || 'new')}</select></span></div>
-  <div class="srow imsel"><span class="note">${all.length.toLocaleString()}장${all.length ? ` · ${fsz(all.reduce((s, x) => s + x.size + (x.thumb_size || 0), 0))}` : ''}</span><span>${all.some(canImgDel) ? `<button class="btn s gh" data-isall="1">${nsel ? '선택 풀기' : '보이는 것 모두 선택'}</button>` : ''}${nsel ? `<button class="btn s dg" data-idelsel="1">선택한 ${nsel}장 지우기</button>` : ''}</span></div>
-  <div class="igrid">${l.map(x => { const t = imgTask(x), can = canImgDel(x); return `<div class="icard${sel[x.id] ? ' on' : ''}">
-    <button type="button" class="ithumb" data-iview="${x.id}" data-ilist="1" aria-label="${esc(imgTitle(x))} 이미지 크게 보기">${imgBox(x)}</button>
-    ${can ? `<label class="ick" title="선택"><input type="checkbox" data-isel="${x.id}"${sel[x.id] ? ' checked' : ''} aria-label="이 이미지 선택"></label>` : ''}
-    <div class="iinfo">${t ? `<button type="button" class="ittl" data-iopen="${t.id}" title="업무 열기">${esc(t.title)}</button>` : `<span class="ittl gone">${esc(imgTitle(x))} <span class="pill">지운 업무</span></span>`}
-      <div class="iwho">${t && (t.assignees || []).length ? (t.assignees || []).slice(0, 3).map(a => pchip(a)).join('') + ((t.assignees || []).length > 3 ? `<span class="note">+${t.assignees.length - 3}</span>` : '') : '<span class="note">담당 미지정</span>'}</div>
-      <div class="note">${ymd(x.created_at)} · ${esc(M(x.created_by).name)} · ${fsz(x.size)}</div></div>
-    ${can ? `<button type="button" class="x" data-idel="${x.id}" aria-label="이미지 지우기">${ic('x')}</button>` : ''}</div>`; }).join('') || `<div class="empty">${imgRows().length ? '조건에 맞는 이미지가 없어요.' : '아직 붙인 이미지가 없어요. 업무 상세에서 "이미지 추가"로 붙여 보세요.'}</div>`}</div>
-  ${all.length > lim ? `<div class="mact" style="justify-content:center"><button class="btn" data-imore="1">더 보기 (${(all.length - lim).toLocaleString()}장 남음)</button></div>` : ''}
+  <div class="srow imsel"><span class="note">업무 ${groups.length.toLocaleString()}개 · 이미지 ${all.length.toLocaleString()}장${all.length ? ` · ${fsz(all.reduce((s, x) => s + x.size + (x.thumb_size || 0), 0))}` : ''}</span><span>${all.some(canImgDel) ? `<button class="btn s gh" data-isall="1">${nsel ? '선택 풀기' : '보이는 것 모두 선택'}</button>` : ''}${nsel ? `<button class="btn s dg" data-idelsel="1">선택한 ${nsel}장 지우기</button>` : ''}</span></div>
+  <div class="tgrid">${gl.map(g => { const t = g.t, last = g.l.reduce((m, x) => String(x.created_at) > m ? String(x.created_at) : m, ''); return `<div class="tcard">
+    <div class="tch">${t ? `${tag(t.dept)}<button type="button" class="ittl" data-iopen="${t.id}" title="업무 열기">${esc(t.title)}</button>${stChip(t.stage)}` : `<span class="ittl gone">${esc(g.title)}</span><span class="pill">지운 업무</span>`}</div>
+    <div class="iwho">${t && (t.assignees || []).length ? (t.assignees || []).slice(0, 3).map(a => pchip(a)).join('') + ((t.assignees || []).length > 3 ? `<span class="note">+${t.assignees.length - 3}</span>` : '') : '<span class="note">담당 미지정</span>'}<span class="note" style="margin-left:auto">${ymd(last)} 올림 · ${g.l.length}장</span></div>
+    <div class="tthumbs">${g.l.map(x => { const can = canImgDel(x); return `<div class="imt${sel[x.id] ? ' on' : ''}"><button type="button" class="imth" data-iview="${x.id}" aria-label="${esc(x.name || '첨부 이미지')} 크게 보기" title="${esc(M(x.created_by).name)} · ${ymd(x.created_at)} · ${fsz(x.size)}">${imgBox(x)}</button>${can ? `<label class="ick" title="선택"><input type="checkbox" data-isel="${x.id}"${sel[x.id] ? ' checked' : ''} aria-label="이 이미지 선택"></label>${t && canEdit(t) ? `<button type="button" class="irep" data-irep="${x.id}" title="교체" aria-label="이미지 교체">${ic('repeat')}<span>교체</span></button>` : ''}<button type="button" class="x" data-idel="${x.id}" aria-label="이미지 지우기">${ic('x')}</button>` : ''}</div>`; }).join('')}</div>
+    ${t && EXT.rvCard ? EXT.rvCard(t) : ''}
+  </div>`; }).join('') || `<div class="empty">${imgRows().length ? '조건에 맞는 이미지가 없어요.' : '아직 붙인 이미지가 없어요. 업무 상세의 "이미지 첨부"로 붙이면 여기에 모여요.'}</div>`}</div>
+  ${groups.length > lim ? `<div class="mact" style="justify-content:center"><button class="btn" data-imore="1">더 보기 (업무 ${(groups.length - lim).toLocaleString()}개 남음)</button></div>` : ''}
   <details class="panel imhelp"><summary><b>저장 공간이 1GB를 넘으면 어떻게 하나요?</b></summary><ol class="note">
     <li>올릴 때 자동으로 줄여서 공간을 아껴요. 업무 하나에 3장, 합계 5MB까지라 한 업무가 공간을 많이 차지하지 않아요.</li>
     <li>900MB(90%)를 넘으면 관리자 화면 위쪽에 경고가 떠요. 950MB부터는 새 이미지를 올릴 수 없어요.</li>
-    <li>"완료된 업무"나 "용량 큰 순"으로 모아 보고, 필요한 것은 내려받아 둔 뒤 지우면 바로 공간이 비워져요.</li>
+    <li>단계를 "완료"로 고르거나 "용량 큰 순"으로 모아 보고, 필요한 것은 내려받아 둔 뒤 지우면 바로 공간이 비워져요.</li>
     <li>그래도 모자라면 수파베이스 유료 플랜(Pro, 월 25달러, 저장 100GB)으로 올리거나, 오래된 시안은 드라이브에 두고 업무의 "파일·링크"로 연결해요.</li></ol></details>`;
 };
+function rvThumb(t, sm) {
+  if (!imgOn()) return ''; const l = taskImgs(t.id); if (!l.length) return '';
+  return `<button type="button" class="rvth${sm ? ' sm' : ''}" data-iview="${l[0].id}" aria-label="${esc(t.title)} 시안 이미지 ${l.length}장 크게 보기">${imgBox(l[0])}${l.length > 1 ? `<span class="rvn">+${l.length - 1}</span>` : ''}</button>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-rvsp],[data-rvmine],[data-rvtab]'); if (!b) return; if (b.dataset.rvtab) { S.rvTab = b.dataset.rvtab; S.imgN = 60; if (b.dataset.go) return; } else if (b.dataset.rvsp) { S.rvSp = b.dataset.rvsp; S.imgN = 60; } else { S.rvMine = !S.rvMine; S.imgN = 60; } render(); });
 function imgBanner() {
-  if (!imgOn() || !isOwner() || S.view === 'imgs' || imgUsed() < IMG_WARN) return '';
-  return `<div class="banner w">이미지 저장 공간이 ${fsz(imgUsed())} 찼어요 (1GB 중). ${imgUsed() >= IMG_STOP ? '지금은 새 이미지를 올릴 수 없어요.' : '950MB부터는 새 이미지를 올릴 수 없어요.'} <button class="btn s pr" data-go="imgs">첨부 이미지 정리하기</button></div>`;
+  if (!imgOn() || !isOwner() || (S.view === 'review' && S.rvTab !== 'review') || imgUsed() < IMG_WARN) return '';
+  return `<div class="banner w">이미지 저장 공간이 ${fsz(imgUsed())} 찼어요 (1GB 중). ${imgUsed() >= IMG_STOP ? '지금은 새 이미지를 올릴 수 없어요.' : '950MB부터는 새 이미지를 올릴 수 없어요.'} <button class="btn s pr" data-go="review" data-rvtab="imgs">첨부 이미지 정리하기</button></div>`;
 }
 
 /* 이미지 칸 동작 (기존 클릭 처리와 따로) */
 document.addEventListener('click', e => {
-  const el = e.target.closest && e.target.closest('[data-iview],[data-idel],[data-iopen],[data-idl],[data-ifl],[data-imore],[data-isall],[data-idelsel]'); if (!el) return;
+  const el = e.target.closest && e.target.closest('[data-irep],[data-iview],[data-idel],[data-iopen],[data-idl],[data-ifl],[data-imore],[data-isall],[data-idelsel]'); if (!el) return;
   const d = el.dataset, row = id => imgRows().find(r => r.id === id);
+  if (d.irep) return imgReplacePick(d.irep);
   if (d.iview) { const list = d.ilist ? imgFiltered().map(x => x.id) : S.modal && S.modal.k === 'img' ? S.modal.list : (() => { const x = row(d.iview); return x ? taskImgs(x.task_id).map(y => y.id) : [d.iview]; })(); S.modal = { k: 'img', id: d.iview, list }; return render(); }
   if (d.idel) { const x = row(d.idel); if (!x) return; const m = S.modal && S.modal.k === 'img' ? S.modal : null; return imgDelAsk([x], () => { if (m) { const rest = (m.list || []).filter(i => i !== x.id && row(i)); if (rest.length) { S.modal = { k: 'img', id: rest[Math.min((m.list || []).indexOf(x.id), rest.length - 1)] || rest[0], list: rest }; render(); } } }); }
   if (d.iopen) { S.modal = null; S.open = d.iopen; return render(); }
   if (d.idl) { const x = row(d.idl); if (x) imgDown(x); return; }
   if (d.ifl) { S.ifl = d.ifl; S.imgN = 60; return render(); }
-  if (d.imore) { S.imgN = (S.imgN || 60) + 60; return render(); }
-  if (d.isall) { const sel = S.isel || {}; const on = Object.values(sel).some(Boolean); S.isel = on ? {} : Object.fromEntries(imgFiltered().slice(0, S.imgN || 60).filter(canImgDel).map(x => [x.id, true])); return render(); }
+  if (d.imore) { S.imgN = (S.imgN || 30) + 30; return render(); }
+  if (d.isall) { const sel = S.isel || {}; const on = Object.values(sel).some(Boolean); S.isel = on ? {} : Object.fromEntries(imgFiltered().filter(canImgDel).map(x => [x.id, true])); return render(); }
   if (d.idelsel) return imgDelAsk(imgRows().filter(x => (S.isel || {})[x.id]));
 });
 document.addEventListener('change', e => {
@@ -1530,6 +1578,7 @@ document.addEventListener('change', e => {
   if (el.id === 'iwho') { S.iwho = el.value; S.imgN = 60; return render(); }
   if (el.id === 'iyr') { S.iyr = el.value; S.imgN = 60; return render(); }
   if (el.id === 'isort') { S.isort = el.value; return render(); }
+  if (el.id === 'ist') { S.ist = el.value; S.imgN = 30; return render(); }
 });
 document.addEventListener('input', e => { if (e.target && e.target.id === 'imq') { S.imq = e.target.value; S.imgN = 60; clearTimeout(S.imqT); S.imqT = setTimeout(render, 200); } });
 document.addEventListener('dragover', e => { const z = e.target.closest && e.target.closest('[data-imgdrop]'); if (!z || !e.dataTransfer || ![...(e.dataTransfer.types || [])].includes('Files')) return; e.preventDefault(); z.classList.add('over'); });
