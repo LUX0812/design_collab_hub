@@ -1072,3 +1072,33 @@ tr.tsel-on td{background:var(--p1)}
 .clip{margin-left:5px;gap:0;vertical-align:-3px}.clip .pico{width:18px;height:18px;display:block}
 /* v51 (12/23 LUX): 팀 채팅이 펼쳐져 있으면 화살표 아래, 접히면 오른쪽 (팀공간·연도 폴더와 같게) */
 .ctog .car{transition:transform .15s}.ctog .car.o{transform:rotate(90deg)}
+/* v53 주·부 담당 동그라미 (아바타보다 작게) */
+.wmain{min-width:16px;width:16px;height:16px;padding:0;border-radius:50%;font-size:9.5px;line-height:1;border:0}
+.wmain.sub{background:var(--line2);color:var(--sub)}
+button.wmain.sub{cursor:pointer}button.wmain.sub:hover{background:var(--p1);color:var(--p7)}
+/* v53 시안 버전: 한 줄 텍스트 + 복사 */
+.ver.vline{grid-template-columns:30px minmax(0,1fr) auto;align-items:center;padding:7px 0}
+.vline .vtxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t1)}
+.vline a.vtxt{color:var(--p7);text-decoration:none}.vline a.vtxt:hover{text-decoration:underline}
+.vcopy{width:28px;height:28px;border:0;border-radius:8px;background:none;color:var(--sub);display:grid;place-items:center;padding:0;cursor:pointer}
+.vcopy:hover{background:var(--line2);color:var(--p7)}.vcopy .i{width:16px;height:16px}
+/* v53 선택 지우기: 눈에 띄게 (연한 빨강 바탕 + 진한 빨강 글자) */
+.btn.tdel{background:#FDE8E8;color:#C62828;border:1px solid #F5B5B5;font-weight:700;gap:5px}
+.btn.tdel:hover{background:#FAD4D4}.btn.tdel .i{width:15px;height:15px}
+.btn.tdel:disabled{background:var(--line2);color:var(--faint);border-color:var(--line)}
+/* v55 놀금 회차 더 만들기 */
+.ngadd1{display:flex;align-items:center;gap:6px;width:100%;margin-top:6px;padding:9px 12px;border:1.5px dashed var(--inp);border-radius:10px;background:none;color:var(--p7);font:inherit;font-weight:600;cursor:pointer;text-align:left}
+.ngadd1:hover{background:var(--p1);border-color:var(--p5)}.ngadd1 .i{width:15px;height:15px}.ngadd1 .note{font-weight:400;margin-left:4px}
+.ngr .x{margin-left:auto}
+.ngbulk{margin:10px 0 0}.ngbulk>summary{cursor:pointer;color:var(--sub);font-size:13px}.ngbulk[open]>summary{margin-bottom:6px}
+/* v55 놀금 회차: 두 회차를 한 줄로, 줄마다 지우기 */
+.ngr.ngpair{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ngc1{display:inline-flex;align-items:center;gap:6px;flex:1 1 220px;min-width:0}.ngc1 .f{max-width:150px}
+.ngc1.hol .f{border-color:var(--badb)}
+.ngpdel{margin-left:auto;color:var(--bad);gap:3px}.ngpdel .i{width:13px;height:13px}
+/* 다가오는 팀 휴가 (12/23 LUX "날짜 정렬 맞춰줘"): 날짜 칸 고정 폭 → 이름 → 종류, 세로줄 맞춤 */
+.srow.uplv{display:grid;grid-template-columns:150px minmax(0,1fr) auto;align-items:center;gap:10px;justify-content:stretch}
+.uplv .uld{font-variant-numeric:tabular-nums;color:var(--t2);font-size:13px;white-space:nowrap;text-align:left}
+.uplv .ulw{min-width:0;display:flex}
+/* v55 새 업무: 업무 성격 필수 표시 */
+.l .req{color:var(--bad);font-weight:700;margin-left:2px}

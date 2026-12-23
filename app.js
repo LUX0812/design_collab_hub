@@ -47,10 +47,10 @@ const USED = l => l.status === 'ok' || l.status === 'cancel_wait';
 const KR_HOL = {'2025-01-01':'신정','2025-01-27':'임시공휴일','2025-01-28':'설날','2025-01-29':'설날','2025-01-30':'설날','2025-03-01':'3·1절','2025-03-03':'대체공휴일(3·1절)','2025-05-05':'어린이날·부처님오신날','2025-05-06':'대체공휴일(부처님오신날)','2025-06-03':'대통령선거','2025-06-06':'현충일','2025-08-15':'광복절','2025-10-03':'개천절','2025-10-05':'추석','2025-10-06':'추석','2025-10-07':'추석','2025-10-08':'대체공휴일(추석)','2025-10-09':'한글날','2025-12-25':'성탄절','2026-01-01':'신정','2026-02-16':'설날','2026-02-17':'설날','2026-02-18':'설날','2026-03-01':'3·1절','2026-03-02':'대체공휴일(3·1절)','2026-05-05':'어린이날','2026-05-24':'부처님오신날','2026-05-25':'대체공휴일(부처님오신날)','2026-06-03':'지방선거','2026-06-06':'현충일','2026-07-17':'제헌절','2026-08-15':'광복절','2026-08-17':'대체공휴일(광복절)','2026-09-24':'추석','2026-09-25':'추석','2026-09-26':'추석','2026-10-03':'개천절','2026-10-05':'대체공휴일(개천절)','2026-10-09':'한글날','2026-12-25':'성탄절',
  '2027-01-01':'신정','2027-02-06':'설날','2027-02-07':'설날','2027-02-08':'설날','2027-02-09':'대체공휴일(설날)','2027-03-01':'3·1절','2027-05-01':'노동절','2027-05-03':'대체공휴일(노동절)','2027-05-05':'어린이날','2027-05-13':'부처님오신날','2027-06-06':'현충일','2027-07-17':'제헌절','2027-07-19':'대체공휴일(제헌절)','2027-08-15':'광복절','2027-08-16':'대체공휴일(광복절)','2027-09-14':'추석','2027-09-15':'추석','2027-09-16':'추석','2027-10-03':'개천절','2027-10-04':'대체공휴일(개천절)','2027-10-09':'한글날','2027-10-11':'대체공휴일(한글날)','2027-12-25':'성탄절','2027-12-27':'대체공휴일(성탄절)'};
 const DEPTC = {'고교':'hs','단추':'dc','수학':'ma','영어':'en','초등':'el','초중학':'el','입시':'ip','이솦':'ip'};
-const PCMO = [['pc','PC시안'],['mo','모바일 시안·배너']];
+const PCMO = [['pc','PC시안'],['mo','모바일·배너']]; // v55 (12/23 LUX "PC시안 / 모바일·배너")
 const KINDS = {'이벤트':PCMO, '강좌':PCMO, '교재':[], '팝업공지':[], '배너':[], '알림방':[], 'UI개선':PCMO, 'UI신규':PCMO, '기타':[]};
 const FIXITEMS = ['오타 수정','문구·일정 수정','이미지·소재 교체','내용·혜택 변경','컨셉·키비주얼 변경','영역·배치 변경','기타'];
-const isPC = x => x.k === 'pc' || x.t === 'PC시안', isMO = x => x.k === 'mo' || x.t === 'MO배너 후속작업' || x.t === '모바일 시안·배너';
+const isPC = x => x.k === 'pc' || x.t === 'PC시안', isMO = x => x.k === 'mo' || x.t === 'MO배너 후속작업' || x.t === '모바일 시안·배너' || x.t === '모바일·배너';
 const ACATS = ['브랜드 가이드','로고·심볼','폰트','템플릿','아이콘·일러스트','사진·이미지','기타'];
 const COLORS = ['#7C5CFA','#3E63DD','#0A6FA8','#12A594','#46A758','#9AB821','#F59E0B','#E86A33','#E5485B','#D6409F','#B84CC8','#5E5A78'];
 
@@ -199,7 +199,10 @@ function dateChip(t, long) {
   if (d === 1) return `<span class="dt warn">${ic('cal')}내일</span>`;
   return `<span class="dt">${ic('cal')}${long ? fmtW(t.due) : fmt(t.due)}</span>`;
 }
-const subProg = t => { const s = t.subtasks || []; if (!s.length) return ''; const d = s.filter(x => x.done).length; return `<div class="prog"><span class="b"><i style="width:${Math.round(d / s.length * 100)}%"></i></span>하위 ${d}/${s.length}</div>`; };
+/* v55 (12/23 LUX "하위 업무 앞에 업무성격명"): UI개선·UI신규는 "UI"로 줄여요 */
+const kShort = k => !k ? '' : /^UI/.test(k) ? 'UI' : k;
+const subLab = t => `${kShort(t.kind) ? kShort(t.kind) + ' ' : ''}하위 업무`;
+const subProg = t => { const s = t.subtasks || []; if (!s.length) return ''; const d = s.filter(x => x.done).length; return `<div class="prog"><span class="b"><i style="width:${Math.round(d / s.length * 100)}%"></i></span>${esc(subLab(t))} ${d}/${s.length}</div>`; };
 const opts = (list, v) => list.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(n)}</option>`).join('');
 const pOpts = (v, none = '없음') => `<option value="">${none}</option>` + people().map(p => `<option value="${esc(p.user_id)}"${p.user_id === v ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
 const dOpts = v => { const r = dRes(v), cur = r ? r.v : null, o = (val, label) => `<option value="${esc(val === cur && v !== cur ? v : val)}"${val === cur ? ' selected' : ''}>${esc(label)}</option>`;
@@ -413,7 +416,7 @@ const linkName = u => /figma\.com/i.test(u) ? '피그마' : /drive\.google|docs\
 async function createTask(f) {
   const subs = kindSubs(f.kind).map(([k, x]) => ({ id: uid(), k, t: x, done: false, who: f.assignees[0] || null, due: k === 'pc' ? (f.due || null) : null }));
   const row = { title: f.title, dept: f.dept || null, stage: 'todo', pri: f.pri, assignees: f.assignees, start_date: f.start_date || null, due: f.due || null,
-    confirmer: f.confirmer || null, links: (f.link || '').trim() ? [{ l: linkName(f.link.trim()), u: f.link.trim() }] : [], subtasks: subs, kind: f.kind || null, has_plan: !!f.has_plan, memo: null,
+    confirmer: f.confirmer || null, links: (f.link || '').trim() ? [{ l: linkName(f.link.trim()), u: f.link.trim() }] : [], subtasks: subs, kind: f.kind || null, has_plan: !!f.has_plan, memo: f.memo || null,
     request_id: f.request_id || null, ...(f.year_tag ? { year_tag: f.year_tag } : {}), created_by: S.me, stage_at: today(), rework: 0, fixes: [], versions: [], block: null, ...(spId() !== firstSp() ? { space: spId() } : {}) };
   const r = await BE.ins('tasks', row);
   if (r) logTask(r.id, {}, {}, '업무를 만들었어요');
@@ -701,7 +704,7 @@ function myView() {
   <div class="grid gside"><div>${myTop()}
   ${S.myF ? `<div class="myfbar"><span>${S.myF === 'soon' ? '마감 임박(3일 안)과 오늘 마감' : '지연·이슈'} 업무만 보고 있어요</span><button type="button" class="btn s gh" data-myf="">전체 보기</button></div>` : ''}${Object.entries(g).map(([k, l]) => l.length ? `<div class="grp ${col[k] || ''}">${k} <span>${l.length}</span></div>${l.sort((a, b) => PR[a.pri] - PR[b.pri] || String(a.due).localeCompare(String(b.due))).map(taskRow).join('')}` : '').join('') || (S.myF ? '<div class="empty">해당하는 업무가 없어요.</div>' : '<div class="empty">맡은 업무가 없어요. 위의 "새 업무"로 등록해 보세요.</div>')}</div>
   <div class="grid">
-    <div class="panel"><div class="ph"><h2>다가오는 팀 휴가</h2><span class="m">2주</span></div>${up.slice(0, 6).map(l => `<div class="srow">${pchip(l.user_id)}<span class="note">${l.from_date === l.to_date ? fmtW(l.from_date) : fmtW(l.from_date) + ' ~ ' + fmtW(l.to_date)}</span><span class="tag lv-${l.type}">${LTx(l.type).n}</span></div>`).join('') || '<p class="note">2주 안에 잡힌 휴가가 없어요.</p>'}</div>
+    <div class="panel"><div class="ph"><h2>다가오는 팀 휴가</h2><span class="m">2주</span></div>${up.slice().sort((x, y) => String(x.from_date).localeCompare(String(y.from_date)) || String(x.to_date).localeCompare(String(y.to_date))).slice(0, 6).map(l => `<div class="srow uplv"><span class="uld">${fmtW(l.from_date)}${l.from_date === l.to_date ? '' : ` ~ ${fmtW(l.to_date)}`}</span><span class="ulw">${pchip(l.user_id)}</span><span class="tag lv-${l.type}">${LTx(l.type).n}</span></div>`).join('') || '<p class="note">2주 안에 잡힌 휴가가 없어요.</p>'}</div>
     ${waiting.length ? `<div class="panel cwait"><div class="ph"><h2>컨펌 기다리는 내 업무</h2></div><div class="v">${waiting.length}건 <small>· ${wmax > 0 ? `가장 오래 ${wmax}일째` : '오늘 요청'}</small></div><button class="btn so s" style="margin-top:10px" data-a="nudge">컨펌자에게 알리기</button></div>` : ''}
   </div></div>`;
 };
@@ -896,18 +899,18 @@ function listView() {
   const cg = `<colgroup><col>${cols.map(k => `<col style="width:${LCOLS[k][1]}px">`).join('')}</colgroup>`;
   const lmw = 240 + cols.reduce((a, k) => a + LCOLS[k][1], 0); // 좁은 화면: 업무명이 찌그러지지 않게 표 최소 폭, 머리줄과 표는 가로 스크롤을 같이 움직여요
   const withSub = l.filter(t => (t.subtasks || []).length), anyOpen = withSub.some(t => (S.lx || {})[t.id]);
-  const head = `<div class="scroll lhwrap lsc"><table class="ltbl lhead" style="min-width:${lmw}px">${cg}<thead><tr><th>업무${withSub.length ? ` <button type="button" class="lsall" data-lsall="${anyOpen ? 'close' : 'open'}" aria-expanded="${anyOpen}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${anyOpen ? '하위업무 모두 접기' : '하위업무 모두 펼치기'}</button>` : ''}</th>${cols.map(k => k === 'who' ? `<th>${LCOLS[k][0]}</th>` : `<th draggable="true" data-rd="c|${k}" class="lth" title="끌어서 순서 바꾸기">${LCOLS[k][0]}</th>`).join('')}</tr></thead></table></div>`;
+  const head = `<div class="scroll lhwrap lsc"><table class="ltbl lhead" style="min-width:${lmw}px">${cg}<thead><tr><th>업무</th>${cols.map(k => k === 'who' ? `<th>${LCOLS[k][0]}</th>` : `<th draggable="true" data-rd="c|${k}" class="lth" title="끌어서 순서 바꾸기">${LCOLS[k][0]}</th>`).join('')}</tr></thead></table></div>`;
   /* v47 (12/23 LUX "리스트에서 업무 다중선택 지우기"): 지울 수 있는 업무만 체크 칸이 보여요. 하나 고르면 단계마다 "모두 선택"과 위쪽 지우기 줄이 나와요 */
   S.tsel = Object.fromEntries(Object.entries(S.tsel || {}).filter(([id, v]) => v && T(id) && canDel(T(id))));
   const nsel = Object.keys(S.tsel).length, sm = true; // v51: LUX "기획서 표시만 바꿔 달라" → 체크 칸은 v47처럼 늘 보임 // 12/23 LUX "삭제 선택이랑 기획서 표시가 혼동": 체크 칸은 "여러 개 지우기"를 눌렀을 때만
   const canAnyDel = l.some(canDel);
-  const bar = nsel ? `<div class="tselbar"><b>${nsel}건 선택</b><button type="button" class="btn s gh" data-tselclr="1">선택 풀기</button><button type="button" class="btn s dg" data-tseldel="1">선택한 ${nsel}건 지우기</button></div>` : '';
+  const bar = nsel ? `<div class="tselbar"><b>${nsel}건 선택</b><button type="button" class="btn s gh" data-tselclr="1">선택 풀기</button><button type="button" class="btn s tdel" data-tseldel="1"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>선택 지우기 (${nsel})</button></div>` : '';
   return bar + head + STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k).sort((a, b) => k === 'done' ? String(b.done_at || '').localeCompare(String(a.done_at || '')) : PR[a.pri] - PR[b.pri] || String(a.due || '9').localeCompare(String(b.due || '9')));
     return `<details class="panel lgrp st-${k}" data-col="${k}" ${c.length && k !== 'done' && k !== 'hold' ? 'open' : ''}><summary class="ph" style="cursor:pointer;margin:0">${stChip(k)}<span class="m">${c.length}건</span>${nsel && c.some(canDel) ? (() => { const all = c.filter(canDel).every(t => S.tsel[t.id]); return `<button type="button" class="btn s gh a" data-tsela="${k}|${all ? 0 : 1}">${all ? '이 단계 선택 풀기' : '이 단계 모두 선택'}</button>`; })() : ''}</summary>
     ${c.length ? `<div class="scroll lsc" style="margin-top:8px"><table class="ltbl" style="min-width:${lmw}px">${cg}<tbody>
     ${c.map(t => { const sb = t.subtasks || [], ox = !!(S.lx && S.lx[t.id]);
       const ts = !!(S.tsel || {})[t.id];
-      return `<tr class="click${ts ? ' tsel-on' : ''}" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${sm && canDel(t) ? `<button type="button" class="ck tsel${ts ? ' on' : ''}" data-tsel="${t.id}" aria-pressed="${ts}" aria-label="${esc(t.title)} 선택" title="여러 개 골라 지우기">${ts ? ic('check') : ''}</button>` : ''}${planDot(t)}<b>${esc(t.title)}</b>${clip(t)}${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
+      return `<tr class="click${ts ? ' tsel-on' : ''}" data-open="${t.id}" draggable="${canEdit(t)}" data-drag="${t.id}"><td><span class="tt${sb.length ? ' has' : ''}">${sm && canDel(t) ? `<button type="button" class="ck tsel${ts ? ' on' : ''}" data-tsel="${t.id}" aria-pressed="${ts}" aria-label="${esc(t.title)} 선택" title="여러 개 골라 지우기">${ts ? ic('check') : ''}</button>` : ''}${planDot(t)}<b>${esc(t.title)}</b>${clip(t)}${sb.length ? `<button type="button" class="lsx" data-lsx="${t.id}" aria-expanded="${ox}" aria-label="하위업무 ${ox ? '접기' : '펼치기'}" title="하위업무 ${ox ? '접기' : '펼치기'}"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L8 5L3 8.5Z"/></svg>${esc(subLab(t))} ${sb.filter(s => s.done).length}/${sb.length}</button>` : ''}</span></td>${cols.map(x => `<td>${lcell(x, t)}</td>`).join('')}</tr>`
       + (ox ? sb.map((s, i) => `<tr class="click lsub${s.done ? ' done' : ''}" data-open="${t.id}" data-subfocus="${i}"><td><span class="lsi"><button type="button" class="ck${s.done ? ' on' : ''}" data-lsdone="${t.id}|${i}" ${canEdit(t) ? '' : 'disabled'} aria-label="하위 업무 완료">${s.done ? ic('check') : ''}</button><span class="lst">${esc(s.t || '')}</span></span></td>${cols.map(x => `<td>${x === 'who' ? (s.who ? `<span class="who1">${pchip(s.who)}</span>` : '<span class="note">-</span>') : x === 'due' ? (s.due ? `<span class="note${!s.done && s.due < today() ? ' bad-t' : ''}">${fmt(s.due)}</span>` : '<span class="note">-</span>') : ''}</td>`).join('')}</tr>`).join('') : ''); }).join('')}</tbody></table></div>` : '<p class="note ldrop">여기로 끌어 놓으면 이 단계로 옮겨져요.</p>'}
     <button class="addt" data-a="new" data-stage="${k}">+ ${esc(n)}에 업무 추가</button></details>`; }).join('') + '<p class="note">업무를 끌어서 다른 단계에 놓으면 단계가 바뀌어요. 컨펌일은 시안 진행에서 컨펌수정으로 처음 넘어간 날, 완료는 완료한 날이에요.</p>';
 }
@@ -1027,13 +1030,13 @@ VIEWS.review = () => {
   const imgTab = imgOn() && S.rvTab !== 'review'; // 기본은 업무 이미지 보기
   const top = imgOn() ? `<div class="seg rvtabs" role="tablist" aria-label="시안 리뷰 보기"><button role="tab" data-rvtab="imgs" aria-pressed="${imgTab}" aria-selected="${imgTab}">업무 이미지 ${imgRows().length}</button><button role="tab" data-rvtab="review" aria-pressed="${!imgTab}" aria-selected="${!imgTab}">컨펌 기다리는 시안 ${wait.length}</button></div>` : '';
   if (imgTab) return `${top}${rvTabs}${imgsPanel()}`;
-  return `${top}<div class="banner">컨펌수정 단계 업무의 최신 시안을 모아 보고 바로 통과·수정 요청을 남겨요. 업무에 붙인 이미지는 왼쪽 작은 그림을 누르면 크게 보여요.</div>
+  return `${top}<div class="banner">컨펌수정 단계 업무의 최신 시안을 모아 봐요. 진행 확인과 내부 평가 자료로만 써요. 업무에 붙인 이미지는 왼쪽 작은 그림을 누르면 크게 보여요.</div>
   ${rvTabs}
-  <div class="panel"><div class="ph"><h2>컨펌 기다리는 시안</h2><span class="m">${wait.length}건 · 오래 기다린 순</span></div>
+  <div class="panel"><div class="ph"><h2>올라온 시안</h2><span class="m">${wait.length}건 · 오래된 순</span></div>
   ${wait.map(t => { const v = lastV(t), c = confirmDays(t); return `<div class="ri" style="box-shadow:none;border:1px solid var(--line)">${rvThumb(t)}<div style="flex:1;min-width:0"><div class="h">${tag(t.dept)}<b class="click" data-open="${t.id}" style="cursor:pointer">${esc(t.title)}</b>${clip(t)}${c >= 3 ? `<span class="pill bad">${c}일째</span>` : `<span class="pill">${c}일째</span>`}${t.rework ? `<span class="pill">수정 ${t.rework}회</span>` : ''}</div>
     <div class="note" style="margin:4px 0">담당 ${(t.assignees || []).map(i => esc(M(i).name)).join(', ') || '미배정'} · 컨펌자 ${t.confirmer ? esc(M(t.confirmer).name) : '미정'}</div>
     ${v ? `<div>${isUrl(v.u) ? `<a href="${esc(v.u)}" target="_blank" rel="noopener">${ic('link')} v${v.n} 시안 열기</a>` : `<b>v${v.n}</b>`}${v.note ? ` <span class="note">· ${esc(v.note)}</span>` : ''}</div>` : '<span class="note">올린 시안 버전이 없어요. 업무 상세에서 시안 링크를 버전으로 올려 주세요.</span>'}${EXT.rvCard ? EXT.rvCard(t) : ''}</div>
-    <div class="a">${can(t) ? `<button class="btn s pr" data-pass="${t.id}|mo">통과 · 후속(MO)</button><button class="btn s so" data-pass="${t.id}|done">통과 · 완료</button><button class="btn s dg" data-fix="${t.id}">수정 요청</button>` : `<span class="note">컨펌자·팀장·파트장이 결정해요</span>`}</div></div>`; }).join('') || '<p class="note">컨펌 기다리는 업무가 없어요.</p>'}</div>
+    </div>`; }).join('') || '<p class="note">올라온 시안이 없어요.</p>'}</div>
   <div class="panel"><div class="ph"><h2>수정 중</h2><span class="m">${fixing.length}건</span></div>${fixing.map(t => { const v = lastV(t); return `<div class="srow click" data-open="${t.id}" style="cursor:pointer"><span class="rvfix">${rvThumb(t, 1)}<b>${esc(t.title)}</b>${clip(t)} <span class="note">수정 ${t.rework || 0}회</span></span><span class="note">${v && v.fb ? '수정 요청: ' + esc(v.fb) : ''}</span></div>`; }).join('') || '<p class="note">없어요.</p>'}<p class="note">담당자가 고친 시안을 새 버전으로 올리면 다시 "컨펌 기다리는 시안"으로 올라와요.</p></div>`;
 };
 
@@ -1100,11 +1103,16 @@ VIEWS.leave = () => {
     // 팀장: 회차 일정 (날짜 하나씩 고치기, 이어서 만들기, 지우기)
     const own = isOwner() ? (() => { const show = ng.rounds.map((d, i) => ({ d, i })).filter(x => x.d >= addD(td, -28));
       return `<div class="ngset"><div class="ngsh"><b>회차별 날짜 바꾸기</b><span class="note">${ngEvery(ng.weeks)} · ${ng.rounds.length}회차 · ${fmt(ng.rounds[0])}~${fmt(ng.rounds[ng.rounds.length - 1])}</span></div>
-      <div class="ngl">${show.map(x => { const n = ngWho(x.d).length, hol = !isWork(x.d); return `<div class="ngr${hol ? ' hol' : ''}"><span class="ngi">${x.i + 1}회차</span><input class="f" type="date" data-ngmv="${x.i}" value="${esc(x.d)}" aria-label="${x.i + 1}회차 날짜"${x.d < td ? ' disabled' : ''}><span class="note">${hol ? '<b class="bad-t">공휴일 · 날짜를 바꿔 주세요</b>' : n ? `신청 ${n}명` : ''}</span></div>`; }).join('') || '<p class="note">다가오는 회차가 없어요.</p>'}</div>
+      <div class="ngl">${(() => { /* v55 (12/23 LUX "1줄(2회차씩) 옆에 삭제 버튼"): 두 회차를 한 줄로, 줄마다 지우기 */
+        const pairs = []; for (let p = 0; p < ng.rounds.length; p += 2) pairs.push([p, p + 1].filter(q => q < ng.rounds.length));
+        const vis = pairs.filter(pr => ng.rounds[pr[pr.length - 1]] >= addD(td, -28));
+        const cell = q => { const d = ng.rounds[q], n = ngWho(d).length, hol = !isWork(d); return `<span class="ngc1${hol ? ' hol' : ''}"><span class="ngi">${q + 1}회차</span><input class="f" type="date" data-ngmv="${q}" value="${esc(d)}" aria-label="${q + 1}회차 날짜"${d < td ? ' disabled' : ''}><span class="note">${hol ? '<b class="bad-t">공휴일</b>' : n ? `신청 ${n}명` : ''}</span></span>`; };
+        return vis.map(pr => { const past = ng.rounds[pr[pr.length - 1]] < td; return `<div class="ngr ngpair">${pr.map(cell).join('')}${past ? '' : `<button type="button" class="btn s gh ngpdel" data-ngpdel="${pr[0]}" aria-label="${pr.map(q => q + 1).join('·')}회차 지우기">${ic('x')}지우기</button>`}</div>`; }).join('') || '<p class="note">다가오는 회차가 없어요.</p>'; })()}
+      ${(() => { const nx = addD(ng.rounds[ng.rounds.length - 1], 7 * ng.weeks); return `<button type="button" class="ngadd1" data-a="ngadd1">${ic('plus')}회차 더 만들기 <span class="note">${ng.rounds.length + 1}회차 · ${fmtW(nx)}</span></button>`; })()}</div>
       <p class="note">회차 옆 날짜를 눌러 바꿔요. 위 신청 카드의 "날짜 바꾸기"로도 바꿀 수 있어요. 그날 신청한 놀금도 함께 옮겨지고 신청한 사람에게 알림이 가요.</p>
-      <form id="ngMore"><label class="l">이어서 만들기 (${fmt(addD(ng.rounds[ng.rounds.length - 1], 7 * ng.weeks))}부터)</label>${rangeIn('ngm', '더 만들기')}</form>
-      <div class="mact" style="justify-content:flex-start"><button type="button" class="btn s gh" data-a="ngreset">놀금 일정 지우기</button></div></div>`; })() : '';
-    return `${card}${log}${own}`; })();
+      <details class="ngbulk"><summary>여러 회차 한 번에 만들기</summary><form id="ngMore"><label class="l">이어서 만들기 (${fmt(addD(ng.rounds[ng.rounds.length - 1], 7 * ng.weeks))}부터)</label>${rangeIn('ngm', '더 만들기')}</form></details>
+</div>`; })() : '';
+    return `${card}${own}${log}`; })(); // v54 (12/23 LUX): 사용기록은 맨 아래로
   const lvAct = l => l.type === 'fri' && LIVE(l) && l.from_date >= td ? `<button class="btn gh s" data-ngcan="${l.id}">놀금 취소</button>` : l.status === 'wait' ? `<button class="btn gh s" data-lvdel="${l.id}">신청 철회</button>` : l.status === 'ok' && l.to_date >= td ? `<button class="btn gh s" data-lvcan="${l.id}">${isRealManager() ? '휴가 취소' : '취소 요청'}</button>` : '';
   const mineBody = mine.length ? mine.slice(0, 12).map(l => { const r = rr(l.id); return `<div class="lrq"><div class="lrh"><span class="dt2">${lvRange(l)}</span>${lvTag(l.type, 1)}<span class="sp"></span>${lvPill(l.status)}${lvAct(l)}</div>
       ${l.status === 'no' && r.reject_reason ? `<div class="why bad-t">반려 사유: ${esc(r.reject_reason)}</div>` : ''}${(l.status === 'cancel_wait' || l.status === 'cancelled') && r.cancel_reason ? `<div class="why">취소 사유: ${esc(r.cancel_reason)}</div>` : ''}</div>`; }).join('') + '<p class="note">승인 전에는 바로 철회돼요. 승인된 휴가는 취소 사유를 적어 팀장 승인을 다시 받아요.</p>' : '<p class="note">신청한 휴가가 없어요.</p>';
@@ -1582,7 +1590,7 @@ const imgsPanel = () => {
   <div class="srow imsel"><span class="note">업무 ${groups.length.toLocaleString()}개 · 이미지 ${all.length.toLocaleString()}장${all.length ? ` · ${fsz(all.reduce((s, x) => s + x.size + (x.thumb_size || 0), 0))}` : ''}</span><span>${all.some(canImgDel) ? `<button class="btn s gh" data-isall="1">${nsel ? '선택 풀기' : '보이는 것 모두 선택'}</button>` : ''}${nsel ? `<button class="btn s dg" data-idelsel="1">선택한 ${nsel}장 지우기</button>` : ''}</span></div>
   <div class="tgrid">${gl.map(g => { const t = g.t, last = g.l.reduce((m, x) => String(x.created_at) > m ? String(x.created_at) : m, ''); return `<div class="tcard">
     <div class="tch">${t ? `${tag(t.dept)}<button type="button" class="ittl" data-iopen="${t.id}" title="업무 열기">${esc(t.title)}</button>${stChip(t.stage)}` : `<span class="ittl gone">${esc(g.title)}</span><span class="pill">지운 업무</span>`}</div>
-    <div class="iwho">${t && (t.assignees || []).length ? (t.assignees || []).slice(0, 3).map((a, i) => (i === 0 && t.assignees.length > 1 ? '<span class="wmain" title="주 담당">주</span>' : '') + pchip(a)).join('') + ((t.assignees || []).length > 3 ? `<span class="note">+${t.assignees.length - 3}</span>` : '') : '<span class="note">담당 미지정</span>'}<span class="note" style="margin-left:auto">${ymd(last)} 올림 · ${g.l.length}장</span></div>
+    <div class="iwho">${t && (t.assignees || []).length ? (t.assignees || []).slice(0, 3).map((a, i) => (t.assignees.length > 1 ? (i === 0 ? '<span class="wmain" title="주 담당">주</span>' : '<span class="wmain sub" title="부 담당">부</span>') : '') + pchip(a)).join('') + ((t.assignees || []).length > 3 ? `<span class="note">+${t.assignees.length - 3}</span>` : '') : '<span class="note">담당 미지정</span>'}<span class="note" style="margin-left:auto">${ymd(last)} 올림 · ${g.l.length}장</span></div>
     <div class="tthumbs">${g.l.map(x => { const can = canImgDel(x); return `<div class="imt${sel[x.id] ? ' on' : ''}"><button type="button" class="imth" data-iview="${x.id}" aria-label="${esc(x.name || '첨부 이미지')} 크게 보기" title="${esc(M(x.created_by).name)} · ${ymd(x.created_at)} · ${fsz(x.size)}">${imgBox(x)}</button>${can ? `<label class="ick" title="선택"><input type="checkbox" data-isel="${x.id}"${sel[x.id] ? ' checked' : ''} aria-label="이 이미지 선택"></label>${t && canEdit(t) ? `<button type="button" class="irep" data-irep="${x.id}" title="교체" aria-label="이미지 교체">${ic('repeat')}<span>교체</span></button>` : ''}<button type="button" class="x" data-idel="${x.id}" aria-label="이미지 지우기">${ic('x')}</button>` : ''}</div>`; }).join('')}</div>
     ${t && EXT.rvCard ? EXT.rvCard(t) : ''}
   </div>`; }).join('') || `<div class="empty">${imgRows().length ? '조건에 맞는 이미지가 없어요.' : '아직 붙인 이미지가 없어요. 업무 상세의 "이미지 첨부"로 붙이면 여기에 모여요.'}</div>`}</div>
@@ -1644,7 +1652,8 @@ document.addEventListener('keydown', e => { if (!S.modal || S.modal.k !== 'img')
 /* 담당자: 지정된 사람만 칩으로 보여 주고, 추가·바꾸기·빼기 */
 /* v40 (12/23 LUX "주담당 1명이 점수 100%", "지금 넣어줘"): 담당자 목록의 첫 사람이 주 담당, 나머지는 보조.
    업무 상세·새 업무에서 "주 담당으로"를 누르면 그 사람이 맨 앞으로 와요. 기존 업무도 첫 담당자가 주 담당이에요. */
-const mainMark = (ctx, list, i, u, ed) => (ctx === 'natt' || list.length < 2) ? '' : i === 0 ? '<span class="wmain" title="주 담당">주</span>' : ed ? `<button type="button" class="wmk" data-wmain="${ctx}|${esc(u)}" title="${esc(M(u).name)}님을 주 담당으로">주 담당으로</button>` : '';
+/* v53 (12/23 LUX "메인작업자 (주), 지원작업자 (부)"): 둘 다 아바타보다 작은 동그라미. 부를 누르면 그 사람이 주 담당이 돼요 */
+const mainMark = (ctx, list, i, u, ed) => (ctx === 'natt' || list.length < 2) ? '' : i === 0 ? '<span class="wmain" title="주 담당">주</span>' : ed ? `<button type="button" class="wmain sub" data-wmain="${ctx}|${esc(u)}" title="부 담당 · 누르면 ${esc(M(u).name)}님이 주 담당이 돼요" aria-label="${esc(M(u).name)}님을 주 담당으로">부</button>` : '<span class="wmain sub" title="부 담당">부</span>';
 function whoChips(list, ctx, ed) {
   const chips = list.map((u, i) => `<span class="wch${i === 0 && list.length > 1 && ctx !== 'natt' ? ' main' : ''}">${mainMark(ctx, list, i, u, ed)}${av(u, 's')}${ed ? `<button type="button" class="wn" data-wrep="${ctx}|${esc(u)}" title="다른 사람으로 바꾸기">${esc(M(u).name)}</button><button type="button" class="x" data-wdel="${ctx}|${esc(u)}" aria-label="${esc(M(u).name)} 빼기">${ic('x')}</button>` : `<span class="wn">${esc(M(u).name)}</span>`}</span>`).join('');
   return `<div class="whoc">${chips || '<span class="pill">미지정</span>'}${ed ? `<button type="button" class="btn s so" data-wadd="${ctx}">${list.length ? '+ 추가·변경' : (ctx === 'natt' ? '참석자 지정' : '담당자 지정')}</button>${list.length > 1 ? `<button type="button" class="btn s gh" data-wclear="${ctx}">모두 빼기</button>` : ''}` : ''}</div>`;
@@ -1686,17 +1695,17 @@ function renderDrawer() {
     <div class="h3 dfstart">수정 요청 기록 <span class="m">${fixes.length}회 · 적을 때마다 수정 횟수가 1씩 올라가요</span></div>
     ${fixes.length ? `<ol class="fixlog">${fixes.map((f, i) => `<li><span class="fn">${i + 1}회</span><div class="fb">${esc([(f.items || []).join(', '), f.text].filter(Boolean).join(' · ') || '내용 없음')}<span class="note"> · ${f.by ? esc(M(f.by).name) : '기록 이전'}${f.at ? ' · ' + stamp(f.at) : ''}</span></div>${isLeader() ? `<button class="x" data-fxdel="${i}" aria-label="${i + 1}회 기록 지우기" title="잘못 적은 기록 지우기 (팀장·파트장)">${ic('x')}</button>` : ''}</li>`).join('')}</ol>` : '<p class="note">아직 수정 요청이 없어요.</p>'}
     ${ed ? `<form id="fixLine" class="fixline"><div class="seg sm" role="group" aria-label="수정 항목">${FIXITEMS.map(it => `<button type="button" data-dfi="${esc(it)}" aria-pressed="${(S.dfi || []).includes(it)}">${esc(it)}</button>`).join('')}</div><div class="addrow"><input class="f" id="fxL" maxlength="120" placeholder="수정 요청사항 한 줄 (예: 메인 카피 두 줄로 줄이기)"><button class="btn so">기록</button></div></form>` : ''}
-    <div class="h3">하위 업무 <span class="m">${dn}/${subs.length}</span>${subs.length ? `<span class="prog" style="width:160px"><span class="b"><i style="width:${dn / subs.length * 100}%"></i></span></span>` : ''}</div>
+    <div class="h3">하위 업무 <span class="m">${kShort(t.kind) ? esc(kShort(t.kind)) + ' · ' : ''}${dn}/${subs.length}</span>${subs.length ? `<span class="prog" style="width:160px"><span class="b"><i style="width:${dn / subs.length * 100}%"></i></span></span>` : ''}</div>
     ${subs.map((s, i) => `<div class="sub${s.done ? ' done' : ''}${S.subFocus === i ? ' hl' : ''}"><button class="ck${s.done ? ' on' : ''}" data-sub="${i}" ${dis} aria-label="하위 업무 완료">${s.done ? ic('check') : ''}</button><span class="t">${esc(s.t)}</span><select data-subw="${i}" ${dis} aria-label="하위 담당">${pOpts(s.who, '담당')}</select><input type="date" data-subd="${i}" value="${esc(s.due || '')}" ${dis} aria-label="하위 마감"><button class="x" data-subx="${i}" ${dis} aria-label="하위 업무 지우기">${ic('x')}</button></div>`).join('')}
     ${ed ? `<form class="addrow" id="subForm"><input class="f" id="subT" placeholder="하위 업무 추가" required><button class="btn so">추가</button></form>` : ''}
     <div class="h3">메모${(t.memo || '').trim() ? ' <span class="m">적어 둔 메모 있음</span>' : ''}</div>
     <textarea class="f memo" id="dMemo" rows="3" placeholder="메모를 적어 두세요. 다른 곳을 누르면 저장돼요." ${dis}>${esc(t.memo || '')}</textarea>
     <div class="h3">시안 <span class="m">${vers.length ? 'v' + vers.length : '시안 없음'}${imgOn() ? ` · 이미지 ${taskImgs(t.id).length}/${IMG_PER_TASK}장` : ''}</span></div>
-    ${ed ? `<p class="note">링크를 붙이거나 이미지를 첨부한 뒤 ${ownerSelf(t) ? '올리기를 눌러요 (팀장 본인 업무라 바로 통과)' : '컨펌 요청을 눌러요'}</p>` : ''}
-    ${t.stage === 'confirm' && (isLeader() || t.confirmer === S.me) ? `<div class="mact" style="justify-content:flex-start;margin:0 0 8px"><button class="btn s pr" data-pass="${t.id}|mo">통과 · 후속(MO)</button><button class="btn s so" data-pass="${t.id}|done">통과 · 완료</button><button class="btn s dg" data-fix="${t.id}">수정 요청</button></div>` : ''}
-    ${vers.map(v => `<div class="ver"><span class="vn">v${v.n}</span><div>${isUrl(v.u) ? `<a href="${esc(v.u)}" target="_blank" rel="noopener">${esc(v.note || '시안 열기')}</a>` : esc(v.note || '')}<div class="note">${esc(M(v.by).name)} · ${v.at ? hm(v.at) : ''}${v.fb ? ' · 수정 요청: ' + esc(v.fb) : ''}</div></div>${v.result === 'fix' ? '<span class="pill bad">수정 요청</span>' : v.result === 'ok' ? '<span class="pill ok">통과</span>' : '<span class="pill info">검토 중</span>'}</div>`).join('') || '<p class="note">아직 올린 시안이 없어요.</p>'}
+    ${ed ? '<p class="note">링크를 붙이거나 이미지를 첨부한 뒤 올리기를 눌러요. 진행 확인과 내부 평가 자료로만 써요.</p>' : ''}
+    <!-- v53 (12/23 LUX "통과 수정요청과 같은 버튼은 필요없음"): 시안 통과·수정 요청 버튼 뺌 -->
+    ${vers.map((v, k) => { const lk = isUrl(v.u) ? v.u : '', txt = lk ? lk.replace(/^https?:\/\//, '') : (v.note || ''), meta = `${M(v.by).name} · ${v.at ? hm(v.at) : ''}`; return `<div class="ver vline" title="${esc(meta)}"><span class="vn">v${v.n}</span>${lk ? `<a class="vtxt" href="${esc(lk)}" target="_blank" rel="noopener">${esc(txt)}</a>` : `<span class="vtxt">${esc(txt)}</span>`}${lk ? `<button type="button" class="vcopy" data-vcopy="${k}" title="링크 복사" aria-label="v${v.n} 링크 복사"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button>` : ''}</div>`; }).join('') || '<p class="note">아직 올린 시안이 없어요.</p>'}
     ${drawerImgs(t, ed)}
-    ${ed ? `<form class="addrow" id="verForm"><input class="f" id="vU" placeholder="시안 링크 (예: https://figma.com/… PC·MO 2안) · 이미지만 첨부했으면 비워 둬도 돼요"><button class="btn so">${ownerSelf(t) ? '올리기' : '컨펌 요청'}</button></form>` : ''}
+    ${ed ? `<form class="addrow" id="verForm"><input class="f" id="vU" placeholder="시안 링크 (예: https://figma.com/… PC·MO 2안) · 이미지만 첨부했으면 비워 둬도 돼요"><button class="btn so">올리기</button></form>` : ''}
     <div class="h3">파일·링크 <span class="m">${(t.links || []).length}</span></div>
     <div class="links">${(t.links || []).map((l, i) => `<div class="lk">${isUrl(l.u) ? `<a href="${esc(l.u)}" target="_blank" rel="noopener">${ic('link')} ${esc(l.l || '링크')}</a>` : `<b>${esc(l.l || '경로')}</b>`}<span class="u">${esc(l.u)}</span>${ed ? `<button class="x" data-lx="${i}" aria-label="링크 지우기">${ic('x')}</button>` : ''}</div>`).join('') || ''}</div>
     ${ed ? `<form class="addrow" id="linkAdd"><input class="f" id="lU" required placeholder="피그마·드라이브·사내 서버 경로를 붙여 두세요"><button class="btn so">붙이기</button></form>` : ''}
@@ -1765,7 +1774,7 @@ function renderModal() {
     const f = m.f || {};
     body = `<form id="newForm"><h2>새 업무</h2><p class="note">담당자는 처음엔 미지정이에요. 필요하면 "담당자 지정"으로 여러 명을 고를 수 있어요.</p>
       <label class="l" for="nwT">업무 이름</label><div class="nwt"><input class="f" id="nwT" required value="${esc(f.title || '')}" placeholder="예: 1월 프로모션 배너"><button type="button" class="pdot lab${m.plan ? ' on' : ''}" data-nwplan="1" role="radio" aria-checked="${!!m.plan}" title="기획서 ${m.plan ? '있음' : '없음'}">${m.plan ? ENV_OPEN : ENV_SHUT}</button><span class="note">기획서 있음</span></div>
-      <div class="fields"><div><label class="l" for="nwK">업무 성격 (하위 업무 자동)</label><select class="f" id="nwK"><option value="">선택</option>${kindNames().map(k => `<option${k === f.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
+      <div class="fields"><div><label class="l" for="nwK">업무 성격 <b class="req" aria-label="필수">*</b></label><select class="f" id="nwK" aria-required="true"><option value="">선택</option>${kindNames().map(k => `<option${k === f.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
       <div><label class="l" for="nwD">요청 부서</label><select class="f" id="nwD">${dOpts(f.dept)}</select></div>
       <div><label class="l" for="nwS">시작일</label><input class="f" type="date" id="nwS" value="${esc(f.start_date || '')}"></div>
       <div><label class="l" for="nwE">마감일</label><input class="f" type="date" id="nwE" value="${esc(f.due || '')}"></div>
@@ -1773,7 +1782,7 @@ function renderModal() {
       ${needConf(f.kind) ? (topRank(m.who, S.me) >= 4 ? '<div><label class="l">컨펌자</label><p class="note" style="margin-top:10px">팀장 본인 업무라 컨펌 없이 자동 통과돼요.</p></div>' : `<div><label class="l" for="nwC">컨펌자</label><select class="f" id="nwC"><option value="">선택</option>${confOpts(m.who, S.me).map(p => `<option value="${esc(p.user_id)}"${p.user_id === f.confirmer ? ' selected' : ''}>${esc(p.name)} (${rank(p.user_id) === 3 ? '팀장' : '파트장'})</option>`).join('')}</select></div>`) : ''}
 </div>
       <label class="l">담당자</label>${whoChips(m.who || [], 'new', true)}${pickerHtml('new', m.who || [])}
-      <label class="l" for="nwL">시안 링크 (선택)</label><input class="f" id="nwL" value="${esc(f.link || '')}" placeholder="피그마·드라이브·사내 서버 경로를 붙여 두세요">
+      <label class="l" for="nwM">메모 (선택)</label><textarea class="f memo" id="nwM" rows="3" placeholder="업무 내용이나 참고할 점을 적어 두세요">${esc(f.memo || '')}</textarea>
       <div class="mact"><button type="button" class="btn" data-a="mclose">닫기</button><button class="btn pr">만들기</button></div></form>`;
   } else if (m.k === 'text') {
     body = `<form id="textForm"><h2>${esc(m.title)}</h2><p class="note">${esc(m.sub || '')}</p><textarea id="mtx" required placeholder="${esc(m.ph || '')}"></textarea><div class="mact"><button type="button" class="btn" data-a="mclose">닫기</button><button class="btn pr">${esc(m.ok || '보내기')}</button></div></form>`;
@@ -2023,7 +2032,7 @@ document.addEventListener('click', async e => {
   { const eb = document.getElementById('emBox'); if (eb && !eb.hidden && !e.target.closest('.embox,.embtn')) eb.hidden = true; const mb = document.getElementById('mentBox'); if (mb && !mb.hidden && !e.target.closest('.mentbox,#msgT')) { mb.hidden = true; S.ment = null; } }
   if (S.vmenu && !e.target.closest('.vplus')) { S.vmenu = false; render(); }
   if (S.mnav && e.target.closest('.side button.nav:not([data-sptog]):not([data-ytog]), .side [data-room]')) { S.mnav = false; const ap = document.getElementById('app'); if (ap) ap.classList.remove('mopen'); } // 모바일 메뉴: 화면을 고르면 닫아요
-  const el = e.target.closest('[data-inv],[data-invre],[data-navm],[data-h1ed],[data-nvreset],[data-adel],[data-tidel],[data-lsall],[data-lsx],[data-lsdone],[data-myper],[data-myf],[data-brq],[data-ti],[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
+  const el = e.target.closest('[data-inv],[data-invre],[data-navm],[data-h1ed],[data-nvreset],[data-adel],[data-tidel],[data-vcopy],[data-ngpdel],[data-lsall],[data-lsx],[data-lsdone],[data-myper],[data-myf],[data-brq],[data-ti],[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
   if (el.dataset.ti != null) return tIconSave(el.dataset.ti);
   if (el.dataset.tidel != null) return tIconDel(el.dataset.tidel);
@@ -2042,6 +2051,13 @@ document.addEventListener('click', async e => {
   if (d.dpop !== undefined) return deptEdit('dpop', d.dpop);
   if (d.kdel !== undefined) return deptEdit('kdel', +d.kdel);
   if (d.adel === undefined && d.aopen) { if (e.target.closest('[data-adel]')) return; S.modal = { k: 'asset', id: d.aopen }; return render(); }
+  if (d.ngpdel !== undefined) { if (!isOwner()) return; const c = ngCfg(); if (!c) return; const p0 = +d.ngpdel, idx = [p0, p0 + 1].filter(q => q < c.rounds.length), ds = idx.map(q => c.rounds[q]);
+    if (ds.length === c.rounds.length) return toast('회차가 하나는 남아 있어야 해요');
+    const ap = ds.reduce((n, x) => n + ngWho(x).length, 0);
+    S.modal = { k: 'confirm', title: `${idx.map(q => q + 1).join('·')}회차를 지울까요?`, sub: `${ds.map(fmtW).join(', ')} 회차 일정이 지워지고, 뒤 회차 번호가 앞으로 당겨져요.${ap ? ` 이 날 신청한 놀금 ${ap}건은 그대로 남고 사용기록에는 "회차 밖"으로 보여요. 필요하면 신청한 사람에게 따로 알려 주세요.` : ''}`, ok: '지우기', danger: true,
+      fn: async () => { await ngSave(c.rounds.filter((_, q) => !idx.includes(q)), c.weeks, `${idx.map(q => q + 1).join('·')}회차를 지웠어요`); } };
+    return render(); }
+  if (d.vcopy !== undefined) { e.preventDefault(); const t = T(S.open), v = t && (t.versions || [])[+d.vcopy]; if (!v || !v.u) return; try { await navigator.clipboard.writeText(v.u); toast('복사했어요'); } catch (_) { toast('복사하지 못했어요. 링크를 길게 눌러 복사해 주세요'); } return; }
   if (d.acopy) { const x = D.assets.find(a => a.id === d.acopy); if (!x || !x.url) return; try { await navigator.clipboard.writeText(x.url); toast('주소를 복사했어요'); } catch (_) { toast('복사하지 못했어요. 주소를 길게 눌러 복사해 주세요'); } return; }
   if (d.sptog) { const T0 = treeSt(); treeSet(d.sptog, T0[d.sptog] === false); return render(); }
   if (d.ytog) { const [sid, y] = d.ytog.split('|'), T0 = treeSt(), cur = T0[d.ytog] !== undefined ? T0[d.ytog] : (sid === spId() && y === curYr()); treeSet(d.ytog, !cur); return render(); }
@@ -2240,6 +2256,9 @@ async function act(a, el) {
     m.list.push({ id: 's' + uid().slice(0, 6), name: v, years: [{ y: thisYr() }] }); return render(); }
   if (a === 'spsave') { const m = S.modal; if (!m || m.k !== 'spedit' || !isOwner()) return; spRead(m); if (m.list.some(x => !x.name)) return toast('비어 있는 팀공간 이름이 있어요');
     S.modal = null; await saveSpaces(m.list.map(x => ({ id: x.id, name: x.name.slice(0, 40), years: x.years || [] })), '팀공간을 저장했어요'); if (!spaces().some(x => x.id === S.space)) S.space = null; return render(); }
+  /* v55 (12/23 LUX "마지막 회차 밑에 회차 더 만들기 버튼으로 지속 생성"): 한 회차씩 추가, 신청 없는 마지막 회차는 지우기 */
+  if (a === 'ngadd1') { if (!isOwner()) return; const c = ngCfg(); if (!c) return; const nx = addD(c.rounds[c.rounds.length - 1], 7 * c.weeks); await ngSave([...c.rounds, nx], c.weeks, `${c.rounds.length + 1}회차를 ${fmtW(nx)}로 만들었어요${isWork(nx) ? '' : ' · 공휴일이라 날짜를 바꿔 주세요'}`); return; }
+  if (a === 'ngdel1') { if (!isOwner()) return; const c = ngCfg(); if (!c || c.rounds.length < 2) return; const d = c.rounds[c.rounds.length - 1]; if (ngWho(d).length) return toast('신청한 사람이 있어 지울 수 없어요'); if (d < today()) return toast('지난 회차는 지울 수 없어요'); await ngSave(c.rounds.slice(0, -1), c.weeks, `${c.rounds.length}회차를 지웠어요`); return; }
   if (a === 'ngreset' && isOwner()) { const fut = D.leaves.filter(l => l.type === 'fri' && LIVE(l) && l.from_date >= today()).length;
     S.modal = { k: 'confirm', title: '놀금 일정을 지울까요?', sub: `회차 일정만 지워져요. 이미 신청·사용한 놀금 기록은 그대로 남고, 사용기록에는 "회차 밖"으로 보여요.${fut ? ` 앞으로 있을 놀금 신청 ${fut}건도 남아 있으니, 필요하면 휴가 승인에서 반려하거나 취소해 주세요.` : ''} 지운 뒤 첫 날짜부터 다시 만들 수 있어요.`, ok: '일정 지우기', danger: 1, fn: () => ngSave(null, 2, '놀금 일정을 지웠어요') }; return render(); }
   if (a === 'viewas') { if (S.realRole === 'owner') { S.modal = { k: 'viewas' }; render(); } return; }
@@ -2261,7 +2280,7 @@ document.addEventListener('change', e => {
   if (el.dataset.tifile) { tIconFile(el.files && el.files[0]); el.value = ''; return; }
   if (el.dataset.ngmv != null && isOwner()) return ngMove(+el.dataset.ngmv, el.value);
   if (el.id === 'autoLv' && isOwner()) { const on = el.checked; return BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), autoLeave: on } }).then(ok => ok && toast(on ? '휴가 자동 승인을 켰어요. 새 휴가 신청이 바로 승인돼요' : '휴가 자동 승인을 껐어요')); }
-  if (el.id === 'nwK' && S.modal && S.modal.k === 'new') { S.modal.f = { ...S.modal.f, kind: el.value }; return render(); }
+  if (el.id === 'nwK' && S.modal && S.modal.k === 'new') { const g = id => { const x = $('#' + id); return x ? x.value : undefined; }, keep = { title: g('nwT'), start_date: g('nwS'), due: g('nwE'), dept: g('nwD'), pri: g('nwP'), memo: g('nwM') }; Object.keys(keep).forEach(k => keep[k] === undefined && delete keep[k]); S.modal.f = { ...S.modal.f, ...keep, kind: el.value }; return render(); } // v55: 성격을 바꿔도 적어 둔 이름·날짜·메모가 남게
   if (el.id === 'calK') { S.calK = el.value; return render(); }
   if (el.id === 'calW') { S.calW = el.value; return render(); }
   if (['otD', 'otS', 'otE'].includes(el.id)) return otSync();
@@ -2300,7 +2319,8 @@ document.addEventListener('submit', async e => {
   switch (f.id) {
     case 'newForm': {
       const who = S.modal.who || [];
-      const nf = { title: val('nwT'), kind: val('nwK'), dept: val('nwD'), pri: val('nwP'), confirmer: needConf(val('nwK')) ? val('nwC') : '', has_plan: !!S.modal.plan, start_date: val('nwS'), due: val('nwE'), assignees: who, link: val('nwL'), request_id: S.modal.f.request_id };
+      const nf = { title: val('nwT'), kind: val('nwK'), dept: val('nwD'), pri: val('nwP'), confirmer: needConf(val('nwK')) ? val('nwC') : '', has_plan: !!S.modal.plan, start_date: val('nwS'), due: val('nwE'), assignees: who, link: '', memo: (($('#nwM') || {}).value || '').trim(), request_id: S.modal.f.request_id };
+      if (!nf.kind) { const k = $('#nwK'); if (k) k.focus(); return toast('업무성격을 골라 주세요. 고르지 않으면 업무가 만들어지지 않아요'); }
       if (nf.start_date && nf.due && nf.start_date > nf.due) return toast('시작일이 마감일보다 늦어요');
       /* v45 (12/23 LUX "27년도 일정이 안 만들어져"): 날짜 없이 만들면 만든 날(올해) 폴더로 가던 것을, 보고 있던 연도 폴더에 넣어요 */
       if (!nf.start_date && !nf.due && curYr() !== thisYr()) nf.year_tag = curYr();
@@ -2315,12 +2335,11 @@ document.addEventListener('submit', async e => {
     case 'linkAdd': { if (!t) return; const u = val('lU'); if (!u) return; const ok = await patchTask(t.id, { links: [...(t.links || []), { l: linkName(u), u }] }, true); if (ok) { const a = $('#lU'); if (a) a.value = ''; } return; }
     case 'verForm': { if (!t) return; const raw = val('vU'), ni = imgOn() ? taskImgs(t.id).length : 0; if (!raw && !ni) return toast('시안 링크를 넣거나 이미지를 먼저 첨부해 주세요'); const mu = raw.match(/https:\/\/\S+/), u = mu ? mu[0] : '', note = raw ? raw.replace(u, '').trim() : `첨부 이미지 ${ni}장`;
       const auto = ownerSelf(t) || !needConf(t.kind);
-      const v = [...(t.versions || []), { n: (t.versions || []).length + 1, u, note, by: S.me, at: new Date().toISOString(), result: ownerSelf(t) ? 'ok' : null }];
+      const v = [...(t.versions || []), { n: (t.versions || []).length + 1, u, note, by: S.me, at: new Date().toISOString(), result: null }]; // v53: 통과·수정 판정 없이 기록만
       const subs = (t.subtasks || []).map(x => isPC(x) ? { ...x, done: true } : x);
       await patchTask(t.id, { versions: v, stage: 'confirm', stage_at: today(), subtasks: subs, ...(t.confirm_at ? {} : { confirm_at: today() }) }, true);
-      if (ownerSelf(t)) return toast('팀장 본인 업무라 시안이 바로 통과됐어요');
       const to = t.confirmer || (auto ? null : people().find(p => p.role === 'leader')?.user_id) || S.ownerId;
-      if (to) notify('review', t.id, [to], `${M(S.me).name}님이 컨펌을 요청했어요 · ${t.title} v${v.length}`); return toast('컨펌수정 단계로 올렸어요'); }
+      if (to && to !== S.me) notify('review', t.id, [to], `${M(S.me).name}님이 시안을 올렸어요 · ${t.title} v${v.length}`); return toast(`시안 v${v.length}을 올렸어요`); }
     case 'fixForm': { const m = S.modal, x = T(m.id), txt = val('fxT'); if (!m.sel.length && !txt) return toast('수정 항목을 고르거나 한 줄로 적어 주세요');
       const fb = [m.sel.join(' · '), txt].filter(Boolean).join(' — ');
       const vs = (x.versions || []).length ? x.versions.map((y, i, a) => i === a.length - 1 ? { ...y, result: 'fix', fb, items: m.sel } : y) : [{ n: 0, u: '', note: '시안 링크 없이 요청', by: S.me, at: new Date().toISOString(), result: 'fix', fb, items: m.sel }];
