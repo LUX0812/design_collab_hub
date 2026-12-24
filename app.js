@@ -237,6 +237,8 @@ const kShort = k => !k ? '' : /^UI/.test(k) ? 'UI' : k;
 const subLab = t => `${kShort(t.kind) ? kShort(t.kind) + ' ' : ''}하위 업무`;
 const subProg = t => { const s = t.subtasks || []; if (!s.length) return ''; const d = s.filter(x => x.done).length; return `<div class="prog"><span class="b"><i style="width:${Math.round(d / s.length * 100)}%"></i></span>하위 업무 ${d}/${s.length}</div>`; };
 const opts = (list, v) => list.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(n)}</option>`).join('');
+/* v63 12/24 LUX "업무성격 선택항목에 긴급", "1번 함께 고르는 칩", "긴급은 업무성격 항목만 고르는건데": 업무 성격 옆 "긴급" 칩. 우선순위 '긴급'과 같은 값이에요. 업무를 고칠 수 있는 사람이면 누구나 골라요 */
+const urgChip = (id, v, lock) => `<button type="button" class="urgk${v === 'urgent' ? ' on' : ''}" data-urg="${id}" aria-pressed="${v === 'urgent'}"${lock ? ' disabled' : ''}>긴급</button>`;
 const pOpts = (v, none = '없음') => `<option value="">${none}</option>` + people().map(p => `<option value="${esc(p.user_id)}"${p.user_id === v ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
 /* v59 파트별 요청 부서 (12/24 LUX "팀에 사용되는 부서명도 나눌수 있어?"): features.partDepts[파트] = 사이트 이름 목록. 비어 있으면 모든 사이트.
    다른 파트 부서는 목록 아래 "다른 파트 부서 (업무 지원)"에서 골라요. */
@@ -447,8 +449,13 @@ function logBlock(t) {
   if (rows === null) return '<div class="h3">활동 기록</div><p class="note">활동 기록을 불러오지 못했어요.</p>';
   return `<div class="h3">활동 기록 <span class="m">${rows.length}</span></div>${rows.length ? `<ol class="tlog">${rows.slice().reverse().map(r => `<li><b>${esc(M(r.actor).name)}</b> ${esc(r.text)}<span class="note"> · ${stamp(r.created_at)}</span></li>`).join('')}</ol>` : '<p class="note">12월 22일 이후 바뀐 내용부터 남아요.</p>'}`;
 }
-async function setStage(id, k, undo = true) {
+/* v63 12/24 LUX "업무 평가 대상 업무는 시안 이미지 첨부 안하고 컨펌 수정단계로 넘길 경우 첨부등록하라는 메세지로 알려줘", "잘보이는 중간 위치에" */
+const SIAN_OFF = ['팝업공지', '배너', '기타'];
+const sianNeed = t => { const l = (setting().features || {}).sianKinds; return !!t.kind && (Array.isArray(l) ? l.includes(t.kind) : !SIAN_OFF.includes(t.kind)); };
+const hasSian = t => (t.versions || []).some(v => v && (v.u || v.n > 0)) || (imgOn() && taskImgs(t.id).length > 0);
+async function setStage(id, k, undo = true, force = false) {
   const t = T(id); if (!t || t.stage === k) return;
+  if (!force && k === 'confirm' && (t.stage === 'todo' || t.stage === 'draft') && sianNeed(t) && !hasSian(t)) { S.modal = { k: 'sianneed', id, title: '대표 시안을 첨부해 주세요', sub: `"${t.title}" 업무는 컨펌수정으로 넘기기 전에 대표 시안 이미지나 링크를 올려 주세요. 시안 섹션에서 올리면 컨펌수정으로 함께 넘어가요.`, fn: () => setStage(id, k, undo, true) }; return render(); }
   const prev = { stage: t.stage, stage_at: t.stage_at, done_at: t.done_at || null, subtasks: t.subtasks || [], confirm_at: t.confirm_at || null };
   // 시안 진행 → 컨펌수정: PC시안 자동 체크 / 완료: MO배너 후속작업 자동 체크 (손으로도 체크·해제 가능)
   let subs = t.subtasks || [], auto = '';
@@ -592,6 +599,7 @@ const pcBanner = () => typeof Notification !== 'undefined' && Notification.permi
   ? `<div class="banner">PC 알림을 켜면 보드 탭이 열려 있을 때 새 공지, 내게 배정된 업무, 컨펌 요청·결과, 휴가·놀금 결과, 팀 채팅 새 메시지를 윈도우 알림으로 알려 드려요. <button class="btn s pr" data-a="pcnoti">알림 켜기</button> <button class="btn s so" data-a="pcguide">사용법</button> <button class="btn s gh" data-a="pcnlater">다음에</button></div>` : '';
 function msgScroll() { const l = document.getElementById('mlist'); if (l) l.scrollTop = l.scrollHeight; }
 function render() {
+  if (typeof tipHide === 'function') tipHide();
   mergeAllow(); pcCheck(); if (S.phase === 'app') dotVisit(S.view);
   favUpdate();
   if (S.phase !== 'app') return;
@@ -617,6 +625,7 @@ function render() {
     ${navItems().map(([k, i, n, sn, c]) => k === 'tree' ? spTree() : k === 'chat' ? chatNav() : `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}${isOwner() && NAVDEF[k] ? '<div class="trow navrow">' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${emo(i)}${esc(n)}${c ? `<span class="cnt">${c}</span>` : dot(dotOn(k))}</button>${isOwner() && NAVDEF[k] ? `<button type="button" class="tbtn nvm" data-navm="${k}" title="메뉴 이름 바꾸기" aria-label="${esc(n)} 메뉴 이름 바꾸기">…</button></div>` : ''}`).join('')}
     <div class="sec sp">내 정보</div>
     <div class="sbmerow sp"><button class="nav" data-a="me">${av(S.me)}${esc(me.name)}</button>${BE.kind === 'sb' ? `<button type="button" class="btn s sbout" data-a="logout">로그아웃</button>` : ''}</div>
+    ${appInstallable() ? '<button type="button" class="nav sp sbinst" data-a="appinst">' + ic('plus') + '앱으로 설치</button>' : ''}
   </aside>
   <main>
     <header class="top"><button type="button" class="mbtn" data-a="mnav" aria-label="메뉴 열기" aria-expanded="${!!S.mnav}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="tw"><div class="crumb">${esc(st.team_name)} / ${crumb()}</div><h1>${(() => { const ed = (S.view === 'work' || S.view === 'leave') && isManager() ? 'leaf' : isOwner() && NAVDEF[S.view] && !(S.view === 'team' && !isOwner()) ? S.view : ''; return ed ? `<button type="button" class="h1ed" data-h1ed="${ed}" title="눌러서 메뉴 이름 바꾸기">${title()}<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>` : title(); })()}${S.view === 'team' ? (() => { const n = D.members.length, off = D.members.filter(m => m.active === false).length; return `<span class="hcnt">총 ${n}명${off ? ` · 활동 ${n - off}명 · 쉬는 중 ${off}명` : ''}</span>`; })() : ''}</h1></div>
@@ -1370,7 +1379,7 @@ VIEWS.team = () => {
     ${spaces().map(sp => `<div class="rep"><span>${esc(sp.name)}</span><b class="note">${(sp.years || []).map(o => esc(yName(o))).join(' · ')}</b></div>`).join('')}
     <p class="note">팀공간 하나가 파트 하나예요(예: 디자인1파트, 디자인2파트). 연도는 왼쪽 메뉴에서 팀공간 이름 옆 + 와 … 로 만들고 이름을 바꿔요 (관리자·팀장).</p></div>
   ${own && multiPart() ? partPanel() : ''}
-  <form class="panel" id="setForm"><div class="ph"><h2>팀 정보</h2></div>
+  <form class="panel" id="setForm"><div class="ph"><h2>팀 정보</h2><label class="autosw" title="켜면 메뉴와 버튼에 마우스를 올렸을 때 사용법 말풍선이 떠요. 직급마다 자기에게 맞는 설명만 보여요."><input type="checkbox" class="tg" id="tipsSw" ${tipsOn() ? 'checked' : ''}><span>사용법 툴팁</span></label></div>
     <div class="sblk"><label class="l" for="sN">팀 이름</label><input class="f" id="sN" value="${esc(st.team_name)}"><p class="note">왼쪽 메뉴 맨 위와 알림에 보이는 이름이에요.</p></div>
     ${multiPart() ? `<div class="sblk"><span class="l">요청 부서·업무 칩</span><p class="note">요청 부서는 위 "파트" 칸에서 파트마다 편집해요. 업무 칩(업무 성격)과, 사이트를 모든 파트에서 완전히 지우는 건 여기서 해요.</p><button type="button" class="btn s so" data-a="deptedit">업무 칩·전체 사이트 편집</button></div>
 ` : `    <div class="sblk dsec"><div class="dsech"><span class="l">요청 부서</span><span class="note">업무를 맡긴 사이트·부서 목록이에요. 줄을 끌어서 순서를 바꿔요</span><button type="button" class="btn s so" data-a="deptedit">사이트·하위 부서 편집</button></div>
@@ -1690,6 +1699,9 @@ function rvThumb(t, sm) {
   if (!imgOn()) return ''; const l = taskImgs(t.id); if (!l.length) return '';
   return `<button type="button" class="rvth${sm ? ' sm' : ''}" data-iview="${l[0].id}" aria-label="${esc(t.title)} 시안 이미지 ${l.length}장 크게 보기">${imgBox(l[0])}${l.length > 1 ? `<span class="rvn">+${l.length - 1}</span>` : ''}</button>`;
 }
+/* v63 긴급 칩: 누르면 우선순위가 긴급 ↔ 보통으로 바뀌어요 */
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-urg]'); if (!b || b.disabled) return; e.preventDefault(); e.stopPropagation(); const sel = $('#' + b.dataset.urg); if (!sel) return; sel.value = sel.value === 'urgent' ? 'normal' : 'urgent'; sel.dispatchEvent(new Event('change', { bubbles: true })); const on = sel.value === 'urgent'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }, true);
+document.addEventListener('change', e => { const el = e.target; if (!el || (el.id !== 'nwP' && el.id !== 'dPri')) return; const b = document.querySelector(`[data-urg="${el.id}"]`); if (b) { const on = el.value === 'urgent'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } });
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-rvsp],[data-rvmine],[data-rvtab]'); if (!b) return; if (b.dataset.rvtab) { S.rvTab = b.dataset.rvtab; S.imgN = 60; if (b.dataset.go) return; } else if (b.dataset.rvsp) { S.rvSp = b.dataset.rvsp; S.imgN = 60; } else { S.rvMine = !S.rvMine; S.imgN = 60; } render(); });
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-wmain]'); if (!b) return; e.stopPropagation();
@@ -1772,7 +1784,7 @@ function renderDrawer() {
       <div class="kv" style="grid-column:1/-1;align-items:start"><span style="padding-top:6px">담당자</span><div>${whoChips(t.assignees || [], 'drawer', ed)}${!ed && !(t.assignees || []).length ? `<button type="button" class="btn s so" data-claim="${t.id}" style="margin-top:6px">내가 맡기</button>` : ''}${pickerHtml('drawer', t.assignees || [])}</div></div>
       <div class="kv"><span>시작일</span><input class="f" type="date" id="dStart" value="${esc(t.start_date || '')}" ${dis} style="height:34px"></div>
       <div class="kv"><span>마감일</span><span style="display:flex;gap:6px;align-items:center"><input class="f" type="date" id="dDue" value="${esc(t.due || '')}" ${dis} style="height:34px">${late(t) ? `<span class="dt bad">${diff(t.due, today())}일 지남</span>` : ''}</span></div>
-      <div class="kv"><span>우선순위</span><select class="f" id="dPri" ${dis} style="height:34px">${opts(PRI, t.pri)}</select></div>
+      <div class="kv"><span>우선순위</span><div class="prirow"><select class="f" id="dPri" ${dis} style="height:34px">${opts(PRI, t.pri)}</select>${urgChip('dPri', t.pri, !!dis)}</div></div>
       <div class="kv"><span>요청 부서</span><select class="f" id="dDept" ${dis} style="height:34px">${dOpts(t.dept, tSp(t))}</select></div>
       ${needConf(t.kind) ? `<div class="kv"><span>컨펌자</span>${ownerSelf(t) ? '<span class="note">팀장 본인 업무 · 자동 통과</span>' : `<select class="f" id="dConf" ${dis} style="height:34px"><option value="">선택</option>${confOpts(t.assignees, t.created_by).map(p => `<option value="${esc(p.user_id)}"${p.user_id === t.confirmer ? ' selected' : ''}>${esc(p.name)} (${rank(p.user_id) === 3 ? '팀장' : '파트장'})</option>`).join('')}</select>`}</div>` : ''}
       <div class="kv"><span>컨펌일</span><span class="note">${t.confirm_at ? fmt(t.confirm_at) : '-'}</span></div>
@@ -1830,7 +1842,7 @@ function foldDrawer() {
     const body = document.createElement('div'); body.className = 'fbody'; sec.appendChild(body);
     i++;
     while (i < kids.length && !kids[i].classList.contains('h3') && !kids[i].classList.contains('dend')) { body.appendChild(kids[i]); i++; }
-    const shut = !(foldK(name) in st ? !!st[foldK(name)] : defOpen(name)) && !(name === '하위 업무' && S.subFocus != null);
+    const shut = !(foldK(name) in st ? !!st[foldK(name)] : defOpen(name)) && !(name === '하위 업무' && S.subFocus != null) && !(name === '시안' && S.sianOpen); if (name === '시안' && S.sianOpen) S.sianOpen = false;
     sec.classList.toggle('shut', shut); h.setAttribute('aria-expanded', String(!shut));
   }
 }
@@ -1891,7 +1903,7 @@ function renderModal() {
     const f = m.f || {};
     body = `<form id="newForm"><h2>새 업무</h2><p class="note">담당자는 처음엔 미지정이에요. 필요하면 "담당자 지정"으로 여러 명을 고를 수 있어요.</p>
       <label class="l" for="nwT">업무 이름</label><div class="nwt"><input class="f" id="nwT" required value="${esc(f.title || '')}" placeholder="예: 1월 프로모션 배너"><button type="button" class="pdot lab${m.plan ? ' on' : ''}" data-nwplan="1" role="radio" aria-checked="${!!m.plan}" title="기획서 ${m.plan ? '있음' : '없음'}">${m.plan ? ENV_OPEN : ENV_SHUT}</button><span class="note">기획서 있음</span></div>
-      <div class="fields"><div><label class="l" for="nwK">업무 성격 <b class="req" aria-label="필수">*</b></label><select class="f" id="nwK" aria-required="true"><option value="">선택</option>${kindNames().map(k => `<option${k === f.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
+      <div class="fields"><div><label class="l" for="nwK">업무 성격 <b class="req" aria-label="필수">*</b></label><div class="prirow"><select class="f" id="nwK" aria-required="true"><option value="">선택</option>${kindNames().map(k => `<option${k === f.kind ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select>${urgChip('nwP', f.pri || 'normal')}</div></div>
       <div><label class="l" for="nwD">요청 부서</label><select class="f" id="nwD">${dOpts(f.dept, spId())}</select></div>
       <div><label class="l" for="nwS">시작일</label><input class="f" type="date" id="nwS" value="${esc(f.start_date || '')}"></div>
       <div><label class="l" for="nwE">마감일</label><input class="f" type="date" id="nwE" value="${esc(f.due || '')}"></div>
@@ -1903,6 +1915,10 @@ function renderModal() {
       <div class="mact"><button type="button" class="btn" data-a="mclose">닫기</button><button class="btn pr">만들기</button></div></form>`;
   } else if (m.k === 'text') {
     body = `<form id="textForm"><h2>${esc(m.title)}</h2><p class="note">${esc(m.sub || '')}</p><textarea id="mtx" required placeholder="${esc(m.ph || '')}"></textarea><div class="mact"><button type="button" class="btn" data-a="mclose">닫기</button><button class="btn pr">${esc(m.ok || '보내기')}</button></div></form>`;
+  } else if (m.k === 'info') {
+    body = `<h2>${esc(m.title)}</h2><p class="note" style="font-size:14px;color:var(--t2)">${esc(m.sub)}</p><div class="mact"><button class="btn pr" data-a="mclose">알겠어요</button></div>`;
+  } else if (m.k === 'sianneed') {
+    body = `<div class="sianneed">${ic('clip')}<h2>${esc(m.title)}</h2><p>${esc(m.sub)}</p></div><div class="mact"><button class="btn gh" data-a="mok">첨부 없이 넘기기</button><button class="btn pr" data-a="siango">시안 첨부하러 가기</button></div>`;
   } else if (m.k === 'confirm') {
     body = `<h2>${esc(m.title)}</h2><p class="note" style="font-size:14px;color:var(--t2)">${esc(m.sub)}</p><div class="mact"><button class="btn" data-a="mclose">닫기</button><button class="btn ${m.danger ? 'dg' : 'pr'}" data-a="mok">${esc(m.ok)}</button></div>`;
   } else if (m.k === 'fixreq') {
@@ -2116,6 +2132,7 @@ async function deptEdit(a, i) {
   let moved = 0;
   for (const [ov, nv] of mv) { const n = D.tasks.filter(t => t.dept === ov).length; if (n) { moved += n; await BE.upd('tasks', { dept: ov }, { dept: nv }); } }
   for (const x of m.kl.filter(x => x.old && x.old !== x.n)) { const n = D.tasks.filter(t => t.kind === x.old).length; if (n) { moved += n; await BE.upd('tasks', { kind: x.old }, { kind: x.n }); } }
+  { const kr = m.kl.filter(x => x.old && x.old !== x.n).map(x => [x.old, x.n]); if (kr.length) window.dispatchEvent(new CustomEvent('kinds-renamed', { detail: kr })); } // v63 평가 대상 성격·기준 작업일도 새 이름으로
   S.modal = null; toast(moved ? `저장했어요. 이름이 바뀐 업무 ${moved}건도 새 이름으로 옮겼어요` : '저장했어요'); render();
 }
 async function acEdit(a, del) {
@@ -2395,6 +2412,7 @@ async function act(a, el) {
   if (a === 'me') { S.modal = { k: 'me' }; return render(); }
   if (a === 'meimgdel') { S.modal.img = null; return render(); }
   if (a === 'mok') { const fn = S.modal.fn; S.modal = null; render(); return fn && fn(); }
+  if (a === 'siango') { const id = S.modal && S.modal.id; S.modal = null; if (!id) return render(); S.open = id; S.sianOpen = true; render(); setTimeout(() => { const v = $('#vU'); if (v) { v.scrollIntoView({ block: 'center', behavior: 'smooth' }); v.focus(); } }, 60); return; }
   if (a === 'nudge') { for (const t of myTasks().filter(t => t.stage === 'confirm')) await notify('nudge', t.id, [t.confirmer || people().find(p => p.role === 'leader')?.user_id], `${M(S.me).name}님이 컨펌을 기다려요 · ${t.title} (${confirmDays(t)}일째)`); return toast('컨펌자에게 알렸어요'); }
   if (a === 'brcopy') { const t = `${fmtW(today())} ${M(S.me).name}님 업무 브리핑\n` + brText(myStats(), balance(S.me)).map(l => '· ' + l).join('\n'); try { await navigator.clipboard.writeText(t); toast('브리핑 문구를 복사했어요'); } catch (_) { toast('복사하지 못했어요'); } return; }
   if (a === 'copyrep' || a === 'copylink') { const txt = a === 'copyrep' ? weeklyText() : (T(S.open) || {}).title; try { await navigator.clipboard.writeText(txt); toast('복사했어요'); } catch (_) { S.modal = { k: 'text', title: '복사가 막혔어요', sub: '아래 글을 직접 선택해 복사해 주세요.', ok: '닫기', ph: '', fn: () => {} }; render(); $('#mtx').value = txt; } return; }
@@ -2405,11 +2423,15 @@ async function act(a, el) {
   if (a === 'tltoday') { S.tlStart = null; S.yr = null; try { localStorage.removeItem('yr'); } catch (_) {} return render(); }
   if (a === 'logout') { await BE.sb.auth.signOut(); location.reload(); }
   if (a === 'relogin') { location.reload(); }
+  if (a === 'appinst') { if (instEvt) { const ev = instEvt; instEvt = null; ev.prompt(); return; }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), safari = /^((?!chrome|android|crios|edg).)*safari/i.test(navigator.userAgent);
+    S.modal = { k: 'info', title: '앱으로 설치하는 방법', sub: ios || safari ? '사파리에서 공유 버튼을 누르고 "홈 화면에 추가"(맥은 "Dock에 추가")를 눌러 주세요.' : '크롬이나 엣지에서 주소창 오른쪽의 설치 아이콘을 누르거나, 오른쪽 위 ⋮ 메뉴에서 "앱 설치"(또는 "저장 및 공유 > 앱 설치")를 눌러 주세요. 메뉴에 없으면 이미 설치돼 있을 수 있어요.'}; return render(); }
 }
 document.addEventListener('change', e => {
   const el = e.target, t = S.open && T(S.open);
   if (el.dataset.tifile) { tIconFile(el.files && el.files[0]); el.value = ''; return; }
   if (el.dataset.ngmv != null && isOwner()) return ngMove(+el.dataset.ngmv, el.value);
+  if (el.id === 'tipsSw' && isOwner()) { const on = el.checked; return BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), tips: on } }).then(ok => ok && toast(on ? '사용법 툴팁을 켰어요. 메뉴에 마우스를 올리면 설명이 떠요' : '사용법 툴팁을 껐어요')); }
   if (el.id === 'autoLv' && isOwner()) { const on = el.checked; return BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), autoLeave: on } }).then(ok => ok && toast(on ? '휴가 자동 승인을 켰어요. 새 휴가 신청이 바로 승인돼요' : '휴가 자동 승인을 껐어요')); }
   if (el.id === 'nwK' && S.modal && S.modal.k === 'new') { const g = id => { const x = $('#' + id); return x ? x.value : undefined; }, keep = { title: g('nwT'), start_date: g('nwS'), due: g('nwE'), dept: g('nwD'), pri: g('nwP'), memo: g('nwM') }; Object.keys(keep).forEach(k => keep[k] === undefined && delete keep[k]); S.modal.f = { ...S.modal.f, ...keep, kind: el.value }; return render(); } // v55: 성격을 바꿔도 적어 둔 이름·날짜·메모가 남게
   if (el.id === 'calK') { S.calK = el.value; return render(); }
@@ -2665,6 +2687,63 @@ function makeDemo() {
 }
 
 /* ================= 시작 ================= */
+/* v63 크롬 "앱 설치" (12/24 LUX): 서비스 워커는 저장본 없이 늘 새 파일을 받아요 */
+/* v63 (12/24 LUX "설치 버튼 넣어줘"): 왼쪽 메뉴 내 정보 아래 "앱으로 설치". 이미 앱으로 연 화면에서는 안 보여요.
+   크롬이 설치 창을 띄울 수 있으면 바로 띄우고, 아니면 브라우저 메뉴로 설치하는 방법을 알려 줘요. */
+let instEvt = null;
+const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const appInstallable = () => !isStandalone() && !S.appInstalled;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; });
+addEventListener('appinstalled', () => { instEvt = null; S.appInstalled = true; toast('앱으로 설치했어요. 바탕화면이나 시작 메뉴의 아이콘으로 열 수 있어요'); render(); });
+/* v63 사용법 툴팁 (12/24 LUX "사용법 기능 툴팁, 검정 말풍선", "직급에 따라 내용이 달라", "숨겨진 기능들이 있어서 다 다르게"):
+   마우스를 올리면 검정 말풍선으로 설명해요. m 팀원, l 파트장, g 팀장, o 관리자. 위 직급은 자기 글이 없으면 아래 직급 글을 써요.
+   글을 null로 두면 그 직급에서는 안 보여요. 팀 설정 > 팀 정보 "사용법 툴팁" 스위치로 팀 전체 켜고 꺼요(기본 켬). */
+const TIPS = [
+  ['.rail [data-go="my"],.side [data-go="my"]', { m: '내가 맡은 업무와 오늘 할 일을 한눈에 봐요.' }],
+  ['[data-go="work"]', { m: '업무를 리스트·보드·타임라인·캘린더로 봐요. 내가 만들었거나 맡은 업무만 고칠 수 있어요.', l: '우리 파트 업무를 단계별로 보고, 담당자를 배정하고 컨펌해요.', g: '모든 파트 업무를 보고, 담당자를 배정하고 컨펌해요.' }],
+  ['[data-go="cal"]', { m: '업무 마감일을 달력으로 봐요.' }],
+  ['[data-go="leave"]', { m: '휴가를 신청하고 팀원 휴가 일정을 봐요. 승인되면 알림이 와요.', l: '휴가를 신청하고 팀원 휴가 일정을 봐요. 날짜 칸 오른쪽 위 + 로 근태를 기록해요. 팀원에게는 보이지 않아요.', g: '휴가 신청을 승인하고 팀 휴가 일정을 봐요. 날짜 칸 오른쪽 위 + 로 근태를 기록해요. 팀원에게는 보이지 않아요.', o: '휴가 신청을 승인하고, 위쪽 스위치로 자동 승인을 켜고 꺼요. 날짜 칸 + 로 근태를 기록하고, 누적은 활동 내역에서 봐요.' }],
+  ['[data-go="notice"]', { m: '팀 공지와 우리 파트 회의록을 봐요.', l: '팀 공지를 쓰고, 우리 파트 회의록을 쓰고 고쳐요.', g: '팀 공지와 모든 파트 회의록을 쓰고 고쳐요.' }],
+  ['[data-go="msg"],[data-go="chat"]', { m: '팀원과 대화해요. 팀 전체 방과 우리 파트 방이 있어요.' }],
+  ['[data-go="dash"]', { l: '우리 파트 업무 진행 상황과 마감이 가까운 업무를 봐요.', g: '모든 파트 업무 진행 상황과 마감이 가까운 업무를 봐요.', o: '모든 파트 진행 상황, 이번 주 리포트, 관리자 메모를 봐요.' }],
+  ['[data-go="inbox"]', { m: '나에게 온 배정·컨펌·댓글 알림을 모아 봐요.' }],
+  ['[data-go="assets"]', { m: '팀이 함께 쓰는 파일과 링크를 모아 둔 곳이에요.' }],
+  ['[data-go="req"]', { m: '다른 부서에서 들어온 디자인 요청을 봐요.', l: '들어온 디자인 요청을 업무로 바꾸고 담당자를 정해요.' }],
+  ['[data-go="review"]', { m: null, l: '첫 시안을 보고 점수를 남겨요. 다른 사람이 남긴 점수는 보이지 않아요.', o: '평가자들이 남긴 점수를 모아 보고 확정해요. 확정과 풀기는 관리자만 해요.' }],
+  ['[data-go="team"]', { m: '매주 반복되는 업무를 등록해 두면 월요일에 자동으로 만들어져요.', o: '팀원 초대, 직급, 파트, 요청 부서, 메뉴 보이기 같은 팀 설정을 바꿔요.' }],
+  ['[data-go="perf"]', { m: null, o: '업무 성과·디자인 역량·근태를 모아 보고 월 평가를 확정해요. 관리자에게만 보여요.' }],
+  ['[data-navm]', { m: null, o: '메뉴 이름을 바꿔요. 팀 전체에 같게 보여요.' }],
+  ['[data-a="new"]', { m: '새 업무를 만들어요. 제목, 요청 부서, 마감일만 넣어도 돼요.', l: '새 업무를 만들고 바로 담당자를 배정해요.' }],
+  ['.tabs [data-tab="list"]', { m: '업무를 단계별 목록으로 봐요.' }],
+  ['.tabs [data-tab="board"]', { m: '업무 카드를 끌어서 다른 단계에 놓으면 단계가 바뀌어요.' }],
+  ['.tabs [data-tab="timeline"]', { m: '업무 기간을 막대로 보고 겹치는 일정을 확인해요.' }],
+  ['.tabs [data-tab="calendar"]', { m: '마감일 기준으로 업무를 달력에 보여 줘요.' }],
+  ['label.search', { m: '업무 제목이나 사람 이름으로 찾아요.' }],
+  ['.attb', { m: null, l: '이 날짜의 근태를 기록해요. 팀원에게는 보이지 않아요.' }],
+  ['[data-a="appinst"]', { m: '보드를 컴퓨터에 앱처럼 설치해서 따로 된 창으로 열어요.' }],
+  ['[data-a="me"]', { m: '내 정보와 사진을 보고 고쳐요.' }],
+  ['[data-a="logout"]', { m: '이 기기에서 로그아웃해요.' }],
+];
+const TIP_SEL = TIPS.map(x => x[0]).join(',');
+const tipsOn = () => feat('tips');
+const tipText = el => { const ks = { owner: ['o', 'g', 'l', 'm'], manager: ['g', 'l', 'm'], leader: ['l', 'm'] }[S.role] || ['m'];
+  for (const [sel, t] of TIPS) if (el.matches(sel)) { for (const k of ks) if (t[k] !== undefined) return t[k]; return null; } return null; };
+let tipT = 0, tipEl = null;
+const tipHide = () => { clearTimeout(tipT); tipEl = null; const b = document.getElementById('tipbox'); if (b) b.remove(); };
+function tipShow(el) { const txt = tipText(el); if (!txt || !el.isConnected) return; tipHide(); tipEl = el;
+  const b = document.createElement('div'); b.id = 'tipbox'; b.setAttribute('role', 'tooltip'); b.textContent = txt; document.body.appendChild(b);
+  const r = el.getBoundingClientRect(), bw = b.offsetWidth, bh = b.offsetHeight, vw = innerWidth, vh = innerHeight;
+  let x, y, side;
+  if (el.closest('.rail,.side')) { side = 'r'; x = r.right + 10; y = r.top + r.height / 2 - bh / 2; }
+  else { side = r.bottom + bh + 12 > vh ? 't' : 'b'; x = r.left + r.width / 2 - bw / 2; y = side === 'b' ? r.bottom + 8 : r.top - bh - 8; }
+  x = Math.max(8, Math.min(x, vw - bw - 8)); y = Math.max(8, Math.min(y, vh - bh - 8));
+  b.style.left = x + 'px'; b.style.top = y + 'px'; b.dataset.side = side;
+  b.style.setProperty('--ax', side === 'r' ? (r.top + r.height / 2 - y) + 'px' : (r.left + r.width / 2 - x) + 'px'); }
+document.addEventListener('mouseover', e => { if (!tipsOn() || S.phase !== 'app' || (window.matchMedia && !matchMedia('(hover: hover)').matches)) return;
+  const el = e.target.closest && e.target.closest(TIP_SEL); if (!el || el === tipEl) return; tipHide(); tipEl = el; tipT = setTimeout(() => tipShow(el), 450); });
+document.addEventListener('mouseout', e => { if (tipEl && !(e.relatedTarget && tipEl.contains(e.relatedTarget))) tipHide(); });
+['mousedown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, tipHide, true));
+if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 async function boot() {
   if (DEMO) { BE = demoBackend(); S.me = 'u_lux'; S.role = 'owner'; S.ownerId = 'u_lux'; S.phase = 'app'; S.view = 'dash'; render(); loadExt(); return; }
   if (!window.supabase) { authScreen('<h1>불러오지 못했어요</h1><p class="note">Supabase 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.</p>'); return; }

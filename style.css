@@ -1161,3 +1161,19 @@ tr.moff td{opacity:.62}tr.moff .pill{white-space:nowrap;margin-left:6px}
 .attk .fc{height:28px;padding:0 9px;font-size:12px}
 .attx{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
 @media (hover:none){.attb{opacity:1}}
+/* v63 앱으로 설치 버튼 (왼쪽 메뉴 내 정보 아래) */
+.sbinst{color:var(--p7);font-size:13px}
+.sbinst .i{width:16px;height:16px}
+/* v63 사용법 툴팁: 검정 말풍선 (12/24 LUX) */
+#tipbox{position:fixed;z-index:9999;max-width:260px;padding:8px 11px;border-radius:8px;background:#18181B;color:#fff;font-size:12.5px;line-height:1.5;font-weight:500;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.18);animation:tipin .12s ease-out}
+#tipbox::after{content:"";position:absolute;width:8px;height:8px;background:#18181B;transform:rotate(45deg)}
+#tipbox[data-side="b"]::after{top:-4px;left:calc(var(--ax) - 4px)}
+#tipbox[data-side="t"]::after{bottom:-4px;left:calc(var(--ax) - 4px)}
+#tipbox[data-side="r"]::after{left:-4px;top:calc(var(--ax) - 4px)}
+@keyframes tipin{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+/* v63 긴급 칩 (12/24 LUX "업무성격 선택항목에 긴급", "함께 고르는 칩") */
+.prirow{display:flex;gap:6px;align-items:center}.prirow select{flex:1;min-width:0}
+.urgk{flex:none;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--t2);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.urgk.on{border-color:#E5484D;background:light-dark(#FDECEC,#3A1F22);color:light-dark(#D93025,#FF8A80)}.urgk:disabled{cursor:default;opacity:.55}
+/* v63 컨펌수정 전 시안 첨부 안내 (12/24 LUX "잘보이는 중간 위치에") */
+.sianneed{text-align:center;padding:6px 4px 2px}.sianneed svg{width:34px;height:34px;color:var(--p6,#7C5CFA);margin-bottom:6px}.sianneed h2{margin:0 0 8px}.sianneed p{margin:0;font-size:14px;line-height:1.6;color:var(--t2)}
