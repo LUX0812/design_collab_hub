@@ -60,7 +60,7 @@ const COLORS = ['#7C5CFA','#3E63DD','#0A6FA8','#12A594','#46A758','#9AB821','#F5
 /* ================= 상태 ================= */
 const CFG = window.BOARD_CONFIG || {};
 const DEMO = !CFG.supabaseUrl || !CFG.supabaseAnonKey || /[?&]demo(=|&|$)/.test(location.search);
-const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','member_allow','overtime','requests','assets','recurring','lead_notes','chat_rooms','team_msgs','task_images'];
+const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','member_allow','overtime','requests','assets','recurring','lead_notes','chat_rooms','team_msgs','task_images','att_checks'];
 const D = Object.fromEntries(TABLES.map(t => [t, []]));
 const S = { phase:'boot', view:'my', tab:'board', me:null, role:'none', filter:'all', q:'', tz:'week', tlStart:null, calM:null, lvM:null, calV:'all', calK:null, calW:null,
   yr: null, // 처음 열면 올해 (12/22 LUX)
@@ -367,7 +367,7 @@ function sbBackend() {
       const ch = sb.channel('board');
       // v25: 실시간 목록(publication)에 없는 표까지 구독하면 채널 전체가 실패해서 새 알림·변경이 아예 안 왔어요.
       // inbox_reads·leave_reasons·lead_notes는 빼고, 이 셋은 1분마다 다시 받는 것으로 대신해요.
-      const RT_OFF = ['inbox_reads', 'leave_reasons', 'lead_notes'];
+      const RT_OFF = ['inbox_reads', 'leave_reasons', 'lead_notes', 'att_checks'];
       TABLES.filter(t => !RT_OFF.includes(t) && (t !== 'task_images' || S.imgOk)).forEach(t => ch.on('postgres_changes', { event:'*', schema:'public', table:t }, () => { clearTimeout(timers[t]); timers[t] = setTimeout(() => after(t), 250); }));
       ch.subscribe(st => { S.rt = st; }); // 실시간 연결 상태 (내 정보 > PC 알림에 보여요)
       try { // v56 접속 표시: 창이 열려 있으면 접속 중, 다른 탭·창을 보고 있으면 자리 비움, 없으면 꺼짐
@@ -1000,7 +1000,7 @@ function tSpan(t) {
 }
 const tPct = (t, a, b) => { if (t.stage === 'done') return 100; const td = today(); if (td < a) return 0; if (td > b) return 100; return Math.round((diff(a, td) + 1) / (diff(a, b) + 1) * 100); };
 /* 달력: 일요일부터, 여러 날 일정은 한 줄로 이어진 막대 */
-function monthCal(ym, items) {
+function monthCal(ym, items, att) {
   const [y, m] = ym.split('-').map(Number), first = new Date(y, m - 1, 1), s0 = addD(ds(first), -first.getDay());
   const last = ds(new Date(y, m, 0)), weeks = []; for (let w = s0; w <= last; w = addD(w, 7)) weeks.push(w);
   const td = today(), H = HOL();
@@ -1011,7 +1011,7 @@ function monthCal(ym, items) {
     const lanes = []; for (const g of segs) { let i = 0; while ((lanes[i] || []).some(x => x.c <= g.c + g.n - 1 && g.c <= x.c + x.n - 1)) i++; (lanes[i] = lanes[i] || []).push(g); g.lane = i; }
     const days = Array.from({ length: 7 }, (_, i) => addD(ws, i));
     return `<div class="wk" style="grid-template-rows:24px repeat(${lanes.length},21px) minmax(10px,1fr)">${days.map((d, i) => { const dd = pd(d), out = dd.getMonth() !== m - 1, hol = H[d];
-      return `<div class="dc${out ? ' out' : (i === 0 || i === 6) ? ' we' : ''}${hol && !out ? ' hol' : ''}" style="grid-column:${i + 1}"><span class="dn${i === 0 || hol ? ' red' : i === 6 ? ' blue' : ''}">${d === td ? `<b class="tdn">${dd.getDate()}</b>` : dd.getDate()}</span>${hol ? `<span class="hn" title="${esc(hol)}">${esc(hol)}</span>` : ''}</div>`; }).join('')}
+      return `<div class="dc${out ? ' out' : (i === 0 || i === 6) ? ' we' : ''}${hol && !out ? ' hol' : ''}" style="grid-column:${i + 1}"><span class="dn${i === 0 || hol ? ' red' : i === 6 ? ' blue' : ''}">${d === td ? `<b class="tdn">${dd.getDate()}</b>` : dd.getDate()}</span>${hol ? `<span class="hn" title="${esc(hol)}">${esc(hol)}</span>` : ''}${att && !out ? (() => { const n = (D.att_checks || []).filter(c => c.day === d).length; return `<button type="button" class="attb${n ? ' on' : ''}" data-attday="${d}" title="근태 체크" aria-label="${dd.getMonth() + 1}월 ${dd.getDate()}일 근태 체크${n ? ' ' + n + '건' : ''}">${n || '+'}</button>`; })() : ''}</div>`; }).join('')}
       ${segs.map(g => g.pat ? patBar(g, ws) : `<${g.open ? 'button' : 'span'} class="bev ${g.cls}${g.cs ? ' cs' : ''}${g.ce ? ' ce' : ''}" style="grid-column:${g.c} / span ${g.n};grid-row:${g.lane + 2}${g.task ? `;--pg:${segPct(g, ws)}%` : ''}" title="${esc(g.title || g.label)}"${g.open ? ` data-open="${g.open}"` : ''}>${esc(g.label)}</${g.open ? 'button' : 'span'}>`).join('')}</div>`; }).join('')}</div>`;
 }
 function segPct(g, ws) {
@@ -1202,7 +1202,7 @@ VIEWS.leave = () => {
     myot: () => fold('myot', `내 야근·특근 · ${Y}년`, myOtBody, myOt.filter(o => o.status === 'wait').length ? `<span class="pill info">대기 ${myOt.filter(o => o.status === 'wait').length}</span>` : '', true) };
   const order = lvOrder().filter(k => movable[k]); Object.keys(movable).forEach(k => { if (!order.includes(k)) order.push(k); });
   return `${strip}${teamUse}<div class="grid gside"><div class="grid"><div class="panel">${calHead('lvM', ym)}
-    ${monthCal(ym, leaveItems())}
+    ${monthCal(ym, leaveItems(), isLeader())}
     <p class="note">흐린 막대는 승인 대기예요. ${isManager() ? '팀원에게는 다른 사람 휴가가 이름과 날짜로만 보여요.' : '다른 사람 휴가는 이름과 날짜만 보여요.'} 사유는 본인과 관리자·팀장만 봐요.</p></div>
     ${ngCard}</div>
   <div class="grid lvside">
@@ -1937,6 +1937,14 @@ function renderModal() {
     body = `<h2>팀 아이콘 바꾸기</h2><p class="note">팀원 누구나 바꿀 수 있어요. 왼쪽 메뉴 로고와 브라우저 탭 아이콘이 함께 바뀌고, 팀 모두에게 같게 보여요.</p>${tiPicker()}<div class="mact"><button class="btn" data-a="mclose">닫기</button></div>`;
   } else if (m.k === 'pcguide') {
     body = `<h2>PC 알림 사용법</h2>${pcGuide()}<div class="mact">${typeof Notification !== 'undefined' && Notification.permission === 'default' ? '<button class="btn pr" data-a="pcnoti">알림 켜기</button>' : ''}<button class="btn" data-a="mclose">닫기</button></div>`;
+  } else if (m.k === 'att') {
+    /* v62 근태 체크 (12/24 LUX): 파트장 이상만. 팀원에게는 보이지 않아요(서버에서도 막음). 사유 있음은 점수에 넣지 않아요 */
+    const day = m.day, ck = (D.att_checks || []).filter(c => c.day === day), ppl = people().filter(p => p.user_id !== S.me && p.user_id !== S.ownerId);
+    const K = [['late10', '지각 10분↑'], ['late20', '지각 20분↑'], ['late30', '지각 30분↑'], ['early', '조퇴'], ['absent', '결근']];
+    body = `<h2>근태 체크 · ${fmtW ? fmtW(day) : day}</h2><p class="note">사람마다 해당하는 칸을 누르면 바로 저장돼요. 다시 누르면 지워져요. 이 기록은 체크한 사람과 관리자만 볼 수 있어요.</p>
+    <div class="attl">${ppl.map(p => { const mine = ck.filter(c => c.user_id === p.user_id), ex = mine.length ? mine.every(c => c.excused) : !!(m.ex || {})[p.user_id];
+      return `<div class="attr"><span class="attn">${av(p.user_id, 's')}${esc(p.name)}</span><span class="attk">${K.map(([k, n]) => `<button type="button" class="fc" data-attk="${esc(p.user_id)}|${k}" aria-pressed="${mine.some(c => c.kind === k)}">${n}</button>`).join('')}</span><label class="note attx"><input type="checkbox" data-attex="${esc(p.user_id)}"${ex ? ' checked' : ''}> 사유 있음</label></div>`; }).join('') || '<p class="note">체크할 사람이 없어요.</p>'}</div>
+    <div class="mact" style="margin-top:12px"><button class="btn" data-a="mclose">닫기</button></div>`;
   } else if (m.k === 'room') {
     const ppl = people().filter(p => p.user_id !== S.me);
     body = `<h2>${m.id ? '대화방 이름·초대 바꾸기' : '대화방 만들기'}</h2><p class="note">만든 사람이 방 관리자예요. 초대한 사람만 이 방을 보고 채팅할 수 있어요.</p>
@@ -2143,7 +2151,7 @@ document.addEventListener('click', async e => {
   if (S.vmenu && !e.target.closest('.vplus')) { S.vmenu = false; render(); }
   if (S.onOpen && !e.target.closest('.onl')) { S.onOpen = false; onlinePaint(); }
   if (S.mnav && e.target.closest('.side button.nav:not([data-sptog]):not([data-ytog]), .side [data-room]')) { S.mnav = false; const ap = document.getElementById('app'); if (ap) ap.classList.remove('mopen'); } // 모바일 메뉴: 화면을 고르면 닫아요
-  const el = e.target.closest('[data-inv],[data-invre],[data-navm],[data-h1ed],[data-nvreset],[data-adel],[data-tidel],[data-vcopy],[data-ngpdel],[data-lsall],[data-lsx],[data-lsdone],[data-myper],[data-myf],[data-brq],[data-ti],[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-psite],[data-rmpart],[data-dpart],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
+  const el = e.target.closest('[data-inv],[data-invre],[data-navm],[data-h1ed],[data-nvreset],[data-adel],[data-tidel],[data-vcopy],[data-ngpdel],[data-lsall],[data-lsx],[data-lsdone],[data-myper],[data-myf],[data-brq],[data-ti],[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-psite],[data-attday],[data-attk],[data-rmpart],[data-dpart],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
   if (el.dataset.ti != null) return tIconSave(el.dataset.ti);
   if (el.dataset.tidel != null) return tIconDel(el.dataset.tidel);
@@ -2270,6 +2278,12 @@ document.addEventListener('click', async e => {
   if (d.mtpick) { S.msgTask = d.mtpick; S.mtOpen = false; render(); const i = $('#msgT'); if (i) i.focus(); return; }
   if (d.roomed) return roomEdit((D.chat_rooms || []).find(x => x.id === d.roomed));
   if (d.room) { S.room = d.room; S.msgMore = 0; try { localStorage.setItem('room', d.room); } catch (_) {} go('msg'); setTimeout(msgScroll, 0); return; }
+  if (d.attday && isLeader()) { S.modal = { k: 'att', day: d.attday, ex: {} }; return render(); }
+  if (d.attk && isLeader()) { const m = S.modal; if (!m || m.k !== 'att') return; const [u, k] = d.attk.split('|'), day = m.day, mine = (D.att_checks || []).filter(c => c.day === day && c.user_id === u);
+    const hit = mine.find(c => c.kind === k), ex = mine.length ? mine.every(c => c.excused) : !!(m.ex || {})[u];
+    if (hit) { await BE.del('att_checks', { id: hit.id }); return render(); }
+    if (k.startsWith('late')) for (const c of mine.filter(c => c.kind.startsWith('late'))) await BE.del('att_checks', { id: c.id });
+    await BE.ins('att_checks', { user_id: u, day, kind: k, excused: ex, created_by: S.me }); return render(); }
   if (d.psite && isOwner()) { const [sid, site] = d.psite.split('|'), f = setting().features || {}, pd = { ...(f.partDepts || {}) }, cur = Array.isArray(pd[sid]) ? pd[sid] : [];
     const nx = cur.includes(site) ? cur.filter(x => x !== site) : [...cur, site]; if (nx.length) pd[sid] = nx; else delete pd[sid];
     if (await BE.upd('settings', { id: 1 }, { features: { ...f, partDepts: pd } })) render(); return; }
@@ -2401,6 +2415,8 @@ document.addEventListener('change', e => {
   if (el.id === 'calK') { S.calK = el.value; return render(); }
   if (el.id === 'calW') { S.calW = el.value; return render(); }
   if (el.id === 'mpartSel') { S.mpart = el.value; return render(); }
+  if (el.dataset && el.dataset.attex && isLeader()) { const m = S.modal; if (!m || m.k !== 'att') return; const u = el.dataset.attex, v = el.checked, mine = (D.att_checks || []).filter(c => c.day === m.day && c.user_id === u);
+    m.ex = { ...(m.ex || {}), [u]: v }; return (async () => { for (const c of mine) await BE.upd('att_checks', { id: c.id }, { excused: v }); render(); })(); }
   if (el.name === 'pview' && isOwner()) { const v = el.value === 'own' ? 'own' : 'shared'; return BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), partView: v } }).then(ok => { if (ok) { toast(v === 'own' ? '파트 각자 보기로 바꿨어요' : '파트 서로 보기로 바꿨어요'); render(); } }); }
   if (['otD', 'otS', 'otE'].includes(el.id)) return otSync();
   if ((el.id === 'lvF' || el.id === 'lvT') && el.value) {

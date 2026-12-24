@@ -1148,3 +1148,16 @@ tr.moff td{opacity:.62}tr.moff .pill{white-space:nowrap;margin-left:6px}
 .dadd{width:26px;height:26px;border-radius:999px;border:1px dashed var(--line);background:none;color:var(--p6);font-weight:700;cursor:pointer;line-height:1}
 .dcw .pop{position:absolute;z-index:20}
 @media (max-width:760px){.dctr{grid-template-columns:70px 1fr 32px}.dctr .dsubc,.dctr .dcw{grid-column:1/-1}}
+/* v62 근태 체크 (파트장 이상만 보여요) */
+.mcal .dc{position:relative}
+.attb{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;border:1px dashed var(--line);background:var(--card);color:var(--faint);font-size:11px;font-weight:700;line-height:16px;cursor:pointer;opacity:0;transition:opacity .15s}
+.mcal .dc:hover .attb,.attb:focus-visible,.attb.on{opacity:1}
+.attb.on{border-style:solid;border-color:var(--p5);color:var(--p7);background:var(--p1)}
+.attl{display:grid;gap:2px;max-height:60vh;overflow:auto}
+.attr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line2)}
+.attr:first-child{border-top:0}
+.attn{display:inline-flex;align-items:center;gap:6px;min-width:84px;font-weight:600}
+.attk{display:flex;flex-wrap:wrap;gap:4px}
+.attk .fc{height:28px;padding:0 9px;font-size:12px}
+.attx{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+@media (hover:none){.attb{opacity:1}}
