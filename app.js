@@ -579,7 +579,7 @@ function pcCheck() {
   if (!PCN.ok()) return;
   const show = (title, body, tag, fn) => { try { const n = new Notification(title, { body: String(body || '').slice(0, 140), tag }); n.onclick = () => { window.focus(); fn && fn(); n.close(); }; } catch (_) {} };
   const pf = pcPref();
-  fresh.filter(a => pcWant(a) && pf[pcKind(a)]).slice(0, 3).forEach(a => show(actEmo(a) + ' ' + (a.kind === 'ngdone' ? '놀금 배치가 끝났어요' : setting().team_name || '디자인 업무 보드'), a.kind === 'ngdone' ? String(a.text || '').split('\n\n')[0].split('\n').slice(1).join(' ') : a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }));
+  fresh.filter(a => pcWant(a) && pf[pcKind(a)]).slice(0, 3).forEach(a => show(actEmo(a) + ' ' + (a.kind === 'ngdone' ? '놀금 배치가 끝났어요' : setting().team_name || '덕분에'), a.kind === 'ngdone' ? String(a.text || '').split('\n\n')[0].split('\n').slice(1).join(' ') : a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }));
   if (pf.notice) nn.filter(n => n.kind === 'notice' && n.author !== S.me).slice(0, 2).forEach(n => show('📢 새 공지 · ' + (setting().team_name || ''), n.title, 'n' + n.id, () => go('notice')));
   if (pf.chat) nm.filter(m => m.author !== S.me && (S.view !== 'msg' || document.hidden || (curRoom() || {}).id !== m.room_id)).slice(-2).forEach(m => { const rm = (D.chat_rooms || []).find(x => x.id === m.room_id); show('💬 ' + (rm ? rm.name : '팀 채팅') + ' · ' + M(m.author).name, m.body, 'm' + m.id, () => { S.room = m.room_id; go('msg'); }); });
 }
@@ -614,7 +614,7 @@ function render() {
   $('#app').className = 'app' + (simple ? ' simple' : '') + (S.mnav ? ' mopen' : '');
   { let st = document.getElementById('stcStyle'); if (!st) { st = document.createElement('style'); st.id = 'stcStyle'; document.head.appendChild(st); } const css = stageStyle(); if (st.textContent !== css) st.textContent = css; }
   $('#app').innerHTML = `
-  <nav class="rail" aria-label="메뉴"><button type="button" class="logo logoed" data-a="ticon" title="팀 아이콘 바꾸기" aria-label="팀 아이콘 바꾸기">${tIconImg()}<span class="lgchg">변경</span></button>
+  <nav class="rail" aria-label="메뉴"><button type="button" class="logo logoed" data-a="ticon" title="팀 아이콘 바꾸기" aria-label="팀 아이콘 바꾸기">${tIconImg()}<span class="lgchg">변경</span></button>${evLogoTxt()}
     <button class="lnbt" data-a="lnb" aria-label="${simple ? '메뉴 자세히 펼치기' : '메뉴 접기'}" title="${simple ? '메뉴 펼치기' : '메뉴 접기'}" aria-expanded="${!simple}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${simple ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'}"/></svg></button>
     ${railItems().map(([k, i, n, c, cur]) => `<button data-go="${k}" aria-current="${cur}" aria-label="${n}">${ic(i)}${n}${c ? `<span class="rcnt">${c}</span>` : dot(dotOn(k === 'cal' ? '' : k))}</button>`).join('')}
     <button class="me" data-a="me" title="내 정보" aria-label="내 정보">${av(S.me)}</button></nav>
@@ -625,15 +625,16 @@ function render() {
     ${navItems().map(([k, i, n, sn, c]) => k === 'tree' ? spTree() : k === 'chat' ? chatNav() : `${k === 'req' ? '<div class="sec sp">디자인 요청</div>' : k === 'team' ? '<div class="sec sp">관리</div>' : ''}${isOwner() && NAVDEF[k] ? '<div class="trow navrow">' : ''}<button class="nav" data-go="${k}" aria-current="${S.view === k}">${emo(i)}${esc(n)}${c ? `<span class="cnt">${c}</span>` : dot(dotOn(k))}</button>${isOwner() && NAVDEF[k] ? `<button type="button" class="tbtn nvm" data-navm="${k}" title="메뉴 이름 바꾸기" aria-label="${esc(n)} 메뉴 이름 바꾸기">…</button></div>` : ''}`).join('')}
     <div class="sec sp">내 정보</div>
     <div class="sbmerow sp"><button class="nav" data-a="me">${av(S.me)}${esc(me.name)}</button>${BE.kind === 'sb' ? `<button type="button" class="btn s sbout" data-a="logout">로그아웃</button>` : ''}</div>
-    ${appInstallable() ? '<button type="button" class="nav sp sbinst" data-a="appinst">' + ic('plus') + '앱으로 설치</button>' : ''}
+    ${instBtn()}
   </aside>
   <main>
     <header class="top"><button type="button" class="mbtn" data-a="mnav" aria-label="메뉴 열기" aria-expanded="${!!S.mnav}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="tw"><div class="crumb">${esc(st.team_name)} / ${crumb()}</div><h1>${(() => { const ed = (S.view === 'work' || S.view === 'leave') && isManager() ? 'leaf' : isOwner() && NAVDEF[S.view] && !(S.view === 'team' && !isOwner()) ? S.view : ''; return ed ? `<button type="button" class="h1ed" data-h1ed="${ed}" title="눌러서 메뉴 이름 바꾸기">${title()}<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>` : title(); })()}${S.view === 'team' ? (() => { const n = D.members.length, off = D.members.filter(m => m.active === false).length; return `<span class="hcnt">총 ${n}명${off ? ` · 활동 ${n - off}명 · 쉬는 중 ${off}명` : ''}</span>`; })() : ''}</h1></div>
       <div class="r">${onlineBtn()}<button class="btn pr" data-a="new">${ic('plus')}새 업무</button></div></header>
     ${S.view === 'work' ? `<div class="tabs" role="tablist">${[['list','리스트'],['board','보드'],['timeline','타임라인'],['calendar','캘린더']].map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}</div>` : ''}
-    <section class="view">${imgBanner()}${banner()}${VIEWS[S.view]()}</section>
+    <section class="view">${evBanner()}${imgBanner()}${banner()}${VIEWS[S.view]()}</section>
   </main>`;
   renderDrawer(); renderModal();
+  if (!S.tourChk && S.phase === 'app') { S.tourChk = 1; setTimeout(tourCheck, 900); } else if (S.tour) setTimeout(tourDraw, 0);
   if (S.view === 'team' && isOwner() && !S.authSt) authLoad();
   if (S.view === 'perf') { const h = document.querySelector('.evlock .ph h2'); if (h) h.textContent = navN('perf'); } // 활동 내역 잠금 화면 제목도 메뉴 이름을 따라가요
   for (const [id, v, cb] of kept) { const x = document.getElementById(id); if (x && x.form) { if (cb) x.checked = v; else if (x.value !== v) x.value = v; } }
@@ -895,7 +896,7 @@ function lcfg() {
   const order = (v && Array.isArray(v.order) ? v.order.filter(k => LDEF.order.includes(k)) : []);
   LDEF.order.forEach(k => { if (!order.includes(k)) order.push(k); });
   const on = v && Array.isArray(v.on) ? v.on.filter(k => LCOLS[k]) : LDEF.on.slice();
-  return { order, on };
+  return { order, on, sel: !(v && v.sel === false) }; // v64 12/24 LUX "view+ 에서 삭제 체크박스 온오프"
 }
 const lsave = c => { try { localStorage.setItem('lcols2', JSON.stringify(c)); } catch (_) {} };
 const lcolsOn = () => { const c = lcfg(); return ['who', ...c.order].filter(k => c.on.includes(k)); };
@@ -904,6 +905,7 @@ function viewPlus() {
   return `<span class="vplus"><button class="fc" data-a="vplus" aria-expanded="${!!S.vmenu}">View+</button>${S.vmenu ? `<div class="vmenu" role="menu"><div class="note">보일 열 고르기</div>
     <label class="vmi dis"><input type="checkbox" class="tg" checked disabled> 업무명</label>
     ${['who', ...c.order].map(k => `<label class="vmi"><input type="checkbox" class="tg" data-lcol="${k}"${c.on.includes(k) ? ' checked' : ''}> ${LCOLS[k][0]}</label>`).join('')}
+    <div class="note" style="margin-top:6px">줄 앞</div><label class="vmi"><input type="checkbox" class="tg" data-lcol="__sel"${c.sel ? ' checked' : ''}> 선택 체크박스</label>
     <div class="note">머리줄에서 열 이름을 끌어 순서를 바꿔요. 업무명·담당은 맨 앞에 고정돼요.</div><button class="btn s gh" data-a="lreset">처음 설정으로</button></div>` : ''}</span>`;
 }
 function lcell(k, t) {
@@ -960,7 +962,7 @@ function listView() {
   const head = `<div class="scroll lhwrap lsc"><table class="ltbl lhead" style="min-width:${lmw}px">${cg}<thead><tr><th>업무</th>${cols.map(k => k === 'who' ? `<th>${LCOLS[k][0]}</th>` : `<th draggable="true" data-rd="c|${k}" class="lth" title="끌어서 순서 바꾸기">${LCOLS[k][0]}</th>`).join('')}</tr></thead></table></div>`;
   /* v47 (12/23 LUX "리스트에서 업무 다중선택 지우기"): 지울 수 있는 업무만 체크 칸이 보여요. 하나 고르면 단계마다 "모두 선택"과 위쪽 지우기 줄이 나와요 */
   S.tsel = Object.fromEntries(Object.entries(S.tsel || {}).filter(([id, v]) => v && T(id) && canDel(T(id))));
-  const nsel = Object.keys(S.tsel).length, sm = true; // v51: LUX "기획서 표시만 바꿔 달라" → 체크 칸은 v47처럼 늘 보임 // 12/23 LUX "삭제 선택이랑 기획서 표시가 혼동": 체크 칸은 "여러 개 지우기"를 눌렀을 때만
+  const nsel = Object.keys(S.tsel).length, sm = lcfg().sel; // v51: LUX "기획서 표시만 바꿔 달라" → 체크 칸은 v47처럼 늘 보임 // 12/23 LUX "삭제 선택이랑 기획서 표시가 혼동": 체크 칸은 "여러 개 지우기"를 눌렀을 때만
   const canAnyDel = l.some(canDel);
   const bar = nsel ? `<div class="tselbar"><b>${nsel}건 선택</b><button type="button" class="btn s gh" data-tselclr="1">선택 풀기</button><button type="button" class="btn s tdel" data-tseldel="1"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>선택 지우기 (${nsel})</button></div>` : '';
   return bar + head + STAGES.map(([k, n]) => { const c = l.filter(t => t.stage === k).sort((a, b) => k === 'done' ? String(b.done_at || '').localeCompare(String(a.done_at || '')) : PR[a.pri] - PR[b.pri] || String(a.due || '9').localeCompare(String(b.due || '9')));
@@ -1410,10 +1412,11 @@ const TICON = {"cat": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 3
 const TICON_IMG = { duck: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAHdElNRQfqDBYOAh4JLgXtAAApqklEQVR42n19abBl11Xet9be59x739Dd6tbQsq3BljVZthVs5JE4LowHsBMwxsbEGCcBDFSwISYEElwolaSKIpVKJYSQFD/AlQKSEApCCENsY1zYZRwJI8XGI5I1tdRPre433umcs/da+bHH87rFq9u3zrvv3HP2Xmetb31r2LvpH32HEABAAUpHivRDoPILQCAAoHAKEfKpFP/9dT/hHM3f/2vOG/+ZKHxZ0y2IwlVAgCooX5XSfdId4j3LN9NcNR2Hr2uZQX0Miyyd8VXjQR5oHEwYQvxUNd8Sms6hdBxuiyz3NNJ48li4I4Eck076kIhU6vtRdfl4rFRLMr7VE4ZqPCfehwBoEqxqGHh8kABseQRKBCUayShPFcdEVs1JUYaZJEiAaj4hzUPrmWu88fHPr6R05QEAkNGDVqr+lB5zHlD+U7ESpfAtio9Ki+anM6uPYOPgFIQo2upaUWWBclAUdPyjqHTnSgaklS7kwRCOS4eOnUxjkx9fqxZNeHjZ3kafJyUolyqCGU2M6vkD0MrE8teA+Fzr86KV49glR4PW+tLjk6iSWbgO1b8UUVx2fJmow3e9VpZbT77Sx2xKojj+JPT4eDBWN016YK/wsKkyj3yJpM902XXzt6jIsxhmPLmS9vGvV+pQXxxjq6T0SZgwMPqTVtOtr3xF282IfWXLVkhlc1Yve2rRwClrYDIpqm5Px6Vz7Lcy+GfzWHS5jJ990OkbBEhQ1b/GxrNHrjSr/LUeuR6/73EfBbDqcWXW4MGju1INeKtjVB59AGhBpfpR51Mut8qCr1eSTsbm2qjD+XSZdMJvPL6aJi0bmVJCd9UrSGf03XSCDehwHDc0X44gRaqaGUgaePb0tRkiy6i+bvZlYx2qVfiYidU0Is/2igiYnMMVFHB0u1oozzIejC2do0Hmq2sx3UrMlVFm/cFIp46PrFZ3BRRcubl6TEzplcVKlwlr7EOLUowHoFciDLVAy/ArcyFklw8kV6hRzWBRaSNqPSx6kjUq6dRYGpl6ZEpOBFKQQuj4Y8n4RWMpRHeD4qRrG2QAFLEZCk7H2WTCJTJdHhHU5IIv47yVlC/3pEThIjY7rIxh2VcVfo5E1wuNTGB9jIZVD6uQWkpfSDyLKFri+FaagTXYAxEV69Qy4aCMkpUxPQYaqRWpauFE5dLHlb0OITJg5Ava42ahUChVAz8esRCgVMsiq2i4PQdNzhBLUS5MAMc7hziBCBz+SlFdNQqtKAU0KrsqaZJ6JOEJkspB8jDRmGrYHjODY4RjbBVZh6CApUqCWq6t2SyLHWjRozgdSjhNIMAAQpGVBUDhDChBBESWFQwCqZJ4iIdIxSF0JFYQGESkzDAWICKoCMKrDC2GYTEAFVW5XAzHIp5jJPpy0hAnBxsfWppvllxyOpVXpcqwqZCtYjVBKJwExHGebKIByYCuZ5CahiZTv3WV39jym9v95kmdbWg79dYqkYqQd6Zbm/WSFwc0P7SLI7Ne8tCx90xQa9BYgCCiIqRaBh8Qqky5djj1QR0bjN1YjcIIJhZViI7rGVWYmsQ/OqeKq6NNGUpaw8pGiUmEBscAJlN/+tr+uhvWz33++uwN3elr++1Tw3TmuHEKnxA235ahpMSkxg92NW8O9ye7z7Q7j7fnHm52Hpsc7FnnyFiyDYigTr2HKmVboIwPYxdbE5ErqE4d4gWl+eBbpUDcCNyDZgXMifqR+dtImxBxhAnEIFZjIJ6GHgqcuma4+Y7VrS9e3XjL/Oqz82a2UvREXsWTVxVR8apSKEYWEBGImQzIkLFqLMhCDcGujqZPP7n52F9tPvylybmH28NdY4iaiQJRTApAkMCrCGIUh+PZf+pQ4INvk+N/yMKP4JIcVkajyFgSKiegZaPM5BwpdPuUu+nWxV3fuH/rSw5OnFkp9ZAew6CuU+0BRyQBsgr1qqBfKRAjhhqQURioUViQJWq4adROgSlkeul8+6XPbXz+vs2nHp64wTQTMKt38EJZRtmyLgPiZ4OgZxPQldWtkITIX3jsnhhsAKBbERu56c7Vy//m/K6XH5y8Zk9xQG4t/aDiCANhAAbAAQ6Q+JTHShuvq+E2DDBgosMlA2qARjFRNEDL3KBtiCfiNs49fOqBz2598f7J3tNNY8kYdQ4ikQKJoiC3ZgOqjC7fXEdIlASkNaIU3CFSomKyheYmgzJWidCtyVp/y4vnr33z7h3fsGvalbql9kuVJWFJ6IEB4qNoVEACFcCP6Xa+EafbZAEFYRlQA2qBBrAgG4WlU7YbaDeINg93N+/7k43Pfmx7b6edzJQNvIMqSW1xV4zCRrF6GQ594G2CmhBWstDknsqHnLwvgY0ag6Fn0/oXfePidd928ebbLygdoluKWxI6whraxRccNIjGQ7PuJPtKtCWNlKAE4vgOBhmAQBbUQC3IggxgQS1oApqBZqJT0IzbKZnZfH/zsx8/9X8/sX1w0bYTgsINUEliwhVkdCwMLCD9gbfKCOQr/lcHB0hyIQIxrFXvaBj0trvnb3rn7i0v3lM90PWh+kOmOXQF7aBDeWEAPOCBoDs5cvK1m9HIsKjSIKrUxwImviiIqQUm4Gk8oIliQ3WT2xk124d7J//090/c98cb64VtW/UO3idgqkLfUYqjQqnABEYCKlFYUKBAqKlYFhOMVWZar/Tq67s3v/PCy153nu1clkvInGgBnUOW0DW0hw5QB3joAHJQgfoIPdACQIT0CVUMOjmy+G6KrWXpRA0Kr2B6U9AMtKnYAm1SOyO79eTXt//3r5382oObk4YQLC6bWyWRy6QTrSiaWDG5St8iAHE8lxi2UeeIjX/tmw++5R07mycvyPJA/RHTArKMiiPBsvqEOB7wSTRBXjqyrCisY2BAIBPxKIgJGY8MyERzIwu0gAU14CCgKWgTvAGaKjYUG2a6IXrisx8789HfPLk8tO0UboB4UoXoFTA7VD1CNoyUrCaGXjv/4tiTdIxRtlgtcPbm5Xf9wIVb735Guj1/eMB0QHoEWUKWUS7ZpjRBMnxEHyQAKv5Lr4TTWZNN4qCcRJb0KCJRE6WjDbQFdfGFJWhGWBBvyGoLpnvNW4bb7+5/51dPfuUvZpMJEal3xFl1tQ5QM1kkVdA//FaJuMMl7IzCYYDBADdKROuVvOINl97+D85tbO/6oyPCAekRdA5dQlbQNXStOlBUGReBGVku2b4kiQkjAeXnSFlM0cRUmSgpEQUl4uj4kWRELdCCg7lNwVNgBt4EbYBOiJ7g6QnFyU/8z5Mf/c0TrJaNugGipLV9pzgthyaWsmWNoZpTvsa06j3ZiXv3j+68+k2PS7frDw+ZDiFzyAK6gPbQYFYD6VCkg2xcLknEF4SODy/dOESHkhMZACU+qkyRMYYQxCgxBVtTAxoAC21APaiBNKAW1EM7UA8MoAHkmHvtOpj1t7xj9Zyb+9/8pasW+207heshCKFvyt9UhEgB84pb783wTCloCIhDBNtK1/Hp69bf/1PnXvzKJ/z8GXKXGLuQfegBZA5dQpfQNRDsqwfC+wA41YGirQ1jqTnAKzwFkamv1MoX2FIpJlnMs/pWUUwXz4FTOMo6qz5rMZEDnAz+upv8Xffoo19r956x7QQqKJaTUn0Zb8w9t95bB6VRNAZE2rRYLujm249+6MNfP3vjk/7oIuMi6R70AHIEXUATMOtx6agOBEfqoUMcfRxogm0ElyvF/aOG86xlOV6QSHJH/CBINr+ny9ZXI58fDMETiwy6dUrvfq3unDNPPdZMpil5MvZh4cC88tZ7M0EjgBjMYEYzwXKJF9+z/wP/9OHt7Sf9/BLTJcge5LDy5evk0TtghM2UNUUdNA20TD6JRh0gQZU0ZpMKThEwlsuYQ40IpyiEkJlylnvlJZK4iVQHbSby0lfL3jP86FfbyTTG5se6DYhyRjElQwMVtI2uVnj53zp4zwe/bvCULPcY+/D7kEACg1yGpDiuePFIfHwcd3jU6mMqPLNEVcCrapW9Ku8JrFk1JKmlcmHhGxw5pBLIQwkwBAP1gAU5UAMyIBcACBKImAd8iHKIVXvPdvi7Hxxsq5/5o5ObWxiy5KuR2CqtHmm9bXQxp1e8Yfc9P/YYhqe13yXswh9Aj6AryCpaU7QpV+xcpcJjrVCg2IuGx6QC0iqfnVO2MRkL5HxpnVYN2MyJN4SghBNy+Eprgow8yIGziSm8ggQsgJIZ1DlRedePgI35zB9uzWboJeTFivOwwX1QoIVMTaOLOb3sm3bf88GHaLiow8UoHTmELqArSAf0kKEQZWQNynFWRZqDdDRAhqSMllTBddLh0NuSE/11WKlMYM2NHeWhcvJ8CmVAlTypBUlCKA/xIAEAligyCMhDBiKvXqXj7/rBZujovo9vzjYwdFTKAQpbonOGbbFa0YtefvDen3iI/I72u6R7UXdkCV2MYgj1lU1drjWS6w4Unp6mtAEuixeLpGpWWxOz8GQp1OUpMIDUw6KKXN4kKDBAFSQgCwogrSCBOrCAJeYVVMBKzOobHcy7fhjzfXzpvs3ppvQ9B8mTwrzq1ntD4sK2GHp+3guXP/gzj0ybp7S7RHoJsg+ZA/PoyyW4c5fUJwUTGmxbq3A0SEcoc8JRSYFTQjcQWY1RX0XF8gkFn+rwuc4xZCAr50tFSo+lDfyomBUrAWqMvOgefO0vp3vPNE2r6uNJ5pW33UukpoH3tHWy/6EPP37V6Sf9MpEdn7hycVgD0Cf1SaIpGOyroWiSjh6fEzRnPUNfUq4RVPOuaWRO2nERAiX8VKgTEVFRoipLWUwbxXtmmp5yyCAhgnpqN3HrS/kL9027pWUDEQJgXnn7vWzATN679/3jx59/5xP+KElHgnQWJf4sPitRvsxWIvTIyOnmyKUu8RZimrIGuUJY61HRGh4dpHMIgIoMChHTemqcMQqBH4QoQ20Vj0ah17knpFwCiEgGs3XaXHeDfeDTU2YmhYLMq27/2aal1RJv/d7zr3nzo/7wYuE7MZhYQTvVjrJ0Kn9ZsTvNyqwQ0lxYqBAnl9BGpZZEVIlzkS7E04XexqxrpGqpiiTSedP6YSmff8A98ICef3y1aVbb1zUyqErss6jKAZXxopZX5MfERgZ77Q0GsF+6fzKZkXhY09J6TS99zf5b3vWULC4x7cLtQY4gmSivVXpCn7DNJTz2xcKTx9FoUClFHoxHgnJBs61xSjVpjTQ5Ero8wZnVIZVtRHznrO3/5OP8M//JffERPZqvz1539YtvO/Oa2x7+0A9vnbhq5gdlqyCGmqjgLNHZ8zENNUAbktyytm98h33ky+2XP7c5mQiLpxOnu+/6wR34XfjD6NFDJCEryBrSkWa/PlRhgeRwSaGBAZMKqU+yUojCizrvOid9T65XN/jeS+8pB4hRjlxYWsAKyWmgSgUkcmgZ1Lb97/+RvOUDqwcfArO8/nX3PPjAfb/30T+/5fW/8f4PTy9cGEwL9QJxJQMjHaSHdpAOuoauoMuYq5EjyBHkAP6AsP+O9++fONOLEndL+bZ3Xzhz3Xm/3CM9hITU1xKSOWGdNk0mFpFIAVFVqET6F2t+YUYeMkjvIa6ZeSaPhZCQ3VIzgwyqHql4lLirMimRcrpIwgvS0iahqg7G+N0d82P/xtvWnDnZOue/+Q1vvPbasxD33u9527e/7z+89ycW/VqJXAxKxEEGqI+BUZCRrCHrGG/7Bfwh5Ihw5Ffzq88evvm7j/pO+O7X7r36W57Q+UXGPvwR/AK6DIoDyajsxq59UPVQUVGoEFL1NzsdAlTgve+8McN8H7/8K3jXj9Or/r5843defP8H9z71x4dmRipBRij2GCVblfsUVR42nibeo5WP/K4+cp5ObTde+cTW9rlzTyyXc+fcYrl859tff2H50p/4F5doBu99TGOqJAY3RKcsXbQSv4yaIUvInGmu3dGr33B41z1L8yu/9r6tjfPaXyTZgwROuIKsVNeENaRP4bivDCpghVKdGKTkrcK7937wthnuvx/f8SH/kT8yDz/Fh930u9/3Uy9//Y/994+az/zJA296/UbkY6SXQWn1U5OgmAn1tPL/7Bfc0/s8mTSGeWtr62D/4KYbnnf27NmDg/2dnac/+2ef/J0/ePTbXjt57g0kfc0xtPYMKGgUXEFIVFoFc2Oee0tjfv7nvgfdRZJLUTohntA1xXA0mVU0roANY2zOoslORyDOW9t/8Qt4ywf0/L658TlbrO5DP/6Bf37vh1905wve+c7v/OM/t7/x6x97+9/Z0sGBqFRVx1WYGJpo9bsqG//UOf35j3hl2xhj2DS2mTSTxx573Plhb3fvTz/16Qf+4nOX9vuuc3/7WxvplYM7j/Rg7ENzRjXWJg2IiVnFbp5sLYaQvlgk3FlDumJZgZLnGB0+cP2qShKC7SqwVIJ4hmDNH/p3OFzzc66ZMk+2tuzzn/8CEen7npn/5c/+6O13/bd//e8f/ScfmrkDGMvxglRVZEoXSikeqxAmdOkIh0u0rYqIGngR592FCxd+63/89mw6Ozg88E5PnWg/ed/i0pN85oyXwRMTJBNFD3CACyhDGaYD1tAJZAG2kIYwU7/JMTEYIXldZb+GKKZQ0oqRuq84YapUUnBq2UTIO9BEfvcT/OnP89mrp8TtpG1Pnznz6KNf39/b9d4dHR0ezY/uvuuGf/FLy4f+UuxUJUZPiXZSTpWl62qVoiV4tZlZQVVEVqvV4eHh4eHhhYsX5ovFuu/bhs4/Q3/xRYcJxCcPmDiK1tga8nwS/NoKsgwaQ7pg+MPMBpNQsueSKsXn0jOklFDWAqglsUNQJRWs/a//obdNY4yxTdNYu7219dWvPvTZz/7Z0zvnd84/ef/99x8cXOp1+z/+hqAl9cnB52A1RikeInXCJDi92cS1NnQqqqp65/thWK6WBwcHBweH8/l86HtV6Xp98It9UXCV/CJ1GqYpDuqS+18lM4rCslWo1UdI1qE4rJwtlszWJaYjcpVGE86Rgki9GisXnsDnvoKNKSvIMBGzc26xWHz0Yx//0he/DNIvf/krq1V33TVbH/uz5eHT5sRJLy41W2oFSDH615I2h8DpmVM4uUm7cwDwKvAOpKri2DOTijrnVEShjz6pEAUpOD1R+NRJKCAHGOgAMtA2kgDpQGvICrSwlXH1FSqHpHrIfnsVIWT9z74AFa4SEq9XMBp6dId253Rii0RVFCI6DMP86OipJ3Xn/NPOu8ViAdDGzD5xAQ9+xb/udapDCA4qunCMRSMuVvKDXn01br2RPvX/aDpREUHooRIx7IlYVcV7wCtksVKIjdUSopA5gTqwBTkoV9FSD22TGXWQJXjBkNRfICnRIwKIqicJ0vGU46+6HBryXjE2kGoiBGP25q33xhgiEERVxTk3Xyz2dvf2D/aPDo+Wi6VzzjL3PX3+Kw4mLdrKYBbRRyquiPCrKLBJb3h1MwyhZU+8eOe9eO+d985557x4L6KiGxNTIrycyc7NFNHQKjySIQHxGrLkqDgyJA3ygFN1FL4vnmKBRUeQGQzqWCM3UtqU0HsVVSYCICpe/ODcer1aLBZHh0dHR0fr1coNTkSI6Nx5qRaQpGaefEdN2CE+YA4zwdG3f7M5fRLDoF6cFy8iXsSJH5xzzjnvRbwq3fQ8gqk6X8pBdDhUAgOfaGQISjrImpPuuPpFuSYVAwvEYEtT0SFMI8uHqKJiCtGtqQIiAiYOIOqGYeiHddetV6v1et11nRucqhLTchVcjItZxxhQ1Noa/SaJhwhD/Bq33+Xf+jraPXCGVLyIBAVyzvvB+yCjptGX3WUhlB6norZirasdPqJ1KM+kpLutnHoqFquHBJXJVZo08+owATNVzXmEkNISeu61ujXVbnAb1gJwzoUJEDMTVODFqygB3vvpxINYRUChr10JoTlYR3FGJKUcV64499Pfj//1CV33aC2CMgavFtqoF0t9wfPotS9jrMUQVZabS8xcklkRiYbRSwZO0NMX5xWTPuFYUT/JSmdi/46SVrQXICaC5xfcaG+5wax7Xa9XgxsABAGJ885555148eK7vvfev/AmG4MuDYXTVMzKPdHi4T1E4IPmKsEPS9x2h/u3P0lHcxUlw1CRkFgEqWGslu5H3mU2zgxukOLF8pMWVCZS1R3gKjkM9rj6xJgr0x9U0RbnSCbRfg4p3bikQKOnd8r2jH3Dq/Dg12TW6tF83jZN206axoYEtHNucEPf9yJ+Y4qX3clwniIcpMKZhgx9YKqqWXEgIAZPDLXuCN/3LhmGyQd/3q0H2d4IdT1yXvf29Hvf1vzo90KO1HDVX1cvjC7FW4l1zeyONFTTBltBj1fNQwxhF8bGpUgp0iSiagFFSdyA2ED03W81v/xbw+CgKqv1uh8GY0ywAuedeE+EVYe7buG77xCsPIchSkozSdDfLfXPI38asgFq1Rq0HfgpyBPQfWOmbtV+/3v6l7yAP/yL+pkv6LKDMXT9Gf7pv2d/8v0UF1WQlDpbYaK5IqfgcdaYcn2ttyXBrKlYHk8at6WRVis8kGK8cR4+ljqVDVyHF71E3vVm/OJ/9dedQTcQoM65fLIqrNHlXN79Rm1OOHcIE7rQZIB4eFXZRncbHc1oMUd/SLoPbmA3dXYa26/Q7W/C9AngQaOX/GL6invwh/9ZvvJVfnQHswlecgddc7P4tSEYIlGlFGEkPxvX0oQHnmv/qd5fmR7JE2+HVB1QgXHrAA1GqxCJBCTyFJMaOW1q/8pckWKHCkNVWd2lXfnm71t++RGcOcX9gOiYiAhoLC7uy9236Kc+IhsbXsAUCLEf1AP9C3HwPFw6R6sn4DsQwAbcgFrYGZpNTM7q6Tv09FVoHyT3afEd8dRMSS0RSAf23hrLFCtK9eJXzu2HpdOYG1CjPCWagWagDfAmzBZ4mxNfEs01iZSvCrCJYk5XzBfHSmjsl6HYaEykTs2Za/m3fmH7jpvNzkWvqszKpExCpBf25MZr+b/8K2yc8E5A6uAH+AHeYPEN9NRpOnc/HT4E11U6qoDAe7geqx3a+Qw/8gA9c7vKe8ncTlj7rvdL41aNijEGgNcwo9zdKgQf3kOmPCdStPCY7PXVQ52598dvC3EG1fXS6FA1LqFQhLVFRNmyUvtATtCH0k3uowGYIYO5+iy/443t/iX3ha8N+0e6WutqpSJ466v5139Ob7/TuzUMeYiH8/At9u+m80vsfx6+T1c7VghJKV0Q/IKW52ndwLxMZ7eDB9aLpHPSLvEVBxkgPaSDX8Ov4buEbjYqVLQDIjRgm3ogG5AFtySPviU2isXi1wDpY/lRUgdf4CYBiCl3eZskI9LChxIwURSa90pGGMNXHuw/9YA+s+u2JnrPHf4V94AnkIGZPHwP5zHMcOmF2HkG652Rqpa+4NDimvrsuAFb2BamRXsCW8+XU9djYwF6CHoOekgYAAFYqQFNCROQhYr6Bbld0gWaTdgNkAVbkAFPwdPYvseb4C3wNskjb0oVnhzQd4lTaTKxsI6NlJD0JK7OyGNXDiVzLQKK/9SrqFPberUC7+EHGgbfE0KPqAzwvfYnceEmevoxrA+OlaDLiwloQA2oAad2cjawU5gJTKNmSrNrsX29zrYxaWGbuB4gUgSr3MK0MI3SSrvP09HvM/ZhT4IamBbcxJZrnkUBmW0bjU1GNfVS5is0NtYVNPe+KlKCLjBGxDWqpEnLIpAxESx5x9qL+tiAbdhDBb6HDNo/B0+fpYsPwR2CqbQwVAJSBlFakxAqjCSxIU4dhKNlr86hf5qaGZoNmBbMacWuB4SIQBa8Qe0pbN6qGx+Qo19l2dHmJOWckdHi78XbqkOl7q+upTOORFWrFZs5BkhLJesWghDuJxrFwYOyqhJ5hfTqO/WWVnfi4ibtfw1yWMrTx3qqGMQmJ4zLK6yXJq36XQASyIDhCO7Y5j6h/uPhHXwPITrxN7D1BqHfJu5BNtaKc8cfBBA7WkVfcalYtACiBCn271DehSETyJhMSBV0qa9WtZSF4E4cSQ8dVKy6m2j+XLp0gMVXocvc9nsFAGKOBkUGzGUFVtSm1CgTAlFxEctz/AVABSLwPXyHYYW+h3M4XNCZ1+iJG9T8FXhCnBiy5nYMtek5l75J1ez9cn4gBxyxXaRsZaQps17C7pxjlxTmDIlMkOoUehb+LNZX8dESR4+hfwYYUo/TZegTHA1X0ikHHK2bq9XUMTM1QOLq4lj4lsAh1hhW6BboPHzApadhWFvP1sMoNLVdJCuzFfEpGZ9kVnX+MLBkSu04wagE4PiNslpZSADtISsIKbZB10FPQqbqWhpa6hTrJVaPw12CXwKh6wswtSuvHaIF2dTWHlSJi8csKK4gDwppbIq17+zpXQe3xrDG0KOT6N+Mo/VC1nvihL0nEXDGmVg4sFXOJWbAozaE2KK0hQUvm0tfXpUVhBDupPiGYu18rb2F3AK+CXICg9B6gf6QhmfglvAhvetTH4SPwyo3Ajitji4Le5Knr+WClMwM6eBSRNBoU+LgO7g1XI/exQV9A+AIopiq9PuD7rAgUEoqyhGx1RbbUU30sNIdreAGPtojcWw+1dSGlOscIuoHrG4k/1I4YP2Urr9Gbg7tx3ml3MfoUxUgTzhZC6U4ICJ38Ec+esmiQdnPBTYcnKOPYOwGOIdB4aA9KBaJCU5hiGir1x3XLCayUchngQgFYEdZyJBHKl1PFf7HBTkEZeQFMJRWVwfF8QrXYe9GDHeiexxHD8HNiTxYYWjUQBV/pIBo7IQp9CneN/jynJY2DLYweZsuJFMKGOzgPZzACZzGTEnqFKTYv63witZg6zrX9etrnmG2oYUrxg4VtQHBFoGlrXAShUltlyPvphRTBzkm1qhH3sP3cmlKO1eRfBGHj0M7sMJWK72KmlTeKkON1i1oPuYo8smZl/oBPTB4OIEXiMYsWmxsK8uuSjd5fqnCEE6eUnNSd+era3dlCw0zmQT5ZboxvrFVogTVbjeVpAI1SOKNG1dk5dEkIOfVOewYunRR+x0aOrCGboC8SjBNdXxwuciCvnCyu5ScQe/RD+gVvcYVjFqYVk13sgcunxtgOsXGCeVNf2lp5hf7GzFcpw0TN4YNg6hOdCH5KhvLfiGFqlQYYLyNFISigonIbWShVO9FvVMvuup1uUbn4C6TDo9lZCoB1Qyotj8BBqAHOqAHBsWgZVVVZQjJR4yvZgiG0TRopspTdVYvdLr3uJ2Y7oUn51fvNkZNa6OAeBwSpx2SbBly3o8FqZaZKspXgCSt5qGRhqlAmw7rNewmeg/nMYRRahRQWoJaXvUk64qzwwhBqjUese86+MDCeBPAMwLkKQOGlSyE1HXo5+wdN+CzW6ubThzNnm6stxPmCXPDsKa2sKQTgMKm1FE1TM1RlByH64JQ+cO8mlLVwZ/x+PqRWU203Sbt4dYYBMNYKJQ2BKry/blEWPCirLkjeCD0FqwhnWpPOmguuBTvZzQuTAgkgT3Yh7XkPAGdAF1/zeIaO7c7zUSaGZkpmYmhhlOGYtyKO9agLMDIJRLiVDadCyaxwplOzCMV6ATDTR4PLtiwTqY0PYGpJ+nhBngpXisDzbNABoUW6wGySp05a9UhE6WQ+R7JXVN8FpcjxkWJRBbUKm9bOXv1wfbQ2fOTGcyMzJTshLkhMhSW7BFRemg5YxF9DI99TPYqqZBEx1Cwrj4XmycDFh2uQXcHTb7sebEQS2hb2mhpNqOZgAOv9dH7SNHkokQ9RRK+TD2STjUwxDaS+ZJxyUtZqcglLtxkokZhlaag01v96e0DeyBmOdmAnZGZwk6ZJ4YaA0PRS1L28pTnbcfAkE+pHd7le5rVfdmRDBCBLaQFO3XX66LlyUNo9wSrDqtOiGAMGouGYZlMkH9w0gKn6BWlM0nzngzcQtvkc2tuyEVMQX3y6vqkO0pT0ImZXLV9NBkWeNq0Mt0gM4OZwk6YG0MNU4HnXJLI7eoA2Baxq4kReQ4ndOT3UaoB+SQqNVYGDLiF8VAhPSXLF1N/nqdPabNWJhU4dE6XVT++VlRRkxdi8CRprSZwSSijVYgWATNlw2FIWckCDWhCtD3Vk1vLKeZ6INxNprBTMjM1EzITMg2joSydtL9rmlnJJcS9DCoPHL1+bVDFso4n7CUG94hJMGKrOoFNZT/3XD08Rc1Fml5Cs1ZqiCehUB6XuZCv4G6EQeW9CGu8V1ncCSublVVqQTND2xt+c7JudalHTtfNBJMpTAueqJnCNKCWYABLcTMoSq1Hsf6BVDcmKNuKpaQdo4Rj2JWLYpnjKsfQqUoEJTxQMMgilF9tyDx2cNB+gu4MzAFNDzBZwwqIoY0WvVYdqxKVT1DWV6BWqMAkTdzwBC3RRqNbk2FiV8av9UB1MC1mE/AEpoFJB7BcWVbaISRbb8qu5zSdjevOwYBJ6dSgSrkTvoJqKviDtANdqnggyIhDVz/S4mAD7uEYrtWjqzBfo5lTu6J2QCPKYZlAbgqVxC6utP1AVJwEzGop7JEjEzO0pmvQUecxZ1IzQTMBtWALbmFa4lbZgizDEgynvBIlSVOdNyk7qpDNO6kYgGOLO5JQQaOdAjU5di0J11hAI46cm4CQ3iJIEhA14B42Vb2GqXYO1McPG49GYDWlTyt9RU6lptISoGBSVmfJNTxYDFYdD970YBiLtoVtiRvlFmxT7aMJpkIwBObLCjCU8sV54wKOu8vAWNQRARlIFSYFbK2Jk+bsRoVKlLhimBwnCwCEYQzIQixkgHHwoUjlIA1kikHQpSXRxoMVLMWtEmWukfKmDGH1DLGq7IOSsoG1sQjEDdgqN6UsFBWACcaMOEJxPKqUnPwxcgWTtggJl9GE2crF3yspKVIiLeF9UvoKSSISKZSIWEOdRoOVBRk5sIU2EE/iVPLCDw1tf7G/RStsLhiYtztgEKOhpJ4GnHJq4YAbIEjKgA2pAUymTIEM5qybFr5AnC0pXdqCjAW3kCbtpGKKKsW1YFQrfNGetOE+SBVcUaSESZRCGIU20DD0AdpAHIxXCQ1dZcVQiosrij5ympn+cJogg3OZw8TyX26WZ5MXSUfpEFcoo/VFKWFbuhDKtim27L+DAkZlI5rYRk+kWgG0VpFt3poP4xmpcmwqJSGwUsi1CbiyqdCEJFVLQMlBHZNOkRERIVww+wGYolCpmEwpSxc8+bOlDpLUR/sTlQ1TLHgCnkCCjBpQAx0AAxIIA0TKMVmdUHKEOBpYTRRcppFlP/wwmRSCUQiaTFl2G5e5pe4USLWFX70NOuU4QzMhiQplyhyDrihpSvsHEM6VvIrnlo2fQySWd5RJe1txC5pY8BQ0Sa8OsIBNATVDWaEU06y+BszSPRg3TS3JpkjzZASFkVOG1aScBFTvJZEQExUG5WdRZyCJK+OgFKZS2hqVNO2lk2hTreBFy4nCHoR5L5mgh3kHOWrBEwuagidRfXLlW118HMEqFABD8jYatUFpWi+YQbraTiq2JlfSy5rFaffccEkTZZ4Kq1Tx1GJiSDyuqGdUK0oplKRsFXGrKHjW4aTJgdwEK1UbRRMakWgCmlrwLKoPt9AJdIgnqYNmGAq6k8s+x8hinn/ijnXaaNSXhrTySWPtscoT5FWFWeVQ/48hQVNr+VFqKYn2nhcvZjtKLWUU6/JKRJKMs45uy85fTfUKJkYz8BQ8gUxAXdqdaEiGVlfzQn1Zkgiq7QLq/4KjYFGJ+TCeeFL9Mh1NjaDHtDMfK1B2AM+qdNxqcKWrBEUuYXrOHimScQXPhTbLJTbB0MSqmZDMwDNwWMTRg1qQjx0BpdBR+GxKBlEBiuN52ep/0xmpWJGQptUdUVOKV6zOrwykCrdz2ZtQ6yBVsBhkHhdWV6CTA3JigEkDR7Blm7iEzTAz0Iaaqe3l5NQu1W/C5EWqfdl7jIS0zmtpCtMym6g38tTxo69+rf+nh2PyrCZZS2GkaOW92Fz8Kb3544M66I9lHFKlmDoEa/TrKZaozAo8A22S3VgNp/iT/+cOzLaUN8Ab4Bk4dDFO025pTcJvg1wCqUP/FBVAKfJvRWFJJbU0ChlGVH+smnVgM1K7COd1dvy4fNOZdcKzMvOwnlpDWB6EYpTSBnEUGqgmoc9MMcV08xO/dwt/7A9uPf/Y9TydKM1gptGpcfD6QUaWUuSGkj+iWMgOke0x6cQMRiWUOvFcq2OaSOkoSWhNVzghv8ZX1qTOmkYlFJOMcWBxu8GwqzA0TMcqGkILtDF4oyQd2uDZ9KlHr/3kH9zw/wFGCU0kvVhpiwAAAABJRU5ErkJggg==' };
 const TICON_N = {"duck": "오리", "cat": "고양이", "dog": "강아지", "bear": "곰", "rabbit": "토끼", "panda": "판다", "frog": "개구리", "pig": "돼지"};
 const TICON_DEF = ["duck", "cat", "dog", "bear", "rabbit", "panda", "frog", "pig"];
-const TI_MAX = 8;
+const TI_MAX = 20; // v64 12/24 LUX "최대 20개까지"
 const tiList = () => { const l = (setting().features || {}).teamIcons; return Array.isArray(l) ? l.slice(0, TI_MAX) : TICON_DEF.slice(); };
 const tiName = (v, i) => TICON_N[v] || `올린 이미지 ${i + 1}`;
-const tIcon = () => { const f = (D.settings[0] && D.settings[0].features) || null; const v = f ? f.teamIcon : null; if (v) return v; if (f) return 'duck'; try { return localStorage.getItem('tIcon') || 'duck'; } catch (_) { return 'duck'; } };
+const tIcon = () => evIconFor(0) || baseIcon();
+const baseIcon = () => { const f = (D.settings[0] && D.settings[0].features) || null; const v = f ? f.teamIcon : null; if (v) return v; if (f) return 'duck'; try { return localStorage.getItem('tIcon') || 'duck'; } catch (_) { return 'duck'; } };
 const svgUrl = x => 'data:image/svg+xml,' + encodeURIComponent(x);
 function tIconSvg(v, badge) {
   const b = badge ? '<circle cx="26" cy="6" r="5.2" fill="#E5485B" stroke="#fff" stroke-width="1.5"/>' : '';
@@ -1421,23 +1424,157 @@ function tIconSvg(v, badge) {
   if (/^data:image\//.test(v || '')) return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 32 32"><defs><clipPath id="c"><rect width="32" height="32" rx="8"/></clipPath></defs><image href="${v}" xlink:href="${v}" width="32" height="32" preserveAspectRatio="xMidYMid slice" clip-path="url(#c)"/>${b}</svg>`;
   return TICON[v] ? TICON[v].replace(/<\/svg>$/, b + '</svg>') : tIconSvg('duck', badge);
 }
-const tIconImg = (v, cls) => `<img class="${cls || ''}" src="${esc(svgUrl(tIconSvg(v || tIcon(), false)))}" alt="">`;
+/* v64 12/24 LUX "시안대로+GIF도": 움직이는 GIF는 보드 안에서 그대로 움직여요. 탭·설치 앱 아이콘은 첫 장면으로 */
+const isGif = v => /^data:image\/gif;/.test(v || '');
+const TI_GIF_MAX = 300 * 1024, TI_GIF_N = 3;
+const tIconImg = (v, cls) => { const x = v || tIcon(); return isGif(x) ? `<img class="${cls || ''} tigif" src="${esc(x)}" alt="">` : `<img class="${cls || ''}" src="${esc(svgUrl(tIconSvg(x, false)))}" alt="">`; };
 function favUpdate() {
-  const v = tIcon(), n = S.phase === 'app' ? inbox().filter(a => a.new).length : 0, key = v.length + '|' + v.slice(-40) + '|' + n;
+  appIconApply();
+  /* v64 12/24 LUX "앱 보드상단에 타이틀 -- [아이콘]덕분에_공교육디자인팀 업무 협업 보드": 창 제목 = 덕분에_팀 이름 업무 협업 보드 (팀 이름은 팀 설정을 따라가요) */
+  const tn = ((D.settings && D.settings[0]) || {}).team_name || '', base = `덕분에_${tn ? tn + ' ' : ''}업무 협업 보드`;
+  const v = tIcon(), n = S.phase === 'app' ? inbox().filter(a => a.new).length : 0, key = v.length + '|' + v.slice(-40) + '|' + n + '|' + base;
   try { if (D.settings[0]) localStorage.setItem('tIcon', v); } catch (_) {}
   if (favUpdate.k === key) return; favUpdate.k = key;
   document.querySelectorAll('link[rel~="icon"]').forEach(l => l.remove());
   const l = document.createElement('link'); l.rel = 'icon'; l.type = 'image/svg+xml'; l.href = svgUrl(tIconSvg(v, n > 0)); document.head.appendChild(l);
-  if (favUpdate.t == null) favUpdate.t = document.title.replace(/^\(\d+\+?\)\s*/, '');
+  favUpdate.t = base;
   document.title = (n ? `(${n > 99 ? '99+' : n}) ` : '') + favUpdate.t;
 }
+/* v64 12/24 LUX "이벤트 성으로 바뀌었으면", "특별한 날에 따라(생일자-생일축하이미지, 크리스마스 눈사람)", "2번도 시험해줘": 아이콘마다 사용 기간을 넣으면 그 기간에 보드·탭 아이콘이 바뀌고, 설치 앱 아이콘도 같은 그림 세트로 바꿔요 */
+function hash32(x) { let h = 2166136261; for (let i = 0; i < x.length; i++) { h ^= x.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+const ICK = v => /^data:/.test(v || '') ? 'u' + hash32(v) : String(v || '');
+const iconEv = () => (setting().features || {}).iconEv || {};
+const kstDay = (off = 0) => new Date(Date.now() + 9 * 36e5 + off * 864e5).toISOString().slice(0, 10);
+const mdIn = (md, a, b) => a <= b ? md >= a && md <= b : md >= a || md <= b;
+const MD_RE = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+function evIconFor(off) { const it = evItemFor(off); return it ? it.v : null; }
+/* v64 12/24 LUX "생일인경우 생일 날짜를 넣는게 아님", "생일, 추석, 설날 이런식으로": 아이콘마다 이벤트 종류를 골라요. 생일은 팀원 생일, 설날·추석은 해마다 양력 날짜를 계산(당일 앞뒤 하루), 직접 기간은 월-일 */
+const EVT = [['', '없음'], ['bday', '생일'], ['seol', '설날'], ['chu', '추석'], ['range', '직접 기간']], EVN = Object.fromEntries(EVT);
+const CHIPP = [['tl', '왼쪽 위'], ['tr', '오른쪽 위'], ['bl', '왼쪽 아래'], ['br', '오른쪽 아래']]; // LUX "칩은 검은색 테두리 라인없고", "글씨 넣는 위치도 선택할 수 있게"
+const lunarCache = {};
+function lunarDay(y, lm, ld) { const key = y + '-' + lm + '-' + ld; if (key in lunarCache) return lunarCache[key];
+  let out = null; try { const f = new Intl.DateTimeFormat('ko-KR-u-ca-dangi', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' });
+    for (let t = Date.UTC(y, 0, 1); t < Date.UTC(y + 1, 0, 1); t += 864e5) { const pt = f.formatToParts(new Date(t)), g = k => (pt.find(x => x.type === k) || {}).value || '', ms = g('month'); if (/윤|bis/.test(ms)) continue; if (parseInt(ms.replace(/\D/g, ''), 10) === lm && parseInt(g('day'), 10) === ld) { out = new Date(t).toISOString().slice(0, 10); break; } } } catch (_) {}
+  return (lunarCache[key] = out); }
+const dayAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+function holWin(type, y) { const c = type === 'seol' ? lunarDay(y, 1, 1) : lunarDay(y, 8, 15); return c ? [dayAdd(c, -1), dayAdd(c, 1)] : null; }
+/* 예전(기간 칩) 저장 모양도 읽어요 */
+function evItems() { const e = iconEv(); if (e.items) return e.items; const o = {}; (e.sched || []).forEach(x => { if (x && x.k) o[x.k] = { type: 'range', from: x.from, to: x.to }; }); if (e.bday) o[e.bday] = { ...(o[e.bday] || {}), type: 'bday' }; return o; }
+function evItemFor(off) {
+  const f = (D.settings && D.settings[0] && D.settings[0].features) || null; if (!f || !f.iconEv) return null;
+  const day = kstDay(off), md = day.slice(5), y = +day.slice(0, 4), L = Array.isArray(f.teamIcons) ? f.teamIcons : TICON_DEF, find = k => L.find(x => ICK(x) === k) || null, items = evItems(), ent = Object.entries(items);
+  const hit = pred => { for (const [k, it] of ent) if (it && pred(it)) { const v = find(k); if (v) return { k, v, it }; } return null; };
+  return (S.bday && (off ? S.bday.tomorrow : S.bday.today) && hit(it => it.type === 'bday'))
+    || hit(it => (it.type === 'seol' || it.type === 'chu') && [y - 1, y, y + 1].some(yy => { const w = holWin(it.type, yy); return w && day >= w[0] && day <= w[1]; }))
+    || hit(it => it.type === 'range' && MD_RE.test(it.from || '') && MD_RE.test(it.to || '') && mdIn(md, it.from, it.to));
+}
+const mdTxt = x => `${+x.slice(0, 2)}/${+x.slice(3)}`;
+const evLabel = it => !it || !it.type ? '' : it.type === 'range' ? (MD_RE.test(it.from || '') ? `${mdTxt(it.from)}~${mdTxt(it.to)}` : '직접 기간') : EVN[it.type];
+function tiEvTag(v, i) { const it = evItems()[ICK(v)], lb = evLabel(it); return `<button type="button" class="tiev${lb ? ' on' : ''}${it && it.type === 'range' ? ' rg' : ''}" data-tiev="${i}" title="이 아이콘을 쓸 이벤트 정하기">${lb || '이벤트'}</button>`; }
+function tiEvPanel(l, ev) {
+  const i = S.tiEv; if (i == null || !l[i]) return `<label class="tgrow s tiearly"><span class="tgt"><b>설치 앱 아이콘은 하루 일찍 바꾸기</b><span class="note">설치한 앱은 크롬이 확인하는 데 하루쯤 걸려서, 이벤트 하루 전에 미리 바꿔요</span></span><input type="checkbox" class="tg" data-tiearly="1" ${ev.early !== false ? 'checked' : ''} aria-label="설치 앱 아이콘 하루 일찍 바꾸기"></label>`;
+  const v = l[i], k = ICK(v), saved = evItems()[k] || {}, d = S.tiEvD && S.tiEvD.k === k ? S.tiEvD : (S.tiEvD = { k, ...saved, type: saved.type || '' }), t = d.type || '', y = +kstDay().slice(0, 4);
+  const hw = (t === 'seol' || t === 'chu') ? (holWin(t, y) && kstDay() <= holWin(t, y)[1] ? holWin(t, y) : holWin(t, y + 1)) : null, cp = d.chipPos || 'tr';
+  return `<div class="tievp"><div class="tievh">${tIconImg(v)}<b>${esc(tiName(v, i))} · 이벤트</b></div>
+    <div class="evtch" role="radiogroup" aria-label="이벤트 종류">${EVT.map(([x, n]) => `<button type="button" class="evt${t === x ? ' on' : ''}" data-evt="${x}" role="radio" aria-checked="${t === x}">${n}</button>`).join('')}</div>
+    ${t === 'range' ? `<div class="tievr"><label>시작 <input class="f" id="tiF" maxlength="5" placeholder="12-20" value="${esc(d.from || '')}"></label><label>끝 <input class="f" id="tiT" maxlength="5" placeholder="12-26" value="${esc(d.to || '')}"></label><span class="note">월-일로 적어요. 해마다 같은 기간에 바뀌어요.</span></div>` : ''}
+    ${t === 'bday' ? `<p class="note evx">내 정보에 생일을 넣은 팀원의 생일날 자동으로 바뀌어요. 날짜는 넣지 않아요. 누구 생일인지는 보이지 않아요.</p>` : ''}
+    ${hw ? `<p class="note evx">음력이라 해마다 양력 날짜를 자동으로 계산해요. 다음은 ${mdTxt(hw[0].slice(5))}~${mdTxt(hw[1].slice(5))} (당일 앞뒤 하루 포함)이에요.</p>` : ''}
+    ${t ? `<label class="tgrow s"><span class="tgt"><b>띄울 문구 (선택)</b><span class="note">켜면 그날 보드 맨 위에 한 줄로 띄워요. 끄면 아이콘만 바뀌어요</span></span><input type="checkbox" class="tg" id="tiMo" ${d.msgOn ? 'checked' : ''} aria-label="띄울 문구 켜기"></label>
+    ${d.msgOn ? `<input class="f evmsg" id="tiMs" maxlength="60" placeholder="예: 오늘은 우리 팀원의 생일이에요. 함께 축하해 주세요!" value="${esc(d.msg || '')}">` : ''}
+    <label class="tgrow s"><span class="tgt"><b>아이콘 안 문구 입력 (선택)</b><span class="note">설치 앱·바로가기 아이콘 모서리에 검은 칩으로 2~3자를 얹어요. 작업 표시줄·탭처럼 작은 아이콘에는 넣지 않아요</span></span><input type="checkbox" class="tg" id="tiCo" ${d.chipOn ? 'checked' : ''} aria-label="아이콘 칩 글자 켜기"></label>
+    ${d.chipOn ? `<div class="tievr"><label>문구 <input class="f" id="tiCh" maxlength="3" placeholder="2~3자" value="${esc(d.chip || '')}"></label><span class="evcc" role="radiogroup" aria-label="칩 위치">${CHIPP.map(([c, n]) => `<button type="button" class="evt s${cp === c ? ' on' : ''}" data-evc="${c}" role="radio" aria-checked="${cp === c}">${n}</button>`).join('')}</span></div>${cp === 'bl' ? '<p class="note evx">윈도우 바탕화면 바로가기는 왼쪽 아래에 화살표가 붙어서 칩이 가려질 수 있어요.</p>' : ''}` : ''}` : ''}
+    <div class="mact" style="justify-content:flex-start"><button type="button" class="btn s pr" data-a="tievsave">저장</button><button type="button" class="btn s gh" data-a="tievclear">이벤트 지우기</button><button type="button" class="btn s gh" data-a="tievclose">닫기</button></div>
+    <p class="note">저장하면 설치 앱 아이콘 세트도 이 그림으로 만들어 둬요. 이벤트가 끝나면 보드·탭·설치 앱 모두 기본 아이콘으로 돌아와요.</p></div>`;
+}
+function evDraft() { const d = { ...(S.tiEvD || {}) }, g = id => $('#' + id); if (g('tiF')) d.from = g('tiF').value.trim(); if (g('tiT')) d.to = g('tiT').value.trim(); if (g('tiMo')) d.msgOn = g('tiMo').checked; if (g('tiMs')) d.msg = g('tiMs').value; if (g('tiCo')) d.chipOn = g('tiCo').checked; if (g('tiCh')) d.chip = g('tiCh').value; return (S.tiEvD = d); }
+async function iconEvSave(ev, msg) { const f = setting().features || {}; const ok = await BE.upd('settings', { id: 1 }, { features: { ...f, iconEv: ev } }); if (ok && msg) toast(msg); return ok; }
+/* 설치 앱 아이콘 세트: 그림 하나로 512·192·마스커블 512·아이폰 180을 만들어 수파베이스 공개 저장소 app-icons/<키>/ 에 올리고, 그 그림을 쓰는 manifest도 같이 올려요 */
+function iconSrcUrl(v) { if (TICON_IMG[v]) return TICON_IMG[v]; if (/^data:image\//.test(v || '')) return v; return TICON[v] ? svgUrl(TICON[v]) : TICON_IMG.duck; }
+function loadImgUrl(u) { return new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = u; }); }
+function iconBlob(im, sz, round, chip) { const c = document.createElement('canvas'); c.width = c.height = sz; const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.save(); if (round) { const r = sz * 8 / 32; x.beginPath(); x.moveTo(r, 0); x.arcTo(sz, 0, sz, sz, r); x.arcTo(sz, sz, 0, sz, r); x.arcTo(0, sz, 0, 0, r); x.arcTo(0, 0, sz, 0, r); x.closePath(); x.clip(); } x.drawImage(im, 0, 0, sz, sz); x.restore(); // LUX "검은 바탕색이 라운드 바깥으로 안나가져?": 칩은 둥근 모서리 밖 그림 끝까지 직각으로 채워요
+  /* LUX "올려줘", "글자가 들어간 예시 빨간점 옆에", "검은 바탕에 흰글씨": 칩을 모서리 끝에 붙이고 안쪽 모서리만 둥글게, 바깥은 아이콘 모양대로 잘라요 */
+  if (chip && chip.t) { const t = chip.t, p = chip.p || 'tr', fs = Math.round(sz * 0.13); x.font = `700 ${fs}px "Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif`; const h = Math.round(fs * 1.75), w = Math.round(x.measureText(t).width + fs * 1.1), L = p[1] === 'l', T = p[0] === 't', x0 = L ? 0 : sz - w, y0 = T ? 0 : sz - h, x1 = x0 + w, y1 = y0 + h, r = h / 2;
+    const rr = {}; // 안쪽(아이콘 가운데 쪽) 모서리 하나만 둥글게
+    rr.tl = !L && !T ? r : 0; rr.tr = L && !T ? r : 0; rr.br = L && T ? r : 0; rr.bl = !L && T ? r : 0;
+    x.beginPath(); x.moveTo(x0 + rr.tl, y0); x.lineTo(x1 - rr.tr, y0); x.arcTo(x1, y0, x1, y0 + rr.tr, rr.tr); x.lineTo(x1, y1 - rr.br); x.arcTo(x1, y1, x1 - rr.br, y1, rr.br); x.lineTo(x0 + rr.bl, y1); x.arcTo(x0, y1, x0, y1 - rr.bl, rr.bl); x.lineTo(x0, y0 + rr.tl); x.arcTo(x0, y0, x0 + rr.tl, y0, rr.tl); x.closePath();
+    x.fillStyle = 'rgba(20,20,24,.94)'; x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, (x0 + x1) / 2 + (L ? fs * 0.12 : -fs * 0.12), (y0 + y1) / 2 + (T ? fs * 0.12 : -fs * 0.08)); }
+  return new Promise(ok => c.toBlob(ok, 'image/png')); }
+const appIconUrl = path => BE.sb.storage.from('app-icons').getPublicUrl(path).data.publicUrl;
+/* v64 12/24 LUX "2-3자 글씨정도만 제한하고 윈도우 아래 표시줄 같은곳에 넣어도 잘 안보이는 아이콘에는 제외": 16·24·32px는 칩 없이 따로 만들어 manifest에 넣고, 48px 이상에만 칩을 그려요 */
+async function appIconBuild(v, chip) {
+  if (BE.kind !== 'sb') return Date.now();
+  const k = ICK(v), im = await loadImgUrl(iconSrcUrl(v)), st = Date.now(), up = async (n, b, ct) => { const r = await BE.sb.storage.from('app-icons').upload(`${k}/${n}`, b, { upsert: true, contentType: ct, cacheControl: '300' }); if (r.error) throw r.error; };
+  const files = [['icon-16.png', 16, true, 0], ['icon-24.png', 24, true, 0], ['icon-32.png', 32, true, 0], ['icon-48.png', 48, true, 1], ['icon-192.png', 192, true, 1], ['icon-512.png', 512, true, 1], ['icon-maskable-512.png', 512, false, 0], ['apple-touch-icon.png', 180, false, 1]];
+  for (const [n, sz, rd, wc] of files) await up(n, await iconBlob(im, sz, rd, wc ? chip : null), 'image/png');
+  let base = {}; try { base = await (await fetch('manifest.webmanifest', { cache: 'no-store' })).json(); } catch (_) {}
+  const root = new URL('./', location.href).href, ic = (n, sz, extra) => ({ src: appIconUrl(`${k}/${n}`) + '?v=' + st, sizes: sz, type: 'image/png', ...(extra || {}) });
+  const mf = { ...base, id: root, start_url: root, scope: root, icons: [ic('icon-16.png', '16x16'), ic('icon-24.png', '24x24'), ic('icon-32.png', '32x32'), ic('icon-48.png', '48x48'), ic('icon-192.png', '192x192'), ic('icon-512.png', '512x512'), ic('icon-maskable-512.png', '512x512', { purpose: 'maskable' })] };
+  await up('manifest.json', new Blob([JSON.stringify(mf)], { type: 'application/manifest+json' }), 'application/manifest+json');
+  return st;
+}
+/* 지금(또는 하루 일찍) 쓸 이벤트 아이콘이 있으면 그 manifest로, 없으면 깃허브 기본 manifest로 */
+function appIconApply() {
+  try {
+    const ev = iconEv(), v = evIconFor(0) || (ev.early !== false ? evIconFor(1) : null), k = v ? ICK(v) : '', st = k && (ev.ready || {})[k];
+    const mHref = st && BE.kind === 'sb' ? appIconUrl(`${k}/manifest.json`) + '?v=' + st : 'manifest.webmanifest?v=64', aHref = st && BE.kind === 'sb' ? appIconUrl(`${k}/apple-touch-icon.png`) + '?v=' + st : 'apple-touch-icon.png';
+    const lm = document.querySelector('link[rel="manifest"]'), la = document.querySelector('link[rel="apple-touch-icon"]');
+    if (lm && lm.getAttribute('href') !== mHref) lm.setAttribute('href', mHref);
+    if (la && la.getAttribute('href') !== aHref) la.setAttribute('href', aHref);
+  } catch (_) {}
+}
+async function bdayRefresh() { if (BE.kind !== 'sb') return; const r = await BE.sb.rpc('birthday_flags'); if (!r.error && r.data) { const nb = { today: !!r.data.today, tomorrow: !!r.data.tomorrow }; if (!S.bday || S.bday.today !== nb.today || S.bday.tomorrow !== nb.tomorrow) { S.bday = nb; render(); } } }
+/* v64 12/24 LUX "내정보에 본인 생일 넣는것 해줘, 양력 음력 선택", "선택사항": 본인만 넣고, 본인과 관리자만 봐요(서버). 음력은 해마다 양력 날짜로 바꿔 저장해요 */
+async function bdLoad() { const m = S.modal; if (!m || m.k !== 'me') return; let r = null;
+  if (BE.kind === 'sb') { const q = await BE.sb.from('member_birthdays').select('month,day,lunar,leap').eq('user_id', S.me).maybeSingle(); if (q.error) { m.bdErr = true; } else r = q.data; } else r = S.demoBd || null;
+  if (S.modal === m) { m.bd = r; m.bdOk = true; render(); } }
+function bdFields(m) {
+  if (!m.bdOk) return `<label class="l">생일 (선택)</label><p class="note">불러오는 중이에요…</p>`;
+  const b = m.bd || {}, mo = b.month || '', dy = b.day || '';
+  return `<label class="l" for="bdM">생일 (선택)</label><div class="bdrow"><select class="f" id="bdCal" aria-label="양력 음력"><option value="s"${b.lunar ? '' : ' selected'}>양력</option><option value="l"${b.lunar ? ' selected' : ''}>음력</option></select>
+    <select class="f" id="bdM" aria-label="생일 월"><option value="">월</option>${[...Array(12)].map((_, i) => `<option value="${i + 1}"${+mo === i + 1 ? ' selected' : ''}>${i + 1}월</option>`).join('')}</select>
+    <select class="f" id="bdD" aria-label="생일 일"><option value="">일</option>${[...Array(31)].map((_, i) => `<option value="${i + 1}"${+dy === i + 1 ? ' selected' : ''}>${i + 1}일</option>`).join('')}</select>
+    <label class="note bdleap"><input type="checkbox" id="bdLeap"${b.leap ? ' checked' : ''}> 윤달 (음력만)</label></div>
+    <p class="note">넣지 않아도 돼요. 본인과 관리자만 볼 수 있어요. 생일날 보드 아이콘이 생일 아이콘으로 바뀌고, 누구 생일인지는 팀원에게 보이지 않아요. 지우려면 월을 "월"로 두고 저장해요.${m.bdErr ? ' 지금은 생일을 불러오지 못했어요.' : ''}</p>`;
+}
+/* 음력 월·일을 앞으로 몇 해 동안의 양력 날짜로 바꿔요. 그해에 그 날짜(30일·윤달)가 없으면 29일·평달로 써요 */
+function lunarToSolar(mo, dy, leap, y0, years) {
+  const f = new Intl.DateTimeFormat('ko-KR-u-ca-dangi', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' }), by = {};
+  const start = Date.UTC(y0, 0, 1), end = Date.UTC(y0 + years, 2, 1);
+  for (let t = start; t < end; t += 864e5) { const pt = f.formatToParts(new Date(t)), g = k => (pt.find(x => x.type === k) || {}).value || '', ly = g('relatedYear') || g('year'), ms = g('month'), lp = /윤|bis/.test(ms), lm = parseInt(ms.replace(/\D/g, ''), 10), ld = parseInt(g('day'), 10); if (lm !== mo) continue; const o = by[ly] || (by[ly] = {}); o[(lp ? 'L' : 'N') + ld] = new Date(t).toISOString().slice(0, 10); }
+  const out = []; for (const o of Object.values(by)) { const pick = p => o[p + dy] || (dy === 30 ? o[p + 29] : null); const d = (leap && pick('L')) || pick('N'); if (d) out.push(d); }
+  return [...new Set(out)].sort();
+}
+function solarDates(mo, dy, y0, years) { const out = []; for (let y = y0; y < y0 + years; y++) { let d = dy; const last = new Date(Date.UTC(y, mo, 0)).getUTCDate(); if (d > last) d = last; out.push(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`); } return out; }
+const bdRead = () => ({ mo: +(($('#bdM') || {}).value || 0), dy: +(($('#bdD') || {}).value || 0), lunar: (($('#bdCal') || {}).value) === 'l', leapC: !!($('#bdLeap') || {}).checked });
+async function bdSave(m, v) {
+  if (!m.bdOk || m.bdErr) return true;
+  const { mo, dy, lunar } = v, leap = lunar && v.leapC, b = m.bd;
+  if (!mo) { if (!b) return true; if (BE.kind === 'sb') { const r = await BE.sb.from('member_birthdays').delete().eq('user_id', S.me); if (r.error) { toast('생일을 지우지 못했어요: ' + r.error.message); return false; } } else S.demoBd = null; return true; }
+  if (!dy) { toast('생일 날짜(일)를 골라 주세요'); return false; }
+  if (!lunar && dy > new Date(Date.UTC(2024, mo, 0)).getUTCDate()) { toast('그 달에는 없는 날짜예요'); return false; }
+  if (lunar && dy > 30) { toast('음력은 30일까지예요'); return false; }
+  if (b && b.month === mo && b.day === dy && !!b.lunar === lunar && !!b.leap === leap) return true;
+  const y0 = new Date(Date.now() + 9 * 36e5).getUTCFullYear() - 1, sd = lunar ? lunarToSolar(mo, dy, leap, y0, 16) : solarDates(mo, dy, y0, 16);
+  const row = { user_id: S.me, month: mo, day: dy, lunar, leap, solar_dates: sd, updated_at: new Date().toISOString() };
+  if (BE.kind === 'sb') { const r = await BE.sb.from('member_birthdays').upsert(row, { onConflict: 'user_id' }); if (r.error) { toast('생일을 저장하지 못했어요: ' + r.error.message); return false; } bdRefresh_(); } else S.demoBd = row;
+  return true;
+}
+const bdRefresh_ = () => { try { bdayRefresh(); } catch (_) {} };
+/* 이벤트 날 보드 맨 위 한 줄 문구(켠 경우만). 닫으면 그날은 다시 안 떠요 */
+/* LUX "앱 좌측 상단에는 아이콘 밑에 텍스트로 넣어도 되잖아": 보드 왼쪽 위 아이콘 그림엔 칩을 얹지 않고, 그 밑에 같은 문구를 작은 글씨로 */
+function evLogoTxt() { const h = evItemFor(0); return h && h.it.chipOn && h.it.chip ? `<span class="lgev">${esc(h.it.chip)}</span>` : ''; }
+function evBanner() { const h = evItemFor(0); if (!h || !h.it.msgOn || !h.it.msg) return ''; const key = 'evb:' + kstDay() + ':' + h.k; try { if (localStorage.getItem(key)) return ''; } catch (_) {}
+  return `<div class="evban" role="status"><span class="evdot"></span><span class="evbt">${esc(h.it.msg)}</span><button type="button" class="lnk" data-evbx="${esc(key)}">닫기</button></div>`; }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-evbx]'); if (!b) return; try { localStorage.setItem(b.dataset.evbx, '1'); } catch (_) {} render(); });
 function tiPicker() {
-  const l = tiList(), cur = tIcon(), full = l.length >= TI_MAX, miss = TICON_DEF.filter(k => !l.includes(k));
+  const l = tiList(), cur = baseIcon(), full = l.length >= TI_MAX, miss = TICON_DEF.filter(k => !l.includes(k)), ev = iconEv(), own = isOwner();
   return `<div class="tiset"><div class="tinow">${tIconImg(null, 'tibig')}<span class="note">지금 아이콘</span></div>
-    <div class="tigrid">${l.map((v, i) => `<div class="tiw"><button type="button" class="tib" data-ti="${i}" aria-pressed="${cur === v}" title="${esc(tiName(v, i))}">${tIconImg(v)}<span>${esc(tiName(v, i))}</span></button>${l.length > 1 ? `<button type="button" class="tidel" data-tidel="${i}" aria-label="${esc(tiName(v, i))} 지우기" title="목록에서 지우기">${ic('x')}</button>` : ''}</div>`).join('')}
+    <div class="tigrid">${l.map((v, i) => `<div class="tiw"><button type="button" class="tib" data-ti="${i}" aria-pressed="${cur === v}" title="${esc(tiName(v, i))}">${tIconImg(v)}<span>${esc(tiName(v, i))}</span></button>${l.length > 1 && v !== 'duck' ? `<button type="button" class="tidel" data-tidel="${i}" aria-label="${esc(tiName(v, i))} 지우기" title="목록에서 지우기">${ic('x')}</button>` : ''}${own ? tiEvTag(v, i) : ''}</div>`).join('')}
     ${full ? `<button type="button" class="tib tiup full" data-a="tifull" title="추가 등록"><span class="tiplus">+</span><span>추가 등록</span></button>` : `<label class="tib tiup" title="추가 등록"><input type="file" data-tifile="1" accept="image/*" hidden><span class="tiplus">+</span><span>추가 등록</span></label>`}</div></div>
     ${full ? `<p class="tifullmsg" role="alert">아이콘은 ${TI_MAX}개까지만 등록할 수 있어 더 이상 추가할 수 없어요. 새 아이콘을 올리려면 기존 아이콘 하나를 지워 주세요.</p>` : ''}
-    <p class="note">누르면 바로 바뀌어요. 목록에는 ${TI_MAX}개까지 둘 수 있어요 (지금 ${l.length}개). 올린 이미지는 가운데를 정사각형으로 잘라 96px로 줄여요.${miss.length && !full ? ` <button type="button" class="lnk" data-a="tirestore">지운 기본 동물 다시 넣기 (${miss.length})</button>` : ''}</p>`;
+    ${own ? tiEvPanel(l, ev) : ''}
+    <p class="note">누르면 바로 바뀌어요. 목록에는 ${TI_MAX}개까지 둘 수 있어요 (지금 ${l.length}개). 오리는 기본 아이콘이라 지울 수 없어요. 올린 이미지는 가운데를 정사각형으로 잘라 96px로 줄여요. 움직이는 GIF는 300KB까지 그대로 올라가고 ${TI_GIF_N}개까지 둘 수 있어요.${miss.length && !full ? ` <button type="button" class="lnk" data-a="tirestore">지운 기본 동물 다시 넣기 (${miss.length})</button>` : ''}</p>`;
 }
 async function tiSave(list, cur, msg) {
   const ok = await BE.teamIcons(list.slice(0, TI_MAX), cur);
@@ -1453,6 +1590,9 @@ function tIconDel(i) {
 function tIconAdd(url) { const l = tiList(); if (l.length >= TI_MAX) { S.tiFull = true; toast(`아이콘은 ${TI_MAX}개까지 등록할 수 있어요. 기존 아이콘 하나를 지워 주세요`); return render(); } return tiSave([...l, url], url, '이미지를 올려 팀 아이콘으로 바꿨어요'); }
 function tIconFile(file) {
   if (!file || !/^image\//.test(file.type)) return toast('이미지 파일을 골라 주세요');
+  if (file.type === 'image/gif') { if (file.size > TI_GIF_MAX) return toast('움직이는 GIF는 300KB까지 올릴 수 있어요');
+    if (tiList().filter(isGif).length >= TI_GIF_N) return toast(`움직이는 GIF는 ${TI_GIF_N}개까지예요. 다른 GIF를 하나 지우고 올려 주세요`);
+    const g = new FileReader(); g.onload = () => tIconAdd(String(g.result)); g.onerror = () => toast('이미지를 읽지 못했어요'); return g.readAsDataURL(file); }
   const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => {
     const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'), m = Math.min(im.width, im.height);
     x.drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, 96, 96); tIconAdd(c.toDataURL('image/png'));
@@ -1478,7 +1618,10 @@ const canImgDel = x => isLeader() || x.created_by === S.me || (!!x.task_id && (T
 /* v34 (12/23 LUX "업무 제목뒤에 첨부파일 등록된거는 첨부 아이콘으로 표시"): 제목 뒤 클립 + 장수 */
 let icRef = null, icMap = {};
 const imgCount = id => { const l = imgRows(); if (l !== icRef) { icRef = l; icMap = {}; l.forEach(x => { if (x.task_id) icMap[x.task_id] = (icMap[x.task_id] || 0) + 1; }); } return icMap[id] || 0; };
-const clip = t => { const n = t && imgOn() ? imgCount(t.id) : 0; return n ? `<span class="clip" title="첨부 이미지 ${n}장" aria-label="첨부 이미지 ${n}장"><svg class="pico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="#4FA3F7"/><circle cx="8" cy="9" r="2.3" fill="#fff"/><path d="M2.5 17c3-4.5 7-6.5 11-4.6 2.6 1.2 5 1 8-1.4V16.5a4 4 0 0 1-4 4h-11a4 4 0 0 1-4-4z" fill="#3CC16A"/><path d="M8 20.5c3.5-3.8 8-5.2 13.5-3.4a4 4 0 0 1-4 3.4z" fill="#2AA757"/></svg></span>` : ''; }; // v51: LUX 시안 그림 아이콘, 장수 숫자 뺌
+/* v64 12/24 LUX "긴급건에 경우 동그라미안에 (급) 이라고 표시 제목 끝에": 제목 뒤 첨부 표시와 같은 자리에 붙여요 */
+const urgMk = t => t && t.pri === 'urgent' ? '<span class="urgmk" title="긴급" aria-label="긴급">급</span>' : '';
+const clip = t => urgMk(t) + clip0(t);
+const clip0 = t => { const n = t && imgOn() ? imgCount(t.id) : 0; return n ? `<span class="clip" title="첨부 이미지 ${n}장" aria-label="첨부 이미지 ${n}장"><svg class="pico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="#4FA3F7"/><circle cx="8" cy="9" r="2.3" fill="#fff"/><path d="M2.5 17c3-4.5 7-6.5 11-4.6 2.6 1.2 5 1 8-1.4V16.5a4 4 0 0 1-4 4h-11a4 4 0 0 1-4-4z" fill="#3CC16A"/><path d="M8 20.5c3.5-3.8 8-5.2 13.5-3.4a4 4 0 0 1-4 3.4z" fill="#2AA757"/></svg></span>` : ''; }; // v51: LUX 시안 그림 아이콘, 장수 숫자 뺌
 const imgTask = x => (x.task_id && T(x.task_id)) || null;
 const imgTitle = x => (imgTask(x) || {}).title || x.task_title || '(이름 없는 업무)';
 const ymd = iso => { const d = new Date(iso); return `${String(d.getFullYear()).slice(2)}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`; };
@@ -1699,6 +1842,11 @@ function rvThumb(t, sm) {
   if (!imgOn()) return ''; const l = taskImgs(t.id); if (!l.length) return '';
   return `<button type="button" class="rvth${sm ? ' sm' : ''}" data-iview="${l[0].id}" aria-label="${esc(t.title)} 시안 이미지 ${l.length}장 크게 보기">${imgBox(l[0])}${l.length > 1 ? `<span class="rvn">+${l.length - 1}</span>` : ''}</button>`;
 }
+/* v64 아이콘 기간 편집 열기 · 하루 일찍 스위치 */
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-evt],[data-evc]'); if (!b || !isOwner() || S.tiEv == null) return; e.preventDefault(); e.stopPropagation(); const d = evDraft(); if (b.dataset.evt != null) d.type = b.dataset.evt; else d.chipPos = b.dataset.evc; render(); }, true);
+document.addEventListener('change', e => { const el = e.target; if (!el || (el.id !== 'tiMo' && el.id !== 'tiCo') || S.tiEv == null) return; evDraft(); render(); });
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-tiev]'); if (!b || !isOwner()) return; e.preventDefault(); e.stopPropagation(); const i = +b.dataset.tiev; S.tiEv = S.tiEv === i ? null : i; S.tiEvD = null; render(); }, true);
+document.addEventListener('change', e => { const el = e.target; if (!el || !el.dataset || !el.dataset.tiearly || !isOwner()) return; iconEvSave({ ...iconEv(), early: !!el.checked }, el.checked ? '설치 앱 아이콘을 하루 일찍 바꿔요' : '설치 앱 아이콘도 기간 첫날에 바꿔요').then(() => render()); });
 /* v63 긴급 칩: 누르면 우선순위가 긴급 ↔ 보통으로 바뀌어요 */
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-urg]'); if (!b || b.disabled) return; e.preventDefault(); e.stopPropagation(); const sel = $('#' + b.dataset.urg); if (!sel) return; sel.value = sel.value === 'urgent' ? 'normal' : 'urgent'; sel.dispatchEvent(new Event('change', { bubbles: true })); const on = sel.value === 'urgent'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }, true);
 document.addEventListener('change', e => { const el = e.target; if (!el || (el.id !== 'nwP' && el.id !== 'dPri')) return; const b = document.querySelector(`[data-urg="${el.id}"]`); if (b) { const on = el.value === 'urgent'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } });
@@ -1910,7 +2058,7 @@ function renderModal() {
       <div><label class="l" for="nwP">우선순위</label><select class="f" id="nwP">${opts(PRI, f.pri || 'normal')}</select></div>
       ${needConf(f.kind) ? (topRank(m.who, S.me) >= 4 ? '<div><label class="l">컨펌자</label><p class="note" style="margin-top:10px">팀장 본인 업무라 컨펌 없이 자동 통과돼요.</p></div>' : `<div><label class="l" for="nwC">컨펌자</label><select class="f" id="nwC"><option value="">선택</option>${confOpts(m.who, S.me).map(p => `<option value="${esc(p.user_id)}"${p.user_id === f.confirmer ? ' selected' : ''}>${esc(p.name)} (${rank(p.user_id) === 3 ? '팀장' : '파트장'})</option>`).join('')}</select></div>`) : ''}
 </div>
-      <label class="l">담당자</label>${whoChips(m.who || [], 'new', true)}${pickerHtml('new', m.who || [])}
+      <label class="l">담당자${m.autoWho && (m.who || [])[0] === m.autoWho ? ' <span class="note">· 이 사이트 담당자로 자동 지정했어요. 바꿔도 돼요</span>' : m.ownN > 1 ? ' <span class="note">· 이 사이트는 담당자가 여러 명이라 직접 골라 주세요</span>' : ''}</label>${whoChips(m.who || [], 'new', true)}${pickerHtml('new', m.who || [])}
       <label class="l" for="nwM">메모 (선택)</label><textarea class="f memo" id="nwM" rows="3" placeholder="업무 내용이나 참고할 점을 적어 두세요">${esc(f.memo || '')}</textarea>
       <div class="mact"><button type="button" class="btn" data-a="mclose">닫기</button><button class="btn pr">만들기</button></div></form>`;
   } else if (m.k === 'text') {
@@ -1937,6 +2085,8 @@ function renderModal() {
       <div><label class="l">표시 색</label><span class="swp"><button type="button" class="swb cur" style="--sw:${esc(m.col || me.color || '#7C5CFA')}" data-mecolopen="1" aria-label="색 고르기" aria-expanded="${!!m.colOpen}"></button>${m.colOpen ? `<span class="swpop" role="group" aria-label="색 고르기">${COLORS.map(c => `<button type="button" class="swb${c === (m.col || me.color) ? ' on' : ''}" style="--sw:${c}" data-mecol="${c}" aria-label="색 ${c}"></button>`).join('')}</span>` : ''}</span></div>
       <div><label class="l" for="meE">이메일</label><input class="f" id="meE" readonly value="${esc(S.email || me.email || '')}"></div>
       ${S.realRole === 'owner' || BE.kind === 'demo' ? `<div><label class="l" for="meR">역할</label><input class="f" id="meR" readonly value="${ROLE_N[S.role] || '팀원1'}"></div>` : ''}</div>
+      ${bdFields(m)}
+      ${tipsOn() ? '<p class="note" style="margin-top:6px"><button type="button" class="btn s gh" data-a="tourre">사용법 다시 보기</button></p>' : ''}
       <label class="l" for="mePw">새 비밀번호 (바꿀 때만, 8자 이상)</label><input class="f" type="password" id="mePw" minlength="8" autocomplete="new-password" ${BE.kind === 'sb' ? '' : 'disabled placeholder="예시 화면에서는 바꾸지 않아요"'}>
       <p class="note">이메일과 역할은 팀장이 수파베이스 관리 화면에서 바꿔요.</p>
       <h3 class="h3 pch3">PC 알림 <span class="note">· ${pcs}</span></h3>
@@ -2203,6 +2353,7 @@ document.addEventListener('click', async e => {
   if (d.ydel !== undefined) { const m = S.modal; if (!m || m.k !== 'yedit') return; yRead(m); const o = m.list[+d.ydel], c = yearData(m.sid, o.y); if (c.t || c.l) return toast(`${o.y}년에 업무 ${c.t}건${c.l ? `·휴가 ${c.l}건` : ''}이 있어 지울 수 없어요`); m.gone.push(o.y); m.list.splice(+d.ydel, 1); return render(); }
   if (d.spdel !== undefined) { const m = S.modal; if (!m || m.k !== 'spedit' || !isOwner()) return; spRead(m); const o = m.list[+d.spdel]; if (+d.spdel === 0) return toast('첫 팀공간은 지울 수 없어요'); const n = D.tasks.filter(t => t.space === o.id).length; if (n) return toast(`${o.name}에 업무 ${n}건이 있어 지울 수 없어요`); m.list.splice(+d.spdel, 1); return render(); }
   if (d.bcol) { const on = bcfg(), k = d.bcol, nx = on.includes(k) ? on.filter(x => x !== k) : [...on, k]; try { localStorage.setItem('bcols', JSON.stringify(nx)); } catch (_) {} return render(); }
+  if (d.lcol === '__sel') { const c = lcfg(); c.sel = !c.sel; if (!c.sel) S.tsel = {}; lsave(c); return render(); }
   if (d.lcol) { const c = lcfg(), k = d.lcol; c.on = c.on.includes(k) ? c.on.filter(x => x !== k) : [...c.on, k]; lsave(c); return render(); }
   const seenIt = id => BE.ups('activity_seen', { activity_id: id, user_id: S.me, seen_at: new Date().toISOString() }, ['activity_id', 'user_id']);
   if (d.ack) { e.stopPropagation(); return seenIt(d.ack); }
@@ -2409,9 +2560,21 @@ async function act(a, el) {
   if (a === 'ngreset' && isOwner()) { const fut = D.leaves.filter(l => l.type === 'fri' && LIVE(l) && l.from_date >= today()).length;
     S.modal = { k: 'confirm', title: '놀금 일정을 지울까요?', sub: `회차 일정만 지워져요. 이미 신청·사용한 놀금 기록은 그대로 남고, 사용기록에는 "회차 밖"으로 보여요.${fut ? ` 앞으로 있을 놀금 신청 ${fut}건도 남아 있으니, 필요하면 휴가 승인에서 반려하거나 취소해 주세요.` : ''} 지운 뒤 첫 날짜부터 다시 만들 수 있어요.`, ok: '일정 지우기', danger: 1, fn: () => ngSave(null, 2, '놀금 일정을 지웠어요') }; return render(); }
   if (a === 'viewas') { if (S.realRole === 'owner') { S.modal = { k: 'viewas' }; render(); } return; }
-  if (a === 'me') { S.modal = { k: 'me' }; return render(); }
+  if (a === 'me') { S.modal = { k: 'me' }; render(); return bdLoad(); }
   if (a === 'meimgdel') { S.modal.img = null; return render(); }
   if (a === 'mok') { const fn = S.modal.fn; S.modal = null; render(); return fn && fn(); }
+  if (a === 'tourre') { S.modal = null; render(); setTimeout(() => tourStart(true), 80); return; }
+  if (a === 'tievclose') { S.tiEv = null; S.tiEvD = null; return render(); }
+  if (a === 'tievsave' || a === 'tievclear') { if (!isOwner()) return; const l = tiList(), v = l[S.tiEv]; if (!v) return; const k = ICK(v), ev = { ...iconEv() }, items = { ...evItems() }; delete items[k]; delete ev.sched; delete ev.bday;
+    if (a === 'tievsave') { const d = evDraft(), t = d.type;
+      if (t) { const it = { type: t };
+        if (t === 'range') { const f = d.from || '', t2 = d.to || ''; if (!(MD_RE.test(f) && MD_RE.test(t2))) return toast('기간은 12-20처럼 월-일로 적어 주세요'); const clash = Object.values(items).find(x => x.type === 'range' && (mdIn(f, x.from, x.to) || mdIn(t2, x.from, x.to) || mdIn(x.from, f, t2))); if (clash) return toast(`다른 아이콘의 기간(${mdTxt(clash.from)}~${mdTxt(clash.to)})과 겹쳐요`); it.from = f; it.to = t2; }
+        else { const dup = Object.entries(items).find(([, x]) => x.type === t); if (dup) return toast(`${EVN[t]} 아이콘은 이미 정해져 있어요. 그 아이콘의 이벤트를 먼저 지워 주세요`); }
+        if (d.msgOn) { const m = (d.msg || '').trim(); if (!m) return toast('띄울 문구를 적거나 꺼 주세요'); it.msgOn = true; it.msg = m.slice(0, 60); }
+        if (d.chipOn) { const c = (d.chip || '').trim(); if (!c) return toast('아이콘 안 문구를 적거나 꺼 주세요'); if ([...c].length > 3) return toast('아이콘 안 문구는 3자까지예요'); it.chipOn = true; it.chip = c; it.chipPos = d.chipPos || 'tr'; }
+        items[k] = it; toast('설치 앱 아이콘 세트를 만드는 중이에요');
+        try { const st = await appIconBuild(v, it.chipOn ? { t: it.chip, p: it.chipPos } : null); ev.ready = { ...(ev.ready || {}), [k]: st }; } catch (err) { return toast('설치 앱 아이콘을 만들지 못했어요: ' + (err.message || err)); } } }
+    ev.items = items; const ok = await iconEvSave(ev, a === 'tievsave' && items[k] ? '이 아이콘의 이벤트를 저장했어요' : '이 아이콘의 이벤트를 지웠어요'); if (ok) { S.tiEv = null; S.tiEvD = null; } return render(); }
   if (a === 'siango') { const id = S.modal && S.modal.id; S.modal = null; if (!id) return render(); S.open = id; S.sianOpen = true; render(); setTimeout(() => { const v = $('#vU'); if (v) { v.scrollIntoView({ block: 'center', behavior: 'smooth' }); v.focus(); } }, 60); return; }
   if (a === 'nudge') { for (const t of myTasks().filter(t => t.stage === 'confirm')) await notify('nudge', t.id, [t.confirmer || people().find(p => p.role === 'leader')?.user_id], `${M(S.me).name}님이 컨펌을 기다려요 · ${t.title} (${confirmDays(t)}일째)`); return toast('컨펌자에게 알렸어요'); }
   if (a === 'brcopy') { const t = `${fmtW(today())} ${M(S.me).name}님 업무 브리핑\n` + brText(myStats(), balance(S.me)).map(l => '· ' + l).join('\n'); try { await navigator.clipboard.writeText(t); toast('브리핑 문구를 복사했어요'); } catch (_) { toast('복사하지 못했어요'); } return; }
@@ -2433,6 +2596,12 @@ document.addEventListener('change', e => {
   if (el.dataset.ngmv != null && isOwner()) return ngMove(+el.dataset.ngmv, el.value);
   if (el.id === 'tipsSw' && isOwner()) { const on = el.checked; return BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), tips: on } }).then(ok => ok && toast(on ? '사용법 툴팁을 켰어요. 메뉴에 마우스를 올리면 설명이 떠요' : '사용법 툴팁을 껐어요')); }
   if (el.id === 'autoLv' && isOwner()) { const on = el.checked; return BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), autoLeave: on } }).then(ok => ok && toast(on ? '휴가 자동 승인을 켰어요. 새 휴가 신청이 바로 승인돼요' : '휴가 자동 승인을 껐어요')); }
+  /* v64 12/24 LUX "업무등록에서 업무 사이트별 담당자가 1명인 곳은 담당자 자동 지정 여러명인 경우는 기존처럼 선택": 팀 설정 > 파트의 사이트 담당자를 따라가요. 자동으로 넣은 담당자도 바꿀 수 있어요 */
+  if (el.id === 'nwD' && S.modal && S.modal.k === 'new') { const m = S.modal, g = id => { const x = $('#' + id); return x ? x.value : undefined; }, keep = { title: g('nwT'), start_date: g('nwS'), due: g('nwE'), pri: g('nwP'), memo: g('nwM'), kind: g('nwK') }; Object.keys(keep).forEach(k => keep[k] === undefined && delete keep[k]); m.f = { ...m.f, ...keep, dept: el.value };
+    const r = dRes(el.value), own = r ? dOwners(dInfo(r.s)).filter(u => people().some(p => p.user_id === u)) : [], cur = m.who || [], wasAuto = m.autoWho && cur.length === 1 && cur[0] === m.autoWho;
+    if (own.length === 1 && (!cur.length || wasAuto)) { m.who = [own[0]]; m.autoWho = own[0]; }
+    else if (wasAuto) { m.who = []; m.autoWho = null; }
+    m.ownN = own.length; return render(); }
   if (el.id === 'nwK' && S.modal && S.modal.k === 'new') { const g = id => { const x = $('#' + id); return x ? x.value : undefined; }, keep = { title: g('nwT'), start_date: g('nwS'), due: g('nwE'), dept: g('nwD'), pri: g('nwP'), memo: g('nwM') }; Object.keys(keep).forEach(k => keep[k] === undefined && delete keep[k]); S.modal.f = { ...S.modal.f, ...keep, kind: el.value }; return render(); } // v55: 성격을 바꿔도 적어 둔 이름·날짜·메모가 남게
   if (el.id === 'calK') { S.calK = el.value; return render(); }
   if (el.id === 'calW') { S.calW = el.value; return render(); }
@@ -2504,10 +2673,11 @@ document.addEventListener('submit', async e => {
       if (ok) toast(`수정 요청을 기록했어요 · 수정 ${(x.fixes || []).length + 1}회`); return; }
     case 'fixLine': { if (!t) return; const txt = val('fxL'), items = S.dfi || []; if (!items.length && !txt) return toast('수정 항목을 고르거나 기타 요청을 한 줄로 적어 주세요');
       const ok = await addFix(t, items, txt); if (ok) { S.dfi = []; const a = $('#fxL'); if (a) a.value = ''; render(); toast(`수정 요청을 기록했어요 · 수정 ${(T(t.id).fixes || []).length}회`); } return; }
-    case 'meForm': { const m = S.modal, name = val('meN'), pw = $('#mePw') ? $('#mePw').value : ''; if (!name) return toast('이름을 적어 주세요');
+    case 'meForm': { const m = S.modal, name = val('meN'), pw = $('#mePw') ? $('#mePw').value : '', bdv = bdRead(); if (!name) return toast('이름을 적어 주세요');
       const p = { name, color: m.col || M(S.me).color }; if (m.img !== undefined) p.avatar = m.img;
       if (pw && pw.length < 8) return toast('비밀번호는 8자 이상이에요');
       const ok = await BE.upd('members', { user_id: S.me }, p); if (!ok) return;
+      if (!(await bdSave(m, bdv))) return;
       if (pw && BE.kind === 'sb') { const { error } = await BE.sb.auth.updateUser({ password: pw }); if (error) return toast('정보는 저장했지만 비밀번호는 바꾸지 못했어요: ' + error.message); }
       S.modal = null; render(); return toast(pw ? '내 정보와 비밀번호를 바꿨어요' : '내 정보를 저장했어요'); }
     case 'cmForm': { if (!t) return; const body = val('cmT'); const ment = people().filter(p => body.includes('@' + p.name)).map(p => p.user_id);
@@ -2583,7 +2753,7 @@ document.addEventListener('drop', e => { const c = e.target.closest && e.target.
 /* ================= 로그인 (Supabase) ================= */
 function authScreen(inner) { S.phase = 'auth'; $('#app').innerHTML = `<div style="grid-column:1/-1;min-height:100vh;display:grid;place-items:center;padding:16px"><div class="panel" style="width:min(420px,100%);padding:28px"><div class="logo" style="margin-bottom:14px">${tIconImg()}</div>${inner}<p class="note" id="authMsg" role="status" style="margin-top:12px"></p></div></div>`; }
 const authMsg = m => { const e = $('#authMsg'); if (e) e.textContent = m; };
-function loginScreen() { authScreen(`<h1>디자인 업무 보드</h1><p class="note">팀에서 받은 이메일과 비밀번호로 로그인해요.</p><form id="loginForm"><label class="l" for="em">이메일</label><input class="f" id="em" type="email" autocomplete="username" required><label class="l" for="pw">비밀번호</label><input class="f" id="pw" type="password" autocomplete="current-password" required><div class="mact"><button type="button" class="btn gh" id="forgot">비밀번호를 잊었어요</button><button class="btn pr">로그인</button></div></form>`);
+function loginScreen() { authScreen(`<h1>덕분에</h1><p class="note">팀에서 받은 이메일과 비밀번호로 로그인해요.</p><form id="loginForm"><label class="l" for="em">이메일</label><input class="f" id="em" type="email" autocomplete="username" required><label class="l" for="pw">비밀번호</label><input class="f" id="pw" type="password" autocomplete="current-password" required><div class="mact"><button type="button" class="btn gh" id="forgot">비밀번호를 잊었어요</button><button class="btn pr">로그인</button></div></form>`);
   $('#forgot').onclick = async () => { const em = val('em'); if (!em) return authMsg('이메일을 먼저 적어 주세요'); const { error } = await BE.sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname }); authMsg(error ? '보내지 못했어요: ' + error.message : '비밀번호 재설정 메일을 보냈어요'); }; }
 async function login() { const { error } = await BE.sb.auth.signInWithPassword({ email: val('em'), password: $('#pw').value }); if (error) return authMsg('로그인하지 못했어요. 이메일·비밀번호를 확인해 주세요'); start(); }
 async function start() {
@@ -2594,7 +2764,7 @@ async function start() {
   /* 12/23 LUX "넣어줘": 쉬게 하거나 내보낸 사람은 이유 없이 한 줄만 보여 주고 로그아웃해요 */
   if (S.role === 'none') { const off = await BE.sb.rpc('am_inactive'); if (off.data === true) { await BE.sb.auth.signOut(); return authScreen(`<h1>지금은 보드를 쓸 수 없어요</h1><p class="note">관리자에게 문의해 주세요.</p><div class="mact"><button class="btn" data-a="relogin">로그인 화면으로</button></div>`); } }
   if (S.role === 'none') return authScreen(`<h1>아직 팀에 연결되지 않았어요</h1><p class="note">${esc(S.email)} 계정으로 로그인했어요. 팀장에게 이 이메일로 팀원 연결을 부탁해 주세요.</p><div class="mact"><button class="btn" data-a="logout">로그아웃</button></div>`);
-  await BE.loadAll(); BE.live(); S.phase = 'app'; S.view = isLeader() ? 'dash' : 'my'; render(); loadExt();
+  await BE.loadAll(); BE.live(); S.phase = 'app'; S.view = isLeader() ? 'dash' : 'my'; render(); loadExt(); bdayRefresh(); setInterval(bdayRefresh, 30 * 6e4);
 }
 
 /* ================= 예시 데이터 ================= */
@@ -2692,9 +2862,16 @@ function makeDemo() {
    크롬이 설치 창을 띄울 수 있으면 바로 띄우고, 아니면 브라우저 메뉴로 설치하는 방법을 알려 줘요. */
 let instEvt = null;
 const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-const appInstallable = () => !isStandalone() && !S.appInstalled;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; });
-addEventListener('appinstalled', () => { instEvt = null; S.appInstalled = true; toast('앱으로 설치했어요. 바탕화면이나 시작 메뉴의 아이콘으로 열 수 있어요'); render(); });
+/* v64 12/24 LUX "앱으로 설치하기를 버튼형식과 앞에 아이콘", "설치된 경우 설치됨이라고 표시": 크롬이 설치 창을 줄 수 있으면(아직 안 깔림) 설치 버튼, 앱 창이거나 이 브라우저에서 설치한 기록이 있으면 "설치됨". 앱을 지우면 크롬이 다시 설치 창을 주니까 설치 버튼으로 돌아와요 */
+const INST_KEY = 'appInst1';
+const instMark = v => { try { v ? localStorage.setItem(INST_KEY, '1') : localStorage.removeItem(INST_KEY); } catch (_) {} };
+const instSeen = () => { try { return localStorage.getItem(INST_KEY) === '1'; } catch (_) { return false; } };
+const appState = () => isStandalone() ? 'done' : instEvt ? 'can' : (S.appInstalled || instSeen()) ? 'done' : 'help';
+const appInstallable = () => appState() !== 'done';
+const INST_IC = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 20h8M12 16v4M12 7v5m-2.5-2.2L12 12.3l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const instBtn = () => appState() === 'done' ? `<button type="button" class="sp sbinst done" disabled title="이 컴퓨터에 앱으로 설치돼 있어요">${ic('check')}앱 설치됨</button>` : `<button type="button" class="sp sbinst" data-a="appinst">${INST_IC}앱으로 설치</button>`;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; instMark(false); S.appInstalled = false; if (typeof render === 'function' && S.me) render(); });
+addEventListener('appinstalled', () => { instEvt = null; S.appInstalled = true; instMark(true); toast('앱으로 설치했어요. 바탕화면이나 시작 메뉴의 아이콘으로 열 수 있어요'); render(); });
 /* v63 사용법 툴팁 (12/24 LUX "사용법 기능 툴팁, 검정 말풍선", "직급에 따라 내용이 달라", "숨겨진 기능들이 있어서 다 다르게"):
    마우스를 올리면 검정 말풍선으로 설명해요. m 팀원, l 파트장, g 팀장, o 관리자. 위 직급은 자기 글이 없으면 아래 직급 글을 써요.
    글을 null로 두면 그 직급에서는 안 보여요. 팀 설정 > 팀 정보 "사용법 툴팁" 스위치로 팀 전체 켜고 꺼요(기본 켬). */
@@ -2723,13 +2900,53 @@ const TIPS = [
   ['[data-a="appinst"]', { m: '보드를 컴퓨터에 앱처럼 설치해서 따로 된 창으로 열어요.' }],
   ['[data-a="me"]', { m: '내 정보와 사진을 보고 고쳐요.' }],
   ['[data-a="logout"]', { m: '이 기기에서 로그아웃해요.' }],
+  /* v64 12/24 LUX "메뉴에 대한 부분만 보이는구나 다른 기능에 대한 부분은 불가능해?": 메뉴 밖 주요 버튼·칸에도 */
+  ['label[for="nwT"],#nwT', { m: '업무 이름을 적어요. 사이트나 과목을 앞에 붙이면 찾기 쉬워요.' }],
+  ['label[for="nwK"],#nwK', { m: '업무 종류를 골라요. 종류에 따라 컨펌자 칸이 생기기도 해요.' }],
+  ['.urgk', { m: '급하게 끼어든 업무면 눌러요. 제목 끝에 빨간 "급" 표시가 붙어요.' }],
+  ['label[for="nwD"],#nwD', { m: '요청한 사이트·부서를 골라요. 담당자가 한 명인 사이트는 담당자가 자동으로 들어가요.' }],
+  ['label[for="nwS"],#nwS,label[for="nwE"],#nwE', { m: '업무를 시작하는 날과 마감일이에요.' }],
+  ['label[for="nwP"],#nwP', { m: '업무의 급한 정도를 골라요.' }],
+  ['label[for="nwC"],#nwC', { m: '시안을 확인해 줄 사람을 골라요. 컨펌수정 단계에서 이 사람에게 요청이 가요.' }],
+  ['label[for="nwM"],#nwM', { m: '참고할 내용이나 링크를 적어요.' }],
+  ['[data-claim]', { m: '아직 담당자가 없는 업무를 내가 맡아요.' }],
+  ['.seg[aria-label="진행 단계"] button', { m: '눌러서 업무 단계를 바꿔요. 컨펌수정으로 넘길 때는 대표 시안을 첨부해 주세요.' }],
+  ['#vU', { m: '시안 링크를 올려요. 이미지만 첨부했으면 비워 둬도 돼요.' }],
+  ['[data-imgdrop],[data-imgfile]', { m: '대표 시안 이미지를 끌어다 놓거나 골라서 올려요. 장당 3MB, 3장까지예요.' }],
+  ['[data-a="copylink"]', { m: '업무 제목을 복사해요.' }],
+  ['[data-a="vplus"]', { m: '목록에 보일 칸과 줄 앞 선택 체크박스를 켜고 꺼요. 이 컴퓨터에만 저장돼요.' }],
+  ['.fc[data-f]', { m: '조건에 맞는 업무만 골라 봐요.' }],
+  ['.ck[data-done]', { m: '눌러서 업무를 완료로 바꿔요.' }],
+  ['[data-calv]', { m: '달력을 보는 기준을 바꿔요.' }],
+  ['[data-a="tltoday"]', { m: '오늘 날짜로 이동해요.' }],
+  ['[data-lt]', { m: '휴가 종류를 골라요.' }],
+  ['[data-lvok],[data-lvno]', { m: null, g: '휴가 신청을 승인하거나 반려해요. 결과는 신청한 사람에게 알림으로 가요.' }],
+  ['[data-a="mtopen"]', { m: null, l: '업무 목록에서 골라 회의록에 붙여요.' }],
+  ['[data-a="chattog"]', { m: '팀 채팅 창을 열고 닫아요.' }],
+  ['[data-a="roomnew"]', { m: '원하는 사람만 모아 대화방을 만들어요.' }],
+  ['[data-a="emopen"]', { m: '이모지를 넣어요.' }],
+  ['#msgT', { m: '메시지를 적어 보내요. @를 적으면 팀원을 부를 수 있어요.' }],
+  ['[data-a="onltog"]', { m: '지금 보드에 들어와 있는 팀원을 봐요.' }],
+  ['[data-a="ticon"]', { m: '팀 아이콘을 바꿔요. 메뉴와 탭 아이콘에 같이 보여요.', o: '팀 아이콘을 바꾸고, 아이콘마다 생일·설날·추석·기간 이벤트를 정해요.' }],
+  ['[data-a="lnb"]', { m: '왼쪽 메뉴를 접거나 펼쳐요.' }],
+  ['[data-a="readall"]', { m: '알림을 모두 읽음으로 바꿔요.' }],
+  ['[data-a="undo"]', { m: '방금 한 일을 되돌려요.' }],
+  ['[data-a="pcnoti"]', { m: '이 컴퓨터에서 보드 알림을 받도록 켜요.' }],
+  ['[data-a="mkrec"]', { m: '이번 주 반복 업무를 지금 바로 만들어요.' }],
+  ['[data-a="invnew"]', { m: null, o: '새 팀원을 메일로 초대해요.' }],
+  ['[data-a="deptedit"]', { m: null, o: '요청 부서와 사이트 담당자를 고쳐요. 담당자가 한 명인 사이트는 새 업무에 자동으로 들어가요.' }],
+  ['[data-a="spedit"]', { m: null, o: '파트(팀공간)와 파트장을 정해요.' }],
+  ['[data-a="viewas"]', { m: null, o: '파트장·팀원에게 보이는 화면으로 바꿔 봐요.' }],
+  ['#tipsSw', { m: null, o: '사용법 툴팁과 처음 안내를 팀 전체에서 켜고 꺼요.' }],
+  ['[data-a="tourre"]', { m: '보드 사용법 안내를 처음부터 다시 봐요.' }],
 ];
 const TIP_SEL = TIPS.map(x => x[0]).join(',');
 const tipsOn = () => feat('tips');
 const tipText = el => { const ks = { owner: ['o', 'g', 'l', 'm'], manager: ['g', 'l', 'm'], leader: ['l', 'm'] }[S.role] || ['m'];
   for (const [sel, t] of TIPS) if (el.matches(sel)) { for (const k of ks) if (t[k] !== undefined) return t[k]; return null; } return null; };
 let tipT = 0, tipEl = null;
-const tipHide = () => { clearTimeout(tipT); tipEl = null; const b = document.getElementById('tipbox'); if (b) b.remove(); };
+let tipLast = 0;
+const tipHide = () => { clearTimeout(tipT); tipEl = null; const b = document.getElementById('tipbox'); if (b) { b.remove(); tipLast = Date.now(); } };
 function tipShow(el) { const txt = tipText(el); if (!txt || !el.isConnected) return; tipHide(); tipEl = el;
   const b = document.createElement('div'); b.id = 'tipbox'; b.setAttribute('role', 'tooltip'); b.textContent = txt; document.body.appendChild(b);
   const r = el.getBoundingClientRect(), bw = b.offsetWidth, bh = b.offsetHeight, vw = innerWidth, vh = innerHeight;
@@ -2740,9 +2957,61 @@ function tipShow(el) { const txt = tipText(el); if (!txt || !el.isConnected) ret
   b.style.left = x + 'px'; b.style.top = y + 'px'; b.dataset.side = side;
   b.style.setProperty('--ax', side === 'r' ? (r.top + r.height / 2 - y) + 'px' : (r.left + r.width / 2 - x) + 'px'); }
 document.addEventListener('mouseover', e => { if (!tipsOn() || S.phase !== 'app' || (window.matchMedia && !matchMedia('(hover: hover)').matches)) return;
-  const el = e.target.closest && e.target.closest(TIP_SEL); if (!el || el === tipEl) return; tipHide(); tipEl = el; tipT = setTimeout(() => tipShow(el), 450); });
+  const el = e.target.closest && e.target.closest(TIP_SEL); if (!el || el === tipEl) return; tipHide(); tipEl = el; tipT = setTimeout(() => tipShow(el), document.getElementById('tipbox') || Date.now() - tipLast < 600 ? 0 : 250); }); // LUX "설명툴팁 뜨는게 느린거 같아": 0.45초 → 0.25초, 메뉴 사이를 옮길 때는 바로
 document.addEventListener('mouseout', e => { if (tipEl && !(e.relatedTarget && tipEl.contains(e.relatedTarget))) tipHide(); });
 ['mousedown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, tipHide, true));
+/* v64 12/24 LUX 튜토리얼 ("튜토리얼은 로그인 들어올때만?? 보이는거지?", "새 기능도 짚어줘"): 각자 처음 들어올 때 한 번, 화면을 어둡게 하고 기능을 하나씩 비춰 설명해요.
+   버전이 올라가 새 기능이 생기면 다음 접속 때 그 기능만 한 번 짚어요. 직급별로 쓸 수 있는 것만. 팀 설정 툴팁 스위치를 따라가고, 휴대폰에서는 안 띄워요. 본 기록은 이 컴퓨터에 남아요 */
+const TOUR_V = 64;
+const TOUR = [
+  [0, '[data-a="new"]', { m: '새 업무는 여기서 만들어요. 제목, 요청 부서, 마감일만 넣어도 돼요.', l: '새 업무를 만들고 바로 담당자를 배정해요.' }],
+  [0, '.rail [data-go="my"],.side [data-go="my"]', { m: '내가 맡은 업무와 오늘 할 일을 여기서 한눈에 봐요.' }],
+  [0, '[data-go="work"]', { m: '팀 업무를 리스트·보드·타임라인·캘린더로 봐요. 단계를 바꾸면 담당자와 컨펌자에게 알림이 가요.', l: '우리 파트 업무를 보고 담당자를 배정하고 컨펌해요.', g: '모든 파트 업무를 보고 담당자를 배정하고 컨펌해요.' }],
+  [0, '[data-go="leave"]', { m: '휴가를 신청하고 팀원 휴가 일정을 봐요.', g: '휴가 신청을 승인하고 팀 휴가 일정을 봐요.' }],
+  [0, '[data-go="notice"]', { m: '팀 공지와 회의록을 봐요.', l: '공지와 우리 파트 회의록을 쓰고 고쳐요.' }],
+  [0, '[data-go="msg"],[data-go="chat"],[data-a="chattog"]', { m: '팀원과 대화해요. 팀 전체 방과 파트 방이 있어요.' }],
+  [0, '[data-go="inbox"]', { m: '나에게 온 배정·컨펌·댓글 알림이 여기 모여요.' }],
+  [0, '[data-go="dash"]', { m: null, l: '파트 업무 진행 상황과 마감이 가까운 업무를 봐요.', g: '모든 파트 업무 진행 상황을 봐요.' }],
+  [0, '[data-go="review"]', { m: null, l: '첫 시안을 보고 점수를 남겨요. 다른 사람이 남긴 점수는 보이지 않아요.', o: '평가자 점수를 모아 보고 확정해요.' }],
+  [0, '[data-go="team"]', { m: '반복 업무를 등록해 두면 월요일에 자동으로 만들어져요.', o: '팀원 초대, 직급, 파트, 요청 부서 같은 팀 설정을 바꿔요.' }],
+  [0, '[data-go="perf"]', { m: null, o: '업무 성과·디자인 역량·근태를 모아 보고 월 평가를 확정해요. 관리자에게만 보여요.' }],
+  [0, '[data-a="me"]', { m: '내 정보에서 이름·사진을 바꾸고, 이 안내를 다시 볼 수 있어요.' }],
+  [64, '[data-a="me"]', { m: '새 기능: 내 정보에 생일(양력·음력)을 넣을 수 있어요. 넣지 않아도 되고, 본인과 관리자만 봐요.' }],
+  [64, '[data-a="vplus"]', { m: '새 기능: View+에서 줄 앞 선택 체크박스를 켜고 끌 수 있어요.' }],
+  [64, '[data-a="ticon"]', { m: null, o: '새 기능: 팀 아이콘마다 생일·설날·추석·기간 이벤트를 정하면 그날 아이콘이 바뀌어요.' }],
+  [64, '[data-a="appinst"],.sbinst', { m: '보드를 앱으로 설치하면 바탕화면 아이콘으로 따로 된 창에서 열 수 있어요.' }],
+];
+const tourKey = () => 'tour1:' + (S.me || '');
+const tourSeen = () => { try { return +(localStorage.getItem(tourKey()) || 0); } catch (_) { return TOUR_V; } };
+const tourMark = () => { try { localStorage.setItem(tourKey(), String(TOUR_V)); } catch (_) {} };
+const tourTxt = t => { const ks = { owner: ['o', 'g', 'l', 'm'], manager: ['g', 'l', 'm'], leader: ['l', 'm'] }[S.role] || ['m']; for (const k of ks) if (t[k] !== undefined) return t[k]; return null; };
+const tourVis = sel => [...document.querySelectorAll(sel)].find(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight; }) || null;
+function tourStart(full) {
+  if (window.matchMedia && !matchMedia('(hover: hover)').matches) return;
+  const seen = full ? 0 : tourSeen(), first = !seen, used = new Set();
+  const steps = TOUR.filter(([v]) => first ? v === 0 : v > seen).map(([, sel, t]) => ({ sel, txt: tourTxt(t) })).filter(x => x.txt && tourVis(x.sel) && !used.has(x.sel) && used.add(x.sel));
+  if (!steps.length) { tourMark(); return; }
+  S.tour = { steps, i: 0, news: !first }; tipHide(); tourDraw();
+}
+function tourEnd() { S.tour = null; tourMark(); const o = document.getElementById('tourov'); if (o) o.remove(); }
+function tourDraw() {
+  const T = S.tour; let o = document.getElementById('tourov'); if (!T) { if (o) o.remove(); return; }
+  const st = T.steps[T.i], el = st && tourVis(st.sel); if (!el) { if (T.i < T.steps.length - 1) { T.i++; return tourDraw(); } return tourEnd(); }
+  if (!o) { o = document.createElement('div'); o.id = 'tourov'; document.body.appendChild(o); }
+  const r = el.getBoundingClientRect(), pad = 6, last = T.i === T.steps.length - 1;
+  o.innerHTML = `<div class="tourblk"></div><div class="tourspot" style="left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px"></div>
+    <div class="tourbub" role="dialog" aria-label="보드 사용법 안내"><div class="tourh">${T.news ? '새 기능' : '보드 사용법'} · ${T.i + 1}/${T.steps.length}</div><p>${esc(st.txt)}</p>
+    <div class="tourb"><button type="button" class="lnk" data-tour="skip">${last ? '' : '건너뛰기'}</button><span>${T.i ? '<button type="button" class="btn s gh" data-tour="prev">이전</button>' : ''}<button type="button" class="btn s pr" data-tour="next">${last ? '끝' : '다음'}</button></span></div></div>`;
+  const b = o.querySelector('.tourbub'), bw = b.offsetWidth || 280, bh = b.offsetHeight || 120, side = el.closest('.rail,.side') ? 'r' : (r.bottom + bh + 20 > innerHeight ? 't' : 'b');
+  let x = side === 'r' ? r.right + 16 : r.left + r.width / 2 - bw / 2, y = side === 'r' ? r.top + r.height / 2 - bh / 2 : side === 'b' ? r.bottom + 14 : r.top - bh - 14;
+  x = Math.max(10, Math.min(x, innerWidth - bw - 10)); y = Math.max(10, Math.min(y, innerHeight - bh - 10)); b.style.left = x + 'px'; b.style.top = y + 'px';
+  const nb = o.querySelector('[data-tour="next"]'); if (nb) nb.focus();
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-tour]'); if (!b || !S.tour) return; e.preventDefault(); e.stopPropagation(); const k = b.dataset.tour;
+  if (k === 'skip') return tourEnd(); if (k === 'prev') { S.tour.i = Math.max(0, S.tour.i - 1); return tourDraw(); } if (S.tour.i >= S.tour.steps.length - 1) return tourEnd(); S.tour.i++; tourDraw(); }, true);
+document.addEventListener('keydown', e => { if (S.tour && e.key === 'Escape') { e.preventDefault(); tourEnd(); } }, true);
+addEventListener('resize', () => { if (S.tour) tourDraw(); });
+function tourCheck() { if (S.phase !== 'app' || S.tour || !tipsOn() || S.modal) return; if (tourSeen() < TOUR_V) tourStart(false); }
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 async function boot() {
   if (DEMO) { BE = demoBackend(); S.me = 'u_lux'; S.role = 'owner'; S.ownerId = 'u_lux'; S.phase = 'app'; S.view = 'dash'; render(); loadExt(); return; }
@@ -2751,7 +3020,7 @@ async function boot() {
   // v30 (12/22 LUX "초대받은 사람은 입장화면은 어떻게 보여?"): 초대 메일로 처음 오면 환영 문구 + 비밀번호 두 번 입력
   let isInvite = /type=invite/.test(location.hash);
   const setPw = async () => { let em = ''; try { const { data: u } = await BE.sb.auth.getUser(); const us = u && u.user; em = (us && us.email) || ''; if (us && us.invited_at && !(us.user_metadata || {}).pw_set) isInvite = true; } catch (_) {}
-    authScreen(`<h1>${isInvite ? '처음 오셨네요, 반가워요' : '비밀번호 다시 정하기'}</h1><p class="note">${isInvite ? `${esc(setting().team_name || '팀')} 디자인 업무 보드에 초대받았어요. 앞으로 로그인할 때 쓸 비밀번호를 정해 주세요.` : '앞으로 로그인할 때 쓸 새 비밀번호를 정해 주세요.'}</p>${em ? `<p class="note">로그인 이메일: <b>${esc(em)}</b></p>` : ''}<form id="resetForm"><label class="l" for="np1">비밀번호 (8자 이상)</label><input class="f" id="np1" type="password" minlength="8" autocomplete="new-password" required><label class="l" for="np2">비밀번호 한 번 더</label><input class="f" id="np2" type="password" minlength="8" autocomplete="new-password" required><div class="mact"><button class="btn pr">저장하고 들어가기</button></div></form>`); };
+    authScreen(`<h1>${isInvite ? '처음 오셨네요, 반가워요' : '비밀번호 다시 정하기'}</h1><p class="note">${isInvite ? `${esc(setting().team_name || '팀')} 업무 보드 "덕분에"에 초대받았어요. 앞으로 로그인할 때 쓸 비밀번호를 정해 주세요.` : '앞으로 로그인할 때 쓸 새 비밀번호를 정해 주세요.'}</p>${em ? `<p class="note">로그인 이메일: <b>${esc(em)}</b></p>` : ''}<form id="resetForm"><label class="l" for="np1">비밀번호 (8자 이상)</label><input class="f" id="np1" type="password" minlength="8" autocomplete="new-password" required><label class="l" for="np2">비밀번호 한 번 더</label><input class="f" id="np2" type="password" minlength="8" autocomplete="new-password" required><div class="mact"><button class="btn pr">저장하고 들어가기</button></div></form>`); };
   const linkErr = /error_code=|error_description=/.test(location.hash) ? decodeURIComponent((location.hash.match(/error_description=([^&]*)/) || [])[1] || '').replace(/\+/g, ' ') : '';
   const fromLink = /type=(recovery|invite)/.test(location.hash);
   BE.sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') setPw(); });

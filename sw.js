@@ -7,5 +7,5 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 })()));
 self.addEventListener('fetch', e => {
   if (e.request.mode !== 'navigate') return; // 화면 주소만 다뤄요. 나머지는 브라우저가 그대로 받아요
-  e.respondWith(fetch(e.request).catch(() => new Response('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>업무 보드</title><body style="font-family:sans-serif;padding:40px;color:#3F3F46">인터넷에 연결되지 않았어요. 연결되면 다시 열어 주세요.</body>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
+  e.respondWith(fetch(e.request).catch(() => new Response('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>덕분에</title><body style="font-family:sans-serif;padding:40px;color:#3F3F46">인터넷에 연결되지 않았어요. 연결되면 다시 열어 주세요.</body>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
 });
