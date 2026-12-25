@@ -1201,3 +1201,233 @@ tr.moff td{opacity:.62}tr.moff .pill{white-space:nowrap;margin-left:6px}
 .tourbub p{margin:6px 0 12px}.tourh{font-size:11.5px;font-weight:700;color:#C9C4E4}.tourb{display:flex;align-items:center;justify-content:space-between;gap:8px}.tourb span{display:flex;gap:6px}.tourb .lnk{color:#bdb8d6}
 .tourb .btn.gh{background:transparent;color:#fff;border-color:#55526a}
 img.tigif{object-fit:cover;border-radius:25%}
+.mobnav{position:relative}.mobnav .newb{margin-left:auto;font-size:10px;font-weight:700;color:#E5484D}
+.modal .box:has(.mobgrid){width:min(880px,100%)}
+.mobh{display:flex;align-items:center;justify-content:space-between;gap:10px}.mobh h2{margin:0}
+.mobin{margin:6px 0 10px}.mobaddr{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--p0,#F7F6FC);margin-bottom:12px}.mobaddr p{margin:0 0 8px;font-size:13.5px}
+.mobu{display:flex;gap:8px}.mobu .f{flex:1;min-width:0;font-size:13px}
+.mobtab{display:flex;gap:8px;margin-bottom:12px}.mobtab button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 18px;font-size:14px;cursor:pointer}.mobtab button[aria-selected="true"]{background:var(--p6,#6d54d6);border-color:transparent;color:#fff;font-weight:600}
+.mobgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.mobc{position:relative;background:var(--p0,#F7F6FC);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.mobc .mobpic{width:96px;height:168px;margin:14px auto 4px;display:block}.mobn{position:absolute;left:10px;top:10px;width:24px;height:24px;border-radius:50%;background:var(--p6,#6d54d6);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center}
+.mobc b{font-size:14px}.mobc p{margin:0;font-size:12.5px;color:var(--t2);line-height:1.45}.mobc .f{font-size:12.5px}
+.mobnote{color:#C9363E;font-size:13px;margin:10px 0 0}
+@media (max-width:720px){.mobgrid{grid-template-columns:repeat(2,1fr)}}
+/* v65 12/24 LUX "업무등록시 화면을 두번째처럼 모서리 라운드는 과하지 않게", "A안 16px": 업무 창을 화면 끝에서 12px 띄운 둥근 카드로 */
+@media(min-width:641px){.drawer{top:12px;right:12px;bottom:12px;width:min(640px,calc(100vw - 24px));border-radius:16px;box-shadow:0 12px 36px rgba(31,27,51,.16),0 2px 8px rgba(31,27,51,.06)}}
+/* v65 12/24 LUX "정사각 라운드 지금보다 살짝 커져도 될듯", "40px로": 왼쪽 위 로고 36px → 40px, 모서리 10px → 12px */
+.logo,.logo.logoed{width:40px;height:40px;min-width:40px;border-radius:12px}.logo img{width:40px;height:40px}
+/* v65 12/24 LUX "둘 다 쓸래": A안 오리 알림 카드 + B안 종 아이콘 알림 목록 */
+.bellw{position:relative;display:inline-flex}
+.bellb{position:relative;width:36px;padding:0;justify-content:center}
+.bellc{position:absolute;top:-5px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#E84855;color:#fff;font:700 11px/18px inherit;font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--card,#fff)}
+.bellm{position:absolute;top:calc(100% + 8px);right:0;width:400px;max-width:calc(100vw - 24px);background:var(--card,#fff);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px rgba(31,27,51,.16),0 2px 8px rgba(31,27,51,.06);z-index:45;overflow:hidden;text-align:left}
+.blh{display:flex;align-items:center;gap:10px;padding:14px 16px 10px}.blh>b{font-size:16px}
+.bltab{display:flex;gap:2px}.bltab button{border:0;background:none;font:inherit;font-size:12px;color:var(--t3,#8C8A9B);padding:4px 10px;border-radius:12px;cursor:pointer}.bltab button[aria-pressed="true"]{background:var(--p1);color:var(--p6);font-weight:600}
+.blall{margin-left:auto;border:0;background:none;font:inherit;font-size:12px;color:var(--p6);cursor:pointer}
+.bll{max-height:min(460px,60vh);overflow:auto}
+.blg{font-size:11px;color:var(--t3,#8C8A9B);padding:10px 16px 4px}
+.blr{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;text-align:left;padding:10px 16px;cursor:pointer;position:relative;color:inherit}
+.blr:hover{background:var(--p0)}.blr.new{background:var(--p0)}
+.blav{width:44px;height:44px;border-radius:50%;overflow:hidden;display:flex;justify-content:center;align-items:flex-start}
+.blav img{width:48px;height:auto;margin-top:4px}
+.blt{min-width:0;display:flex;flex-direction:column;gap:2px}.blt b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.blt span{font-size:12px;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.blw{font-size:11px;color:var(--t3,#8C8A9B);align-self:start;margin-top:2px;white-space:nowrap}
+.bldot{position:absolute;right:16px;bottom:16px;width:7px;height:7px;border-radius:50%;background:var(--p5)}
+.blemp{display:flex;flex-direction:column;align-items:center;gap:4px;padding:28px 16px;text-align:center}.blemp img{height:96px;width:auto}.blemp b{font-size:14px;margin-top:6px}.blemp span{font-size:12px;color:var(--t2)}
+.blf{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;border-top:1px solid var(--line)}
+.blf button{border:0;background:none;font:inherit;font-size:12px;color:var(--p6);cursor:pointer;padding:0}
+.bltg{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t2);cursor:pointer}
+.t-pu{background:#EFEAFF;color:#6544E8}.t-gr{background:#E1F6EC;color:#16865F}.t-am{background:#FFF1DC;color:#B86A0C}.t-bl{background:#E8F0FF;color:#3567D6}.t-or{background:#FFECE2;color:#C2541E}.t-pk{background:#FFEAF0;color:#C23A64}
+#dtoasts{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;flex-direction:column;gap:22px;align-items:flex-end;pointer-events:none}
+.dtst{pointer-events:auto;position:relative;display:flex;gap:14px;width:400px;max-width:calc(100vw - 24px);background:var(--card,#fff);border-radius:16px;padding:12px 14px 12px 12px;box-shadow:0 12px 32px rgba(31,27,51,.18),0 2px 6px rgba(31,27,51,.06);animation:dtin .28s ease both;color:var(--t1)}
+.dtst.out{animation:dtout .25s ease both}
+.dtdk{flex:none;width:68px;border-radius:14px;position:relative;align-self:stretch;min-height:84px}
+.dtdk img{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);height:96px;width:auto;max-width:none}
+.dtx{min-width:0;flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding-right:18px}
+.dtc{font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px}
+.dtx b{font-size:14.5px;font-weight:600;line-height:1.35}
+.dts{font-size:12px;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.dtgo{margin-top:4px;border:1px solid var(--line);background:var(--card,#fff);color:var(--p6);font:inherit;font-size:12px;font-weight:600;padding:3px 12px;border-radius:12px;cursor:pointer}
+.dtgo:hover{background:var(--p1)}
+.dtx2{position:absolute;top:10px;right:10px;border:0;background:none;color:var(--t3,#8C8A9B);cursor:pointer;padding:2px;display:flex}.dtx2 .i{width:16px;height:16px}
+@keyframes dtin{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes dtout{to{opacity:0;transform:translateX(24px)}}
+@media(max-width:640px){#dtoasts{left:12px;right:12px;bottom:auto;top:12px;align-items:stretch}.dtst{width:auto}.bellm{position:fixed;left:12px;right:12px;top:60px;width:auto}}
+@media(prefers-reduced-motion:reduce){.dtst,.dtst.out{animation:none}}
+/* v65 12/24 LUX "이거야, 넣어 줘": 툴팁 검정 말풍선 안에 기능별 오리 상반신 */
+#tipbox{display:flex;align-items:center;gap:10px;max-width:340px;min-height:62px;padding:6px 13px 6px 8px;border-radius:12px;background:#1F1B33}
+#tipbox::after{background:#1F1B33}
+.tipdk{flex:none;width:66px;height:58px;overflow:hidden;align-self:flex-end;margin-bottom:-6px;display:flex;justify-content:center;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)}
+.tipdk img{width:76px;max-width:none;object-fit:contain;object-position:top center;flex:none}
+.tiptx{min-width:0}
+/* v65 12/24 LUX "우측 상하단 라운드 값 넣어줘": 둥근 창의 스크롤바가 모서리를 각지게 만들지 않게, 스크롤바를 얇게 하고 위·아래 둥근 부분만큼 띄워요 */
+.modal .box::-webkit-scrollbar,.drawer::-webkit-scrollbar,.bll::-webkit-scrollbar,.onlm::-webkit-scrollbar{width:12px}
+.modal .box::-webkit-scrollbar-track,.drawer::-webkit-scrollbar-track,.bll::-webkit-scrollbar-track,.onlm::-webkit-scrollbar-track{background:transparent;margin-block:18px}
+.bll::-webkit-scrollbar-track,.onlm::-webkit-scrollbar-track{margin-block:8px}
+.modal .box::-webkit-scrollbar-thumb,.drawer::-webkit-scrollbar-thumb,.bll::-webkit-scrollbar-thumb,.onlm::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t2) 35%,transparent);border-radius:8px;border:3px solid transparent;background-clip:padding-box}
+.modal .box::-webkit-scrollbar-thumb:hover,.drawer::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--t2) 55%,transparent)}
+.modal .box::-webkit-scrollbar-button,.drawer::-webkit-scrollbar-button,.bll::-webkit-scrollbar-button,.onlm::-webkit-scrollbar-button{display:none;height:0}
+@supports not selector(::-webkit-scrollbar){.modal .box,.drawer,.bll,.onlm{scrollbar-width:thin}}
+/* v65 12/24 LUX 기본 프로필 = 동그라미 안 3D 오리 얼굴(A안 덜 확대) */
+.av.dk{position:relative;overflow:hidden;color:transparent}
+.av.dk .dkf{position:absolute;left:2%;top:8%;width:96%;height:96%;background:url("duck-faces.webp?v=65") no-repeat;background-size:1300% 1200%;font-style:normal}
+/* v65 12/24 LUX "모바일 화면에서 업무명을 윗줄에 한줄로", "하위업무 보여주는것은 생략, 항목별 줄맞춤", "업무명 담당자까지 잘 보이면 됨" (시안 mobile-title-sian.png) */
+.tmk{display:contents}.tmk>i{font-style:normal;display:contents}.lmob{display:none}
+@media(max-width:640px){
+  .lhwrap{display:none}
+  .ltbl{min-width:0!important;display:block}.ltbl colgroup{display:none}.ltbl tbody{display:block}
+  .ltbl tr{display:flex;align-items:center;gap:8px}
+  .ltbl td{display:none;padding-top:10px;padding-bottom:10px}
+  .ltbl td:first-child{display:block;flex:1;min-width:0}
+  .ltbl td.lc-who{display:flex;flex:none;width:84px;justify-content:flex-start;padding-left:0;padding-right:0;overflow:hidden}
+  .ltbl td.lc-who .wch{max-width:84px}.ltbl td.lc-who .wn{display:inline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ltbl .tt,.ltbl .tt.has{display:flex;width:100%;align-items:center;gap:6px}
+  .ltbl .tt b,.ltbl .tt.has b{flex:1;min-width:0;margin-right:0;font-size:14px}
+  .ltbl .tmk{display:flex;flex:none;width:48px;gap:4px;justify-content:flex-start}
+  .ltbl .tmk>i{display:flex;width:22px;justify-content:center;align-items:center}
+  .ltbl .lsx,.ltbl tr.lsub{display:none!important}
+  .isst{display:block}.isst thead{display:none}.isst tbody{display:block}
+  .isst tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:12px 4px;border-bottom:1px solid var(--line)}
+  .isst td{display:block;padding:0;border:0;white-space:nowrap}
+  .isst td.isn{flex:1 0 100%;white-space:normal;font-size:14px;font-weight:600;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .isst td:last-child{margin-left:auto;max-width:40%;overflow:hidden;text-overflow:ellipsis}
+}
+/* v65 12/24 LUX 업무 캘린더 주말 칸 절반(PC)·휴대폰 월~금, 휴가 달력 휴대폰 월~금 (시안 cal-weekend-sian.png) */
+.mcal.wkn{--we:.5fr}
+.mcal.wkn .hd,.mcal.wkn .wk{grid-template-columns:minmax(0,var(--we)) repeat(5,minmax(0,1fr)) minmax(0,var(--we))}
+.mcal.wkn .dc.wkd .hn{display:none}
+@media(max-width:640px){
+  .mcal.wkn .hd,.mcal.wkm .hd{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .mcal.wkn .hd .wkd,.mcal.wkm .hd .wkd,.mcal.wkn .dc.wkd,.mcal.wkm .dc.wkd{display:none}
+  .mcal.wkn .wk,.mcal.wkm .wk{grid-template-columns:0 repeat(5,minmax(0,1fr)) 0}
+}
+/* v65 12/24 LUX "놀금은 부가적인거라 우선순위 아님", "휴가신청 날짜 선택 입력폼이 화면 영역 밖으로", "세로 높이값도 너무 큼" (시안 mobile-leave-sian.png) */
+@media(max-width:1000px){
+  .lvleft,.lvside{display:contents}
+  .lvcal{order:1}.lvbal{order:2}.lvside>.mvc{order:5}.lvside>.mvc[data-mv="req"]{order:3}.lvng{order:4}
+}
+@media(max-width:640px){
+  input.f[type=date]{display:block;width:100%;max-width:100%;min-width:0;height:38px;min-height:38px;padding:8px 10px;line-height:20px;font-size:14px;color:var(--t1);background:var(--card);border:1px solid var(--inp);-webkit-appearance:none;appearance:none;box-sizing:border-box}
+  input.f[type=date]::-webkit-date-and-time-value{text-align:left;min-height:20px;margin:0}
+  .fields{grid-template-columns:minmax(0,1fr)}
+}
+/* v65 12/25 LUX 팀원 휴가 사용내역 한 줄에 4칸 격자 (시안 leave-history-grid-sian.png) */
+.tlvp .tlb{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:6px 6px 12px 34px;min-width:0}
+.tlvp .tlr{display:grid;grid-template-columns:minmax(0,1fr) 74px 44px 52px;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--p0);min-height:40px}
+.tlvp .tlr .dt2{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tlvp .tlr .tlrt{min-width:0;overflow:hidden}
+.tlvp .tlr .tlrd{text-align:right;white-space:nowrap}
+.tlvp .tlr .tlrp{text-align:right;min-width:0}
+.tlvp .tlr .tlrp .pill{white-space:nowrap}
+.tlvp .tlb>.note{grid-column:1/-1}
+@media(max-width:1100px){.tlvp .tlb{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:860px){.tlvp .tlb{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+  .tlvp .tlb{padding:6px 4px 12px;gap:6px}
+  .tlvp .tlr{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"d d d" "t n p";row-gap:4px;padding:8px}
+  .tlvp .tlr .dt2{grid-area:d}.tlvp .tlr .tlrt{grid-area:t}.tlvp .tlr .tlrd{grid-area:n}.tlvp .tlr .tlrp{grid-area:p}
+}
+@media(max-width:760px){.tlvp .tlb{position:sticky;left:0;width:min(100%,calc(100vw - 56px))}}
+/* v65 12/25 LUX "날짜 입력 부분 다 제각각 세로 높이값이 버튼 보다 너무 크고 들어간 글자 양식 크기도 다 달라, 통일" (시안 mobile-date-sian.png) — 휴대폰 날짜 칸 한 양식 */
+@media(max-width:640px){
+  input.f[type=date]{height:38px!important;min-height:38px;max-height:38px;font-size:14px!important;font-weight:400!important;padding:0 10px!important;line-height:36px;text-align:left;border-radius:10px}
+  input.f[type=date]::-webkit-date-and-time-value{text-align:left}
+  input.f[type=date]::-webkit-datetime-edit{padding:0;line-height:36px}
+  .ngmv{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;align-items:center}
+  .ngmv span{color:var(--sub);font-weight:500;font-size:12px}
+  .ngmv .f{width:100%}
+  .ngo .btn{height:38px}
+  .ngr.ngpair{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+  .ngr.ngpair .ngc1{display:contents}
+  .ngr.ngpair .ngc1 .note{display:none}
+  .ngr.ngpair .ngc1.hol .note{display:block;grid-column:2;margin-top:-4px;font-size:11px}
+  .ngr.ngpair .ngi{grid-column:1;font-size:13px;color:var(--sub)}
+  .ngr.ngpair .ngc1 .f{grid-column:2}
+  .ngr.ngpair .ngpdel{grid-column:3;grid-row:1/span 2;align-self:center}
+}
+@media(max-width:640px){.ngr.ngpair .ngc1 .f{max-width:200px}}
+/* 12/25 생일 권하기 창 */
+.bdask{text-align:center}
+.bdask .bdaskdk{height:110px;display:block;margin:4px auto 6px}
+.bdask h2{margin:0 0 16px}
+.bdcal{display:flex;gap:6px;margin-bottom:10px}
+.bdaskr{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bdask .bdleap{display:block;text-align:left;margin-top:8px}
+.bdaskb{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bdaskb .btn{justify-content:center}
+/* 12/25 팀 아이콘 기본 제공 24 */
+.timain{flex:1;min-width:0}
+.titabs{display:flex;gap:6px;margin-bottom:10px}
+.tipre .tib{width:78px;padding:8px 4px 6px}
+.tipre .tib img{width:52px;height:52px;border-radius:12px}
+.tipre .tib[aria-pressed="true"]{border-color:var(--p);box-shadow:0 0 0 2px var(--p)}
+.tibasechip{cursor:default;background:var(--t1);color:#fff;border-color:var(--t1)}
+.tievh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.tievh img{width:44px;height:44px;border-radius:10px}
+.tievrow{display:flex;gap:10px;align-items:flex-start;margin:6px 0}
+.tievl{flex:0 0 84px;font-size:13px;color:var(--t2);padding-top:6px}
+.tievrow .evtch,.tievrow .tievr{margin:0;flex:1}
+.tievr input[type=date]{width:150px}
+.tichips{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+.tichips .fc.on{background:var(--p0);border-color:var(--p);color:var(--p)}
+.tirep{border:0;padding:0;margin:0;gap:8px}
+#tiCh{width:110px}
+@media(max-width:640px){.tievrow{flex-direction:column;gap:4px}.tievl{flex:none;padding:0}.tipre .tib{width:70px}.tipre .tib img{width:46px;height:46px}}
+/* 12/25 팀 채팅 오리 이모티콘 */
+.stk{display:inline-block;background-image:url('duck-stickers.webp?v=1');background-repeat:no-repeat;vertical-align:middle}
+.stkbtn{padding:4px 6px;line-height:0}
+.picker.pop.stkbox{width:min(460px,calc(100vw - 40px));padding:10px;right:0;left:auto}
+@media(max-width:640px){.picker.pop.stkbox{left:10px;right:10px;width:auto}}
+.stktabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.stkt{flex:0 0 auto;width:50px;height:50px;display:flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:10px;background:transparent;cursor:pointer;color:var(--t3)}
+.stkt.on{background:var(--p0);border-color:var(--p)}
+.stkname{font-size:12px;color:var(--t2);margin:8px 2px 4px}
+.stkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:4px;max-height:260px;overflow-y:auto}
+.stkb{border:0;background:transparent;border-radius:10px;padding:4px;cursor:pointer;line-height:0}
+.stkb:hover{background:var(--p0)}
+.mbub.mbstk{background:transparent!important;box-shadow:none!important;padding:0!important;border:0!important}
+.mstkw{line-height:0}
+.mepicb{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.lnk.dkre{font-size:12.5px}
+/* 12/25 카드 순서·정렬 (내 화면만) */
+.smi{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:7px 8px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
+.smi:hover{background:var(--soft,#F4F2FB)}
+.smi.on{background:#EFEAFF;color:#6A4BE0;font-weight:600}
+.card.cdt{box-shadow:0 -3px 0 #7C5CFA}
+.card.cdb{box-shadow:0 3px 0 #7C5CFA}
+tr.cdt td{box-shadow:inset 0 3px 0 #7C5CFA}
+tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
+/* v65 12/25 빈 화면·휴가 달력 오리 */
+.emptyd{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 16px 32px;color:var(--ink)}
+.emptyd .emd{width:120px;height:120px;border-radius:50%;background:var(--card);display:grid;place-items:end center;overflow:hidden;margin-bottom:8px;box-shadow:inset 0 0 0 1px var(--line)}
+.emptyd .emd img{width:96px;height:auto;display:block;margin-bottom:6px}
+.emptyd b{font-size:15px}.emptyd span{font-size:13px;color:var(--sub)}.emptyd .btn{margin-top:8px}
+.lvbar em .lvfc{display:inline-flex;vertical-align:-3px;margin-right:4px}.lvbar em .lvfc .av{width:16px;height:16px;margin:0;box-shadow:none;font-size:8px}
+.lvtoday .lvtd-dk{display:grid;place-items:center;padding:6px 0 10px}.lvtoday .lvtd-dk img{width:110px;height:auto}
+.lvtd-r{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:var(--sunk,#F6F5FA);margin-top:6px}.lvtd-r .av{margin:0;box-shadow:none}.lvtd-r b{flex:1;font-size:14px}.lvtd-k{font-size:12.5px;color:#D9822B}
+.lvtoday .emptyd{padding:12px 8px 16px}.lvtoday .emptyd .emd{width:96px;height:96px}.lvtoday .emptyd .emd img{width:76px}
+@media(max-width:640px){.emptyd .emd{width:96px;height:96px}.emptyd .emd img{width:78px}}
+/* v65 12/25 팀원 휴가 사용내역: 접기·파트 탭·테두리 없이 한 줄씩 */
+.tlvfold>summary.tlvsum{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:2px 0}
+.tlvfold>summary.tlvsum::-webkit-details-marker{display:none}
+.tlvfold>summary.tlvsum::before{content:"";width:8px;height:8px;border-right:2px solid var(--meta);border-bottom:2px solid var(--meta);transform:rotate(-45deg);margin:0 4px 0 2px;transition:transform .15s}
+.tlvfold[open]>summary.tlvsum::before{transform:rotate(45deg)}
+.tlvfold>summary.tlvsum h2{margin:0}
+.tlvtabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 6px}
+.tlvp .tlr{border:0;background:none;border-radius:0;padding:6px 4px;min-height:0}
+.tlvp .tlb{border-bottom:1px solid var(--line)}
+@media(max-width:640px){.tlvp .tlb{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lvdk{display:block;width:180px;aspect-ratio:300/210;background:url("leave-ducks.webp?v=65") no-repeat;background-size:800% 200%}img.lvdku{background:none;object-fit:contain;height:auto}
+@media(max-width:640px){.lvtoday .lvdk{width:150px}}
+.copyr{margin:0;font-size:11px;line-height:1.4;color:#A7A3B5;text-align:center;letter-spacing:.01em}
+.side .sbcopy{margin-top:auto;padding:14px 12px 4px;text-align:left}
+
+.lvip .lvim{display:flex;gap:8px;margin:10px 0 8px}.lviinfo{background:#EFEAFF;color:#5B3FD9;border-radius:10px;padding:10px 12px;font-size:13px;margin:0 0 14px}
+.lvih{display:flex;align-items:baseline;gap:10px;margin:12px 0 8px}.lvih b{font-size:14px}
+.lvig{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.lvit{position:relative}.lvib{width:100%;padding:4px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;display:block}
+.lvit.on .lvib{border:2px solid #7C5CFA;padding:3px}.lvib .lvdk{width:100%}
+.lvin{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:#7C5CFA;color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
+.lvidel{position:absolute;top:-6px;left:-6px;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:#fff;display:grid;place-items:center;cursor:pointer;padding:0}.lvidel .i{width:12px;height:12px}
+.lviup{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:86px;border:1px dashed #C8BEF0;border-radius:12px;background:#FAF9FD;color:#7C5CFA;font-size:12px;cursor:pointer}.lviup.busy{opacity:.6;cursor:wait}
+.lvif{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}.lvif .in{width:auto}.lvinow{flex:1;min-width:160px}
