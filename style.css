@@ -1526,3 +1526,51 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
 .supform #supM{flex:1 1 220px}
 .suprow label{margin-right:2px}
 .supst{margin:0}
+/* v70 12/26 LUX "휴가 달력내 아이콘과 휴가종류 맞춰줘", "정렬 맞춰줘", "자꾸 영역을 벗어나네": 이름 동그라미를 칩 안에, 글자와 가운데 줄맞춤 */
+.lvbar em{display:flex;align-items:center;gap:4px;height:20px;padding:0 7px 0 3px;right:3px}
+.lvbar em .lvfc{display:flex;flex:none;margin:0;vertical-align:0;line-height:0}
+.lvbar em .lvfc .av{width:14px;height:14px;margin:0;box-shadow:none;font-size:8px;line-height:14px}
+.lvbar em .lvlt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:20px}
+@media(max-width:640px){.lvbar em{padding:0 4px 0 2px;gap:3px}.lvbar em .lvfc .av{width:12px;height:12px;font-size:7px}}
+/* v70 12/26 LUX 휴가 신청 칩 A안: 반차·반반차·경조휴가는 누르면 칩 아래 작은 선택 창 */
+.lvpw{position:relative;display:inline-flex}
+.lvgb{display:inline-flex;align-items:center;gap:4px}
+.lvgb small{font-size:11px;font-weight:600;opacity:.85}
+.lvcar{display:inline-block;width:0;height:0;margin-left:2px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid currentColor;opacity:.7}
+.lvpop{position:absolute;top:calc(100% + 6px);left:0;z-index:30;display:flex;flex-direction:column;gap:2px;min-width:130px;max-height:240px;overflow-y:auto;padding:6px;border:1px solid var(--line,#E4E1EE);border-radius:12px;background:var(--card,#fff);box-shadow:0 8px 24px rgba(30,28,45,.12)}
+.lvpop button{all:unset;box-sizing:border-box;display:block;padding:7px 10px;border-radius:8px;font-size:13px;white-space:nowrap;cursor:pointer;color:var(--t1,#1E1C2D)}
+.lvpop button:hover{background:var(--bg2,#F3F2F7)}
+.lvpop button[aria-pressed="true"]{background:var(--pl,#EFEAFF);color:var(--p,#7C5CFA);font-weight:600}
+.lvseg{overflow:visible}
+/* v70 경조휴가 · 팀원 화면에서 종류를 모르는 휴가 */
+.lv-event{--c:light-dark(#8A4B12,#F0B37A);--b:light-dark(#FDF0E3,#3A2614)}
+.lv-hid{--c:var(--meta);--b:var(--line)}
+/* v70 12/26 LUX "휴가 회차 부분 1회차 2회차 / 3회차 4회차 한줄 나열식으로": 한 줄에 두 회차, 지우기는 바로 옆 (휴대폰은 한 줄에 하나) */
+@media(min-width:641px){.ngl{grid-template-columns:minmax(0,1fr)}.ngr.ngpair{flex-wrap:nowrap;justify-content:flex-start;gap:18px}.ngr.ngpair .ngc1{flex:0 0 auto}.ngr.ngpair .ngc1 .f{width:160px;max-width:160px}.ngr.ngpair .ngpdel{margin-left:0}}
+/* v70 12/26 LUX "A안 캘린더 옆에 검색 넣어줘": 업무 탭 줄 캘린더 바로 옆 검색창 · 묶어 보기 */
+.tabs{align-items:center}
+.tabs .wsearch{margin:0 0 0 4px;flex:0 1 300px;min-width:180px;height:34px}
+.tabs .wsearch input{height:32px;font-size:13px}
+.fc.on{border-color:var(--p);color:var(--p);background:var(--pl,#EFEAFF)}
+.lgx summary .pill{font-weight:600}
+.grpw{display:inline-flex;align-items:center;gap:6px}.grpw .av{margin:0;box-shadow:none}.grpw b{font-size:13px}
+@media(max-width:640px){.tabs{flex-wrap:wrap;row-gap:0}.tabs .wsearch{flex:1 1 100%;order:9;margin:6px 0 8px;min-width:0}}
+/* v70: 놀금 회차마다 지우기 (날짜 칸 바로 뒤) */
+.ngr.ngpair .ngc1 .ngpdel{margin-left:2px;padding:0 6px}
+@media(min-width:641px){.ngr.ngpair{gap:28px}.ngr.ngpair .ngc1{display:inline-flex;gap:8px}}
+@media(max-width:640px){.ngr.ngpair{grid-template-columns:44px minmax(0,1fr) auto}.ngr.ngpair .ngc1 .ngpdel{grid-column:3;grid-row:auto}.ngr.ngpair .ngc1.hol .note{grid-column:2/4}}
+/* v70 12/26 LUX "휴가 캘린더 에서 주말 토 일 가로영역줄여줘 지금의 70%": PC 휴가 달력 토·일 칸 70% (휴대폰은 월~금만 그대로) */
+@media(min-width:641px){.mcal.wkm .hd,.mcal.wkm .wk{grid-template-columns:minmax(0,.7fr) repeat(5,minmax(0,1fr)) minmax(0,.7fr)}}
+/* v70 12/26 LUX "둘 다 A안으로 넣어줘": 파트 보기 버튼 (전체 팀 보기 | 파트별 보기 [파트: …], 같은 크기) */
+.psel{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 10px}
+.pbox{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border:1px solid var(--line);border-radius:12px;background:var(--sunk,#F4F3F9);flex-wrap:wrap}
+.pbl{font-size:12px;font-weight:600;color:var(--t2);margin-right:2px}
+.pbtn{height:30px;min-width:110px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--card,#fff);font:inherit;font-size:13px;color:var(--t1);cursor:pointer}
+.pbtn[aria-pressed="true"]{border:2px solid #7C5CFA;color:#5B3FD9;background:#F5F1FF;font-weight:600;padding:0 11px}
+.lvfc.pc .av{background:var(--pc)!important;color:#fff!important}
+.plg{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--t2);margin:6px 0 0}
+.plg span{display:inline-flex;align-items:center;gap:5px}.plg i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.tlvgh{display:flex;align-items:center;gap:8px;margin:10px 0 2px;padding:6px 10px;border-radius:8px;background:var(--sunk,#F4F3F9);font-size:13px}
+.tlvgh i{width:9px;height:9px;border-radius:50%;display:inline-block}
+@media(max-width:640px){.pbtn{min-width:0}.pbox{width:100%}}
+.lv-sick{--c:var(--meta);--b:var(--line)}
