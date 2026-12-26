@@ -209,7 +209,7 @@ function onlineBtn() {
   const cnt = l => `(${l.filter(p => st(p.user_id) === 'on').length}/${l.length})`;
   let label, body;
   if (isManager()) { const ps = people(); label = `접속 중 <b>${cnt(ps)}</b>`;
-    body = multiPart() ? `<div class="onlcols" style="--n:${spaces().length}">${spaces().map(x => { const l = partPeople(x.id); return `<div class="onlc"><div class="onlh">${esc(x.name)} <span class="note">${cnt(l).slice(1, -1)}</span></div>${ord(l).map(p => row(p.user_id)).join('') || '<p class="note">사람이 없어요</p>'}</div>`; }).join('')}</div>` : ord(ps).map(p => row(p.user_id)).join(''); }
+    body = multiPart() ? `<div class="onlcols" style="--n:${spaces().length}">${spaces().map((x, i) => { const l = partPeople(x.id), nm = (x.name || '').trim(); return `<div class="onlc"><div class="onlh">${esc(nm && nm !== '-' ? nm : '파트 ' + (i + 1))} <span class="note">${cnt(l).slice(1, -1)}</span></div>${ord(l).map(p => row(p.user_id)).join('') || '<p class="note">사람이 없어요</p>'}</div>`; }).join('')}</div>` : ord(ps).map(p => row(p.user_id)).join(''); }
   else if (isLeader()) { const l = partPeople(myPart()); label = `접속 중 <b>${cnt(l)}</b>`; body = `${multiPart() ? `<div class="onlh">${esc((spaces().find(x => x.id === myPart()) || {}).name || '')}</div>` : ''}${ord(l).map(p => row(p.user_id)).join('')}`; }
   else { label = '접속 중'; body = row(S.me); }
   return `<span class="onl" id="onl"><button type="button" class="btn s onlb" data-a="onltog" aria-expanded="${!!S.onOpen}"><i class="ond on"></i>${label}</button>${S.onOpen ? `<div class="onlm${isManager() && multiPart() ? ' wide' : ''}" role="menu">${body}</div>` : ''}</span>`;
@@ -284,8 +284,8 @@ function otCalc(date, sh, eh) {
   out.days = out.w / 8; return out;
 }
 const otLabel = o => Object.entries(o.bands).map(([k, v]) => `${k} ${v}시간`).join(' · ');
-/* 휴가 규칙 (12/26 LUX "대체휴가 먼저 사용되도록", 팀 설정 > 휴가 탭에서 바꿔요) */
-const lvRule = () => { const F = setting().features || {}, r = F.leaveRule || {}; return { first: F.compFirst !== false, months: +r.months || 6, run: +r.run || 5, month: +r.month || 5 }; };
+/* 휴가 규칙 (팀 설정 > 휴가 탭에서 바꿔요). 12/26 LUX "스위치 두고 기본 꺼짐": 대체휴가 먼저 쓰기는 휴가 탭 스위치, 기본 꺼짐 */
+const lvRule = () => { const F = setting().features || {}, r = F.leaveRule || {}; return { first: F.compFirst === true, months: +r.months || 6, run: +r.run || 5, month: +r.month || 5 }; };
 const wDays = (a, b) => { const o = []; for (let d = a; d <= b; d = addD(d, 1)) if (isWork(d)) o.push(d); return o; };
 /* 내 휴가 계산: 연차 + 대체휴가(발생 후 정한 기간 안에 써야 함, 만료가 가까운 것부터 차감).
    대체휴가 먼저 쓰기가 켜져 있으면 연차·반차·반반차도 남은 대체휴가에서 먼저 빠지고, 규칙(연속·월 일수)을 넘는 만큼은 연차에서 빠져요 */
@@ -605,19 +605,25 @@ const pcSet = (k, v) => { const p = pcPref(); p[k] = v; try { localStorage.setIt
 const pcKind = a => a.kind === 'leave' || a.kind === 'ngdone' ? 'leave' : ['review', 'confirm', 'fix'].includes(a.kind) ? 'confirm' : 'work';
 const pcWant = a => (a.targets || []).includes(S.me) && a.kind === 'ngdone' || (a.targets || []).includes(S.me) && a.actor !== S.me && (
   ['assign', 'review', 'confirm', 'fix'].includes(a.kind) || (a.kind === 'stage' && /→ 완료/.test(a.text || '')) || (a.kind === 'leave' && /승인|반려/.test(a.text || '')));
+/* v67 12/26 LUX "PC 우측하단에 나오는 알림에도 오리캐릭터", "상황에 맞게", "A안으로 넣어줘": 크롬 알림 왼쪽 작은 칸에 상황 맞는 오리 (시안 pc-notify-duck-sian). 채팅 이모티콘 그림에서 잘라 써요 */
+const PCDK = {}; let pcSpr = null;
+function pcSprLoad() { if (pcSpr) return; pcSpr = new Image(); pcSpr.onload = () => { pcSpr.ok = true; }; pcSpr.src = 'duck-stickers.webp?v=65'; }
+function pcIcon(n) { if (PCDK[n]) return PCDK[n]; if (!pcSpr || !pcSpr.ok) { pcSprLoad(); return undefined; }
+  try { const c = document.createElement('canvas'); c.width = c.height = 144; c.getContext('2d').drawImage(pcSpr, (n % 12) * 144, Math.floor(n / 12) * 144, 144, 144, 0, 0, 144, 144); return (PCDK[n] = c.toDataURL('image/png')); } catch (_) { return undefined; } }
+const pcDuckN = a => a.kind === 'assign' ? 46 : ['review', 'confirm', 'fix'].includes(a.kind) ? 32 : a.kind === 'stage' ? 1 : a.kind === 'leave' || a.kind === 'ngdone' ? 19 : a.kind === 'comment' || a.kind === 'mention' ? 34 : a.kind === 'due' ? 12 : 46;
 function pcCheck() {
   if (!S.me || !D.activity || S.phase !== 'app') return;
-  if (!PCN.seen) { PCN.seen = new Set(D.activity.map(a => a.id)); PCN.notes = new Set(D.notices.map(n => n.id)); PCN.msgs = new Set((D.team_msgs || []).map(m => m.id)); return; }
+  if (!PCN.seen) { pcSprLoad(); PCN.seen = new Set(D.activity.map(a => a.id)); PCN.notes = new Set(D.notices.map(n => n.id)); PCN.msgs = new Set((D.team_msgs || []).map(m => m.id)); return; }
   const nm = (D.team_msgs || []).filter(m => !PCN.msgs.has(m.id)); nm.forEach(m => PCN.msgs.add(m.id));
   const fresh = D.activity.filter(a => !PCN.seen.has(a.id)), nn = D.notices.filter(n => !PCN.notes.has(n.id));
   fresh.forEach(a => PCN.seen.add(a.id)); nn.forEach(n => PCN.notes.add(n.id));
   dtShow(fresh.filter(a => (a.targets || []).includes(S.me) && (a.actor !== S.me || a.kind === 'ngdone') && !(S.view === 'inbox' && !document.hidden)));
   if (!PCN.ok()) return;
-  const show = (title, body, tag, fn) => { try { const n = new Notification(title, { body: String(body || '').slice(0, 140), tag }); n.onclick = () => { window.focus(); fn && fn(); n.close(); }; } catch (_) {} };
+  const show = (title, body, tag, fn, dk) => { try { const ic = pcIcon(dk == null ? 46 : dk), n = new Notification(title, { body: String(body || '').slice(0, 140), tag, ...(ic ? { icon: ic } : {}) }); n.onclick = () => { window.focus(); fn && fn(); n.close(); }; } catch (_) {} };
   const pf = pcPref();
-  fresh.filter(a => pcWant(a) && pf[pcKind(a)]).slice(0, 3).forEach(a => show(actEmo(a) + ' ' + (a.kind === 'ngdone' ? '놀금 배치가 끝났어요' : setting().team_name || '덕분에'), a.kind === 'ngdone' ? String(a.text || '').split('\n\n')[0].split('\n').slice(1).join(' ') : a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }));
-  if (pf.notice) nn.filter(n => n.kind === 'notice' && n.author !== S.me).slice(0, 2).forEach(n => show('📢 새 공지 · ' + (setting().team_name || ''), n.title, 'n' + n.id, () => go('notice')));
-  if (pf.chat) nm.filter(m => m.author !== S.me && (S.view !== 'msg' || document.hidden || (curRoom() || {}).id !== m.room_id)).slice(-2).forEach(m => { const rm = (D.chat_rooms || []).find(x => x.id === m.room_id); show('💬 ' + (rm ? rm.name : '팀 채팅') + ' · ' + M(m.author).name, msgPrev(m.body), 'm' + m.id, () => { S.room = m.room_id; go('msg'); }); });
+  fresh.filter(a => pcWant(a) && pf[pcKind(a)]).slice(0, 3).forEach(a => show((a.kind === 'ngdone' ? '놀금 배치가 끝났어요' : setting().team_name || '덕분에'), a.kind === 'ngdone' ? String(a.text || '').split('\n\n')[0].split('\n').slice(1).join(' ') : a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }, pcDuckN(a)));
+  if (pf.notice) nn.filter(n => n.kind === 'notice' && n.author !== S.me).slice(0, 2).forEach(n => show('새 공지 · ' + (setting().team_name || ''), n.title, 'n' + n.id, () => go('notice'), 29));
+  if (pf.chat) nm.filter(m => m.author !== S.me && (S.view !== 'msg' || document.hidden || (curRoom() || {}).id !== m.room_id)).slice(-2).forEach(m => { const rm = (D.chat_rooms || []).find(x => x.id === m.room_id); show((rm ? rm.name : '팀 채팅') + ' · ' + M(m.author).name, msgPrev(m.body), 'm' + m.id, () => { S.room = m.room_id; go('msg'); }, 15); });
 }
 async function pcAsk(after) {
   if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
@@ -985,7 +991,7 @@ const ENV_SHUT = '<svg class="pico" viewBox="0 0 24 24" aria-hidden="true"><rect
 const PDOC = ''; // 예전 이름 유지
 const planDot = t => `<button type="button" class="pdot${t.has_plan ? ' on' : ''}" data-plan="${t.id}" role="radio" aria-checked="${!!t.has_plan}" title="기획서 ${t.has_plan ? '있음' : '없음'}" aria-label="기획서 ${t.has_plan ? '있음' : '없음'}" ${canEdit(t) ? '' : 'disabled'}>${t.has_plan ? ENV_OPEN : ENV_SHUT}</button>`;
 /* 12/25 LUX "개인마다 보이는 위치 다르게, View+ 설정도 개인마다 설정 다르게", "같이 해 줘": 카드 순서·정렬·View+는 내 계정(user_prefs)에 저장해요. 다른 사람 화면은 그대로, 처음엔 기본값 */
-const PREFK = ['bcols', 'lcols2', 'bsort', 'corder'];
+const PREFK = ['bcols', 'lcols2', 'bsort', 'corder', 'tipsMe'];
 const prefRaw = k => { if (S.pref && Object.prototype.hasOwnProperty.call(S.pref, k)) return S.pref[k]; if (S.pref && S.prefSrv) return null; try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } };
 let prefT = 0;
 function prefPush() { if (!BE || BE.kind !== 'sb' || !S.me) return; clearTimeout(prefT); prefT = setTimeout(() => { BE.sb.from('user_prefs').upsert({ user_id: S.me, prefs: S.pref || {}, updated_at: new Date().toISOString() }).then(r => { if (r.error) console.warn('prefs', r.error.message); }); }, 600); }
@@ -1545,7 +1551,7 @@ function partPanel() {
     </div>
   </div>`;
 }
-const TS_TABS = [['space', '팀공간'], ['people', '사람'], ['rules', '업무 규칙'], ['leave', '휴가'], ['screen', '화면'], ['eval', '디자인 평가']];
+const TS_TABS = [['space', '팀공간'], ['people', '팀원'], ['rules', '업무 규칙'], ['leave', '휴가'], ['eval', '디자인 평가']]; /* 12/26 LUX "팀설정 메뉴중 화면은 팀공간에 넣어줘", "메뉴중 사람은 팀원으로": 탭 5개 (시안 team-tabs5-sian) */;
 /* 12/26 LUX "여기까지 진행 올려줘": 팀 설정을 탭 6개로 (시안 team-settings-full-sian). 팀원·파트장은 반복 업무만 */
 const mJoined = m => m.user_id === S.ownerId || !!(((S.authSt || {})[m.user_id] || {}).confirmed_at || ((S.authSt || {})[m.user_id] || {}).last_sign_in_at);
 const tsFold = (k, title, sub, body) => `<details class="panel tsfold" data-card="ts_${k}"${S.cards['ts_' + k] ? ' open' : ''}><summary class="ph"><h2>${title}</h2><span class="m">${sub}</span><span class="tsch" aria-hidden="true"></span></summary>${body}</details>`;
@@ -1560,8 +1566,8 @@ function leaveRulePanel() {
   const st = setting(), hol = Object.entries(st.holidays || {}).filter(([d, n]) => KR_HOL[d] !== n).sort().map(([d, n]) => d + ' ' + n).join('\n');
   const R = lvRule(), nI = (id, v, mx, lab) => `<input class="f lrn" type="number" min="1" max="${mx}" step="1" id="${id}" value="${v}" aria-label="${lab}">`;
   return `<form class="panel" id="setForm"><div class="ph"><h2>휴가 규칙</h2></div><div class="sblk">
-    <label class="l">대체휴가 먼저 쓰기</label><div class="feat"><label><input type="checkbox" class="tg" id="fCompFirst" ${R.first ? 'checked' : ''}> 연차·반차를 신청하면 남은 대체휴가에서 먼저 빠져요</label></div><p class="note">사라질 날이 가까운 대체휴가부터 빠지고, 모자란 만큼 연차에서 빠져요. 아래 대체휴가 규칙을 넘는 만큼은 연차에서 빠져요.</p>
     <label class="l">휴가 자동 승인</label><div class="feat"><label><input type="checkbox" class="tg" id="fAuto" ${feat('autoLeave') ? 'checked' : ''}> 팀원·파트장의 새 휴가 신청을 바로 승인</label></div><p class="note">기본은 꺼짐이에요. 취소 요청과 야근·특근은 켜져 있어도 팀장이 승인해요.</p>
+    <label class="l">대체휴가 먼저 쓰기</label><div class="feat"><label><input type="checkbox" class="tg" id="fCompFirst" ${R.first ? 'checked' : ''}> 연차·반차를 신청하면 남은 대체휴가에서 먼저 빠져요</label></div><p class="note">기본은 꺼짐이에요. 켜면 사라질 날이 가까운 대체휴가부터 빠지고, 모자란 만큼 연차에서 빠져요. 아래 대체휴가 규칙을 넘는 만큼은 연차에서 빠져요.</p>
     <label class="l">대체휴가 규칙</label><div class="lrrow"><span>쓸 수 있는 기간 ${nI('lrM', R.months, 24, '대체휴가 쓸 수 있는 기간(개월)')} 개월</span><span>한 번에 이어서 ${nI('lrR', R.run, 20, '대체휴가 연속 일수')} 일까지</span><span>한 달에 정기휴가와 합쳐 ${nI('lrMo', R.month, 31, '대체휴가 월 일수')} 일까지</span></div>
     <p class="note">반차는 0.5일, 반반차는 0.25일로 세요.</p>
     <details class="tsin" data-card="ts_hol"${S.cards.ts_hol ? ' open' : ''}><summary><b>회사 휴무일</b><span class="note">창립기념일 같은 회사 휴일을 넣어요</span></summary><label class="l" for="sH">회사 휴무일 (한 줄에 "YYYY-MM-DD 이름")</label><p class="note">2026~2027년 법정 공휴일과 대체공휴일은 이미 들어 있어요. 창립기념일 같은 회사 휴무일만 더해 주세요.</p><textarea id="sH" rows="5">${esc(hol)}</textarea></div></details>
@@ -1578,8 +1584,12 @@ VIEWS.team = () => {
   const bar = `<div class="tstabs" role="tablist" aria-label="팀 설정">${TS_TABS.map(([k, n]) => `<button type="button" class="fc" role="tab" data-tstab="${k}" aria-selected="${tab === k}" aria-pressed="${tab === k}">${n}</button>`).join('')}</div>`;
   const save = '<div class="mact"><button class="btn pr">저장</button></div>';
   let body = '';
+  const scrHtml = () => `<form class="panel" id="scrForm"><div class="ph"><h2>화면</h2><label class="autosw" title="켜면 메뉴와 버튼에 마우스를 올렸을 때 사용법 말풍선이 떠요. 직급마다 자기에게 맞는 설명만 보여요."><input type="checkbox" class="tg" id="tipsSw" ${tipsOn() ? 'checked' : ''}><span>사용법 툴팁</span></label></div><div class="sblk">
+    <label class="l">메뉴 보이기</label><div class="feat"><label><input type="checkbox" class="tg" id="fReq" ${feat('req') ? 'checked' : ''}> 요청 접수함</label><label><input type="checkbox" class="tg" id="fRev" ${feat('review') ? 'checked' : ''}> 시안 리뷰</label></div><p class="note">끄면 모든 사람의 왼쪽 메뉴에서 숨겨져요. 기존 기록은 그대로 남아요.</p>
+    </div>${save}</form>
+    ${own ? `<div class="panel"><div class="ph"><h2>메뉴 이름</h2><span class="m">왼쪽 메뉴 이름을 팀에 맞게 바꿔요 · 메뉴 옆 … 나 화면 제목을 눌러도 돼요</span><button class="btn s so a" data-a="navn">메뉴 이름 바꾸기</button></div><div class="navchips">${NAVLIST().map(k => `<span class="navchip${navN(k) !== NAVDEF[k] ? ' on' : ''}">${esc(navN(k))}${navN(k) !== NAVDEF[k] ? `<small>기본: ${esc(NAVDEF[k])}</small>` : ''}</span>`).join('')}</div></div>` : ''}`;
   if (tab === 'space') body = `<form class="panel" id="setForm"><div class="ph"><h2>팀</h2><span class="m">팀 이름과 아이콘은 왼쪽 메뉴 맨 위와 알림에 보여요</span></div>
-    <div class="tsteam">${tIconImg(null, 'tibig')}<div class="tsteamf"><label class="l" for="sN">팀 이름</label><input class="f" id="sN" value="${esc(st.team_name)}"></div><button type="button" class="btn s so" data-a="ticon">팀 아이콘 바꾸기</button></div>${save}</form>
+    <div class="tsteam">${tIconImg(null, 'tibig')}<div class="tsteamf"><input class="f" id="sN" value="${esc(st.team_name)}" aria-label="팀 이름" placeholder="팀 이름"></div><button type="button" class="btn s so" data-a="ticon">팀 아이콘 바꾸기</button></div>${save}</form>
     <div class="panel"><div class="ph"><h2>팀 업무현황 공간</h2><span class="m">공간 하나가 파트 하나예요</span><button class="btn s so a" data-a="spedit">팀공간 편집</button></div>
     ${spaces().map(sp => `<div class="rep"><span>${esc(sp.name)}</span><b class="note">${(sp.years || []).map(o => esc(yName(o))).join(' · ')}</b></div>`).join('')}
     <p class="note">팀공간 하나가 파트 하나예요(예: 디자인1파트, 디자인2파트). 연도는 왼쪽 메뉴에서 팀공간 이름 옆 + 와 … 로 만들고 이름을 바꿔요 (관리자·팀장).</p></div>
@@ -1605,18 +1615,15 @@ VIEWS.team = () => {
   else if (tab === 'rules') body = `<form class="panel" id="setForm"><div class="ph"><h2>업무 규칙</h2></div><div class="sblk">
     <label class="l">컨펌자</label><div class="feat"><label><input type="checkbox" class="tg" id="fConf" ${feat('confirm') ? 'checked' : ''}> 컨펌자 쓰기 (UI개선·UI신규 업무만)</label></div><p class="note">켜면 UI개선·UI신규 업무에서만 컨펌자를 고르고, 담당자보다 윗사람만 고를 수 있어요(팀원 → 팀장·파트장, 파트장 → 팀장). 팀장 본인 업무는 자동 통과예요.</p>
     <label class="l">업무 상태 색</label><div class="stc">${STAGES.map(([k, n]) => `<label class="stcl st-${k}"><input type="color" id="stc_${k}" value="${esc(stageHex(k))}" aria-label="${esc(n)} 색"><span>${esc(n)}</span></label>`).join('')}<button type="button" class="btn s gh" data-a="stcreset">기본 색으로</button></div><p class="note">업무 목록과 달력에서 단계마다 보이는 색이에요.</p>
-    ${multiPart() ? `<label class="l">요청 부서·업무 칩</label><div class="sblk"><span class="l">요청 부서·업무 칩</span><p class="note">요청 부서는 위 "파트" 칸에서 파트마다 편집해요. 업무 칩(업무 성격)과, 사이트를 모든 파트에서 완전히 지우는 건 여기서 해요.</p><button type="button" class="btn s so" data-a="deptedit">업무 칩·전체 사이트 편집</button></div>` : `<label class="l">요청 부서·업무 칩</label><p class="note">요청 부서는 "팀공간" 탭에서 편집해요. 업무 칩(업무 성격)도 거기서 같이 고쳐요.</p>`}
     </div>${save}</form>
   ${rec}`;
   else if (tab === 'leave') body = `${leaveDaysPanel()}${leaveRulePanel()}
   ${tsFold('ng', '놀금 나눠 쓰기', '회차별로 사람을 나눠요', `<div class="panel"><div class="ph"><h2>놀금 나눠 쓰기</h2><span class="m">회차별로 사람을 나눠요</span><button class="btn s so a" data-a="nggedit">편집</button></div>
     ${ngGroups().length ? ngGroups().map(g => `<div class="nggrp">${g.map(u => pchip(u)).join('')}<span class="note">· 한 회차에 ${Math.ceil(g.length / 2)}명까지</span></div>`).join('') : '<p class="note">아직 정하지 않았어요. 정하면 같은 줄 사람끼리 두 회차를 반반 나눠 쓰고, 한 회차가 차면 남은 사람은 다른 회차로 자동 배치돼요.</p>'}</div>`)}
   ${tsFold('lvi', '휴가 이미지', '"오늘 휴가" 칸 오리', lviPanel())}`;
-  else if (tab === 'screen') body = `<form class="panel" id="setForm"><div class="ph"><h2>화면</h2><label class="autosw" title="켜면 메뉴와 버튼에 마우스를 올렸을 때 사용법 말풍선이 떠요. 직급마다 자기에게 맞는 설명만 보여요."><input type="checkbox" class="tg" id="tipsSw" ${tipsOn() ? 'checked' : ''}><span>사용법 툴팁</span></label></div><div class="sblk">
-    <label class="l">메뉴 보이기</label><div class="feat"><label><input type="checkbox" class="tg" id="fReq" ${feat('req') ? 'checked' : ''}> 요청 접수함</label><label><input type="checkbox" class="tg" id="fRev" ${feat('review') ? 'checked' : ''}> 시안 리뷰</label></div><p class="note">끄면 모든 사람의 왼쪽 메뉴에서 숨겨져요. 기존 기록은 그대로 남아요.</p>
-    </div>${save}</form>
-    ${own ? `<div class="panel"><div class="ph"><h2>메뉴 이름</h2><span class="m">왼쪽 메뉴 이름을 팀에 맞게 바꿔요 · 메뉴 옆 … 나 화면 제목을 눌러도 돼요</span><button class="btn s so a" data-a="navn">메뉴 이름 바꾸기</button></div><div class="navchips">${NAVLIST().map(k => `<span class="navchip${navN(k) !== NAVDEF[k] ? ' on' : ''}">${esc(navN(k))}${navN(k) !== NAVDEF[k] ? `<small>기본: ${esc(NAVDEF[k])}</small>` : ''}</span>`).join('')}</div></div>` : ''}`;
-  else body = `<div class="panel"><div class="ph"><h2>디자인 평가</h2></div><p class="note">평가자, 평가 대상 업무 성격, 기준 작업일, 평가 기한은 시안 리뷰 화면 위쪽 설정에서 정해요.</p><div class="mact"><button type="button" class="btn s so" data-go="review">시안 리뷰로 가기</button></div></div>`;
+
+  else body = S.canScore ? '' : `<div class="panel"><div class="ph"><h2>디자인 평가</h2></div><div class="tsevr"><p class="note">평가 설정을 불러오지 못했어요. 시안 리뷰를 한 번 연 뒤 다시 와 주세요.</p><button type="button" class="btn s so" data-go="review">시안 리뷰로 가기</button></div></div>` /* 12/26 LUX 캡처: 버튼을 설명글 줄 오른쪽 끝으로, 아래 빈 줄 없앰 */;
+  if (tab === 'space') body += `<div class="panel tsallp">${multiPart() ? `<div class="pdesc tsall"><div class="tsallh"><b>전체 사이트·업무 칩</b><span class="note">모든 파트에서 사이트를 지우거나, 업무 성격 칩(이벤트·교재 등)을 고쳐요.</span></div><button type="button" class="btn s so" data-a="deptedit">전체 사이트·업무 칩 편집</button></div>` : ''}</div>`.replace('<div class="panel tsallp"></div>', '') + scrHtml();
   return bar + body;
 };
 
@@ -1815,7 +1822,7 @@ async function appIconBuild(v, chip) {
 function appIconApply() {
   try {
     const ev = iconEv(), v = evIconFor(0) || (ev.early !== false ? evIconFor(1) : null), k = v ? ICK(v) : '', st = k && (ev.ready || {})[k];
-    const mHref = st && BE.kind === 'sb' ? appIconUrl(`${k}/manifest.json`) + '?v=' + st : 'manifest.webmanifest?v=66', aHref = st && BE.kind === 'sb' ? appIconUrl(`${k}/apple-touch-icon.png`) + '?v=' + st : 'apple-touch-icon.png';
+    const mHref = st && BE.kind === 'sb' ? appIconUrl(`${k}/manifest.json`) + '?v=' + st : 'manifest.webmanifest?v=67', aHref = st && BE.kind === 'sb' ? appIconUrl(`${k}/apple-touch-icon.png`) + '?v=' + st : 'apple-touch-icon.png';
     const lm = document.querySelector('link[rel="manifest"]'), la = document.querySelector('link[rel="apple-touch-icon"]');
     if (lm && lm.getAttribute('href') !== mHref) lm.setAttribute('href', mHref);
     if (la && la.getAttribute('href') !== aHref) la.setAttribute('href', aHref);
@@ -1954,11 +1961,11 @@ function tIconFile(file) {
 }
 
 /* ================= 업무 이미지 첨부 (v32, 12/23 LUX) =================
-   장당 3MB까지, 올리기 전에 브라우저에서 줄여요(가로 2560px·1,600만 화소 넘으면 축소, WebP 85%, GIF는 그대로).
+   장당 2MB까지, 올리기 전에 브라우저에서 줄여요(가로 2560px·1,600만 화소 넘으면 축소, WebP 85%, GIF는 그대로).
    파일은 비공개 저장소(task-images)에 두고, 로그인한 팀원만 1시간짜리 서명 링크로 봐요.
    올리기: 그 업무를 고칠 수 있는 사람 / 지우기: 올린 사람·업무 만든 사람·파트장 이상 (서버 정책에서도 같게 막아요).
-   용량: 업무 하나에 3장·합계 5MB까지(첨부 칸은 하나씩 늘어나요). 전체는 무료 1GB를 1000MB로 보고, 900MB부터 관리자에게 경고, 950MB부터 서버가 새 업로드를 막아요. */
-const IMG_MB = 1024 * 1024, IMG_MAX = 3 * IMG_MB, IMG_PER_TASK = 3, IMG_TASK_MAX = 5 * IMG_MB; // 12/23 LUX: 업무당 3장, 합계 5MB
+   용량: 업무 하나에 2장·합계 3MB까지(첨부 칸은 하나씩 늘어나요). 전체는 무료 1GB를 1000MB로 보고, 900MB부터 관리자에게 경고, 950MB부터 서버가 새 업로드를 막아요. */
+const IMG_MB = 1024 * 1024, IMG_MAX = 2 * IMG_MB, IMG_PER_TASK = 2, IMG_TASK_MAX = 3 * IMG_MB; // 12/26 LUX "3개였던것을 2개까지, 개당 2MB 최대 3MB": 업무당 2장, 장당 2MB, 합계 3MB (12/23엔 3장·3MB·5MB)
 const IMG_CAP = 1000 * IMG_MB, IMG_WARN = 900 * IMG_MB, IMG_STOP = 950 * IMG_MB, IMG_BUCKET = 'task-images';
 const IMG_TYPES = /^image\/(png|jpeg|webp|gif)$/;
 const IMG_EXT = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif' };
@@ -2022,7 +2029,7 @@ async function prepImg(file, budget = IMG_MAX) {
         const b = await toBlob(c, enc, .85);
         if (b && (k < 1 || b.size < file.size)) { main = b; type = b.type || enc; w = cw; h = ch; }
       }
-      // 남은 용량(장당 3MB, 업무 합계 5MB)에 맞을 때까지 화질·크기를 조금씩 낮춰요
+      // 남은 용량(장당 2MB, 업무 합계 3MB)에 맞을 때까지 화질·크기를 조금씩 낮춰요
       for (const [q, z] of [[.75, 1], [.65, 1], [.65, .8], [.6, .65], [.55, .5]]) {
         if (main.size <= budget) break;
         const cw = Math.max(1, Math.round(w * z)), ch = Math.max(1, Math.round(h * z)), c = document.createElement('canvas'); c.width = cw; c.height = ch;
@@ -2031,8 +2038,8 @@ async function prepImg(file, budget = IMG_MAX) {
       }
     }
     if (!IMG_TYPES.test(type)) type = file.type;
-    if (main.size > IMG_MAX) throw new Error(`${nm}: 줄여도 ${fsz(main.size)}라 3MB를 넘어요`);
-    if (main.size > budget) throw new Error(`${nm}: 줄여도 ${fsz(main.size)}라 이 업무의 남은 용량(${fsz(budget)})을 넘어요. 업무당 합계 5MB까지예요`);
+    if (main.size > IMG_MAX) throw new Error(`${nm}: 줄여도 ${fsz(main.size)}라 2MB를 넘어요`);
+    if (main.size > budget) throw new Error(`${nm}: 줄여도 ${fsz(main.size)}라 이 업무의 남은 용량(${fsz(budget)})을 넘어요. 업무당 합계 3MB까지예요`);
     const Z = 360, side = Math.min(W, H), c = document.createElement('canvas'); c.width = c.height = Z; const g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, Z, Z); g.imageSmoothingQuality = 'high'; g.drawImage(im, (W - side) / 2, H > W ? 0 : (H - side) / 2, side, side, 0, 0, Z, Z);
     let thumb = await toBlob(c, enc, .72); if (thumb && thumb.size > 500 * 1024) thumb = null;
@@ -2049,7 +2056,7 @@ async function imgUpload(taskId, files) {
   if (!list.length) return toast(bad.length ? 'PNG·JPG·WEBP·GIF 이미지만 올릴 수 있어요' : '이미지 파일을 골라 주세요');
   const room = IMG_PER_TASK - taskImgs(taskId).length;
   if (room <= 0) return toast(`한 업무에는 이미지를 ${IMG_PER_TASK}장까지 붙일 수 있어요. 하나를 지운 뒤 붙여 주세요`);
-  if (taskUsed(taskId) >= IMG_TASK_MAX - 50 * 1024) return toast('이 업무의 이미지 합계가 5MB에 닿았어요. 하나를 지운 뒤 붙여 주세요');
+  if (taskUsed(taskId) >= IMG_TASK_MAX - 50 * 1024) return toast('이 업무의 이미지 합계가 3MB에 닿았어요. 하나를 지운 뒤 붙여 주세요');
   const cut = list.length > room; if (cut) list = list.slice(0, room);
   if (imgUsed() >= IMG_STOP) { S.modal = { k: 'info', title: '저장 공간이 거의 찼어요', lines: [`이미지 저장 공간 1GB 중 ${fsz(imgUsed())}를 쓰고 있어요. 950MB부터는 새 이미지를 올릴 수 없어요.`, '시안 리뷰의 "업무 이미지"에서 끝난 업무의 이미지를 내려받아 두고 지워 주세요.'] }; return render(); }
   S.imgBusy = { task: taskId, n: list.length, i: 0 }; render();
@@ -2057,7 +2064,7 @@ async function imgUpload(taskId, files) {
   for (const f of list) {
     S.imgBusy.i++; render();
     try {
-      const left = IMG_TASK_MAX - taskUsed(taskId); if (left < 50 * 1024) throw new Error(`${f.name || '이미지'}: 이 업무의 이미지 합계가 5MB에 닿아 더 붙일 수 없어요`);
+      const left = IMG_TASK_MAX - taskUsed(taskId); if (left < 50 * 1024) throw new Error(`${f.name || '이미지'}: 이 업무의 이미지 합계가 3MB에 닿아 더 붙일 수 없어요`);
       const p = await prepImg(f, Math.min(IMG_MAX, left)), id = uuid4();
       const row = { id, task_id: taskId, path: `${id}.${IMG_EXT[p.type] || 'webp'}`, thumb_path: p.thumb ? `${id}_t.webp` : null, name: String(f.name || '붙여넣은 이미지').slice(0, 120), mime: p.type, size: p.main.size, thumb_size: p.thumb ? p.thumb.size : 0, width: p.w, height: p.h };
       await BE.imgAdd(row, p.main, p.thumb); ok++; saved += Math.max(0, p.was - p.main.size);
@@ -2115,12 +2122,12 @@ function drawerImgs(t, ed) {
   if (!imgOn()) return '';
   const l = taskImgs(t.id), busy = S.imgBusy && S.imgBusy.task === t.id, near = imgUsed() >= IMG_WARN;
   const tu = taskUsed(t.id), full = l.length >= IMG_PER_TASK || tu >= IMG_TASK_MAX - 50 * 1024;
-  return `${ed ? '<p class="imtip">주요 업무의 대표 시안만 올려 주세요.</p>' : ''}<p class="note imnote">첨부 이미지 ${l.length}/${IMG_PER_TASK}장 · 합계 ${l.length ? fsz(tu) : '0MB'} / 5MB · 장당 3MB까지, 올리면 자동으로 줄여요${ed && !full ? ' · 끌어 놓기·붙여넣기(Ctrl+V)도 돼요' : ''}</p>
+  return `${ed ? '<p class="imtip">주요 업무의 대표 시안만 올려 주세요.</p>' : ''}<p class="note imnote">첨부 이미지 ${l.length}/${IMG_PER_TASK}장 · 합계 ${l.length ? fsz(tu) : '0MB'} / 3MB · 장당 2MB까지, 올리면 자동으로 줄여요${ed && !full ? ' · 끌어 놓기·붙여넣기(Ctrl+V)도 돼요' : ''}</p>
   ${near ? `<p class="note wtxt">이미지 저장 공간이 ${fsz(imgUsed())} 찼어요. 950MB부터는 새 이미지를 올릴 수 없어요.</p>` : ''}
   <div class="imgs"${ed ? ` data-imgdrop="${t.id}"` : ''}>
     ${l.map(x => `<div class="imt"><button type="button" class="imth" data-iview="${x.id}" aria-label="${esc(x.name || '첨부 이미지')} 크게 보기">${imgBox(x)}</button>${canImgDel(x) ? `${ed ? `<button type="button" class="irep" data-irep="${x.id}" title="교체" aria-label="이미지 교체">${ic('repeat')}<span>교체</span></button>` : ''}<button type="button" class="x" data-idel="${x.id}" aria-label="이미지 지우기">${ic('x')}</button>` : ''}</div>`).join('')}
     ${ed && !full ? `<label class="imadd${busy ? ' busy' : ''}">${busy ? `<span>올리는 중 ${S.imgBusy.i}/${S.imgBusy.n}</span>` : `${ic('plus')}<span>${l.length ? '추가' : '이미지 첨부'}</span>`}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-imgfile="${t.id}" ${busy ? 'disabled' : ''} hidden></label>` : ''}
-    ${!l.length && !ed ? '<p class="note">붙인 이미지가 없어요.</p>' : ''}${ed && full && l.length ? `<p class="note">${l.length >= IMG_PER_TASK ? '3장을 모두 붙였어요.' : '합계 5MB를 다 썼어요.'} 바꾸려면 하나를 지운 뒤 붙여 주세요.</p>` : ''}
+    ${!l.length && !ed ? '<p class="note">붙인 이미지가 없어요.</p>' : ''}${ed && full && l.length ? `<p class="note">${l.length >= IMG_PER_TASK ? '2장을 모두 붙였어요.' : '합계 3MB를 다 썼어요.'} 바꾸려면 하나를 지운 뒤 붙여 주세요.</p>` : ''}
   </div>`;
 }
 
@@ -2187,7 +2194,7 @@ const imgsPanel = () => {
   </div>`; }).join('') || `<div class="empty">${imgRows().length ? '조건에 맞는 이미지가 없어요.' : '아직 붙인 이미지가 없어요. 업무 상세의 "이미지 첨부"로 붙이면 여기에 모여요.'}</div>`}</div>
   ${groups.length > lim ? `<div class="mact" style="justify-content:center"><button class="btn" data-imore="1">더 보기 (업무 ${(groups.length - lim).toLocaleString()}개 남음)</button></div>` : ''}
   <details class="panel imhelp"><summary><b>저장 공간이 1GB를 넘으면 어떻게 하나요?</b></summary><ol class="note">
-    <li>올릴 때 자동으로 줄여서 공간을 아껴요. 업무 하나에 3장, 합계 5MB까지라 한 업무가 공간을 많이 차지하지 않아요.</li>
+    <li>올릴 때 자동으로 줄여서 공간을 아껴요. 업무 하나에 2장, 합계 3MB까지라 한 업무가 공간을 많이 차지하지 않아요.</li>
     <li>900MB(90%)를 넘으면 관리자 화면 위쪽에 경고가 떠요. 950MB부터는 새 이미지를 올릴 수 없어요.</li>
     <li>단계를 "완료"로 고르거나 "용량 큰 순"으로 모아 보고, 필요한 것은 내려받아 둔 뒤 지우면 바로 공간이 비워져요.</li>
     <li>그래도 모자라면 수파베이스 유료 플랜(Pro, 월 25달러, 저장 100GB)으로 올리거나, 오래된 시안은 드라이브에 두고 업무의 "파일·링크"로 연결해요.</li></ol></details>`;
@@ -2451,7 +2458,7 @@ function renderModal() {
       <div><label class="l" for="meE">이메일</label><input class="f" id="meE" readonly value="${esc(S.email || me.email || '')}"></div>
       ${S.realRole === 'owner' || BE.kind === 'demo' ? `<div><label class="l" for="meR">역할</label><input class="f" id="meR" readonly value="${ROLE_N[S.role] || '팀원1'}"></div>` : ''}</div>
       ${bdFields(m)}
-      ${tipsOn() ? '<p class="note" style="margin-top:6px"><button type="button" class="btn s gh" data-a="tourre">사용법 다시 보기</button></p>' : ''}
+      ${tipsOn() ? `<p class="note mytips" style="margin-top:6px"><label class="bltg"><input type="checkbox" data-tipme="1"${prefRaw('tipsMe') !== false ? ' checked' : ''}><span>툴팁 보기</span></label><button type="button" class="btn s gh" data-a="tourre">사용법 다시 보기</button></p>` : ''}
       <label class="l" for="mePw">새 비밀번호 (바꿀 때만, 8자 이상)</label><input class="f" type="password" id="mePw" minlength="8" autocomplete="new-password" ${BE.kind === 'sb' ? '' : 'disabled placeholder="예시 화면에서는 바꾸지 않아요"'}>
       <p class="note">이메일과 역할은 팀장이 수파베이스 관리 화면에서 바꿔요.</p>
       <h3 class="h3 pch3">PC 알림 <span class="note">· ${pcs}</span></h3>
@@ -2870,7 +2877,7 @@ async function act(a, el) {
   if (a === 'aclear') { const n = inbox().length; S.modal = { k: 'confirm', title: `알림 기록 ${n}건을 모두 지울까요?`, sub: '내 알림만 지워지고, 같은 알림을 받은 다른 팀원의 알림은 그대로예요. 지운 알림은 되돌릴 수 없어요.', ok: '모두 지우기', danger: 1, fn: async () => { if (await BE.clearAct(null)) toast('알림 기록을 모두 지웠어요'); } }; return render(); }
   if (a === 'pctest') { // v25: 이 컴퓨터에 바로 시험 알림을 띄워요 (서버·팀원과 상관없음)
     if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
-    const fire = () => { try { const n = new Notification('🔔 테스트 알림이에요', { body: 'PC 알림이 잘 와요. 이 알림을 누르면 보드로 돌아가요.', tag: 'pctest' + Date.now() }); n.onclick = () => { window.focus(); n.close(); }; toast('보냈어요. 화면 오른쪽 아래를 확인해 주세요. 안 보이면 윈도우 알림 설정과 집중 모드를 확인해 주세요'); } catch (_) { toast('알림을 띄우지 못했어요'); } };
+    const fire = () => { try { pcSprLoad(); const ic = pcIcon(46), n = new Notification('테스트 알림이에요', { body: 'PC 알림이 잘 와요. 이 알림을 누르면 보드로 돌아가요.', tag: 'pctest' + Date.now(), ...(ic ? { icon: ic } : {}) }); n.onclick = () => { window.focus(); n.close(); }; toast('보냈어요. 화면 오른쪽 아래를 확인해 주세요. 안 보이면 윈도우 알림 설정과 집중 모드를 확인해 주세요'); } catch (_) { toast('알림을 띄우지 못했어요'); } };
     if (Notification.permission === 'granted') return fire();
     if (Notification.permission === 'denied') return toast('브라우저에서 알림이 막혀 있어요. 주소창 왼쪽 자물쇠 > 알림을 허용으로 바꾸고 새로고침해 주세요');
     return pcAsk(fire);
@@ -2987,6 +2994,7 @@ document.addEventListener('change', e => {
   if (el.dataset.lvifile) { const f = el.files && el.files[0]; el.value = ''; return lviFile(f, el.dataset.lvifile === 's' ? 's' : 'r'); }
   if (el.id === 'lviStart' && S.lviD) { S.lviD.start = el.value; return render(); }
   if (el.dataset.ngmv != null && isOwner()) return ngMove(+el.dataset.ngmv, el.value);
+  if (el.dataset && el.dataset.tipme) { prefSet('tipsMe', el.checked ? null : false); const b = document.getElementById('tipbox'); if (b) b.remove(); return toast(el.checked ? '툴팁을 켰어요' : '툴팁을 껐어요'); } /* v67 12/26 LUX "내정보에서 툴팁 보기 토글스위치로 온오프": 내 계정에만 저장 */
   if (el.id === 'tipsSw' && isOwner()) { const on = el.checked; return BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), tips: on } }).then(ok => ok && toast(on ? '사용법 툴팁을 켰어요. 메뉴에 마우스를 올리면 설명이 떠요' : '사용법 툴팁을 껐어요')); }
   if (el.id === 'autoLv' && isOwner()) { const on = el.checked; return BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), autoLeave: on } }).then(ok => ok && toast(on ? '휴가 자동 승인을 켰어요. 새 휴가 신청이 바로 승인돼요' : '휴가 자동 승인을 껐어요')); }
   /* v64 12/24 LUX "업무등록에서 업무 사이트별 담당자가 1명인 곳은 담당자 자동 지정 여러명인 경우는 기존처럼 선택": 팀 설정 > 파트의 사이트 담당자를 따라가요. 자동으로 넣은 담당자도 바꿀 수 있어요 */
@@ -3110,7 +3118,7 @@ document.addEventListener('submit', async e => {
       const r = await BE.ins('notices', { kind: S.ntab, ...row, ...(S.ntab === 'minutes' && multiPart() ? { space: S.mpart && canSeeSp(S.mpart) ? S.mpart : myPart() } : {}), author: S.me });
       if (r) { S.natt = []; f.reset(); render(); if (must) notify('notice', null, people().map(p => p.user_id), `${M(S.me).name}님이 필독 공지를 올렸어요 · ${r.title}`); toast('올렸어요'); } return; }
     case 'asForm': { const r = await BE.ins('assets', { cat: val('aC'), title: val('aT'), url: val('aU') || null, note: val('aN') || null, created_by: S.me }); if (r) toast('자료를 추가했어요'); return; }
-    case 'setForm': { const F = setting().features || {}, ft = { ...F }, ck = (id, k) => { const e = $('#' + id); if (e) ft[k] = !!e.checked; };
+    case 'setForm': case 'scrForm': { const F = setting().features || {}, ft = { ...F }, ck = (id, k) => { const e = $('#' + id); if (e) ft[k] = !!e.checked; };
       ck('fReq', 'req'); ck('fRev', 'review'); ck('fConf', 'confirm'); ck('fAuto', 'autoLeave'); ck('fCompFirst', 'compFirst');
       if ($('#stc_' + STAGES[0][0])) ft.stageColors = Object.fromEntries(STAGES.map(([k]) => [k, ($('#stc_' + k) || {}).value || stageHex(k)]).filter(([k, v]) => v.toLowerCase() !== STAGE_HEX[k].toLowerCase()));
       if ($('#lrM')) { const c = (id, mx, dv) => Math.min(mx, Math.max(1, Math.round(+val(id)) || dv)); ft.leaveRule = { months: c('lrM', 24, 6), run: c('lrR', 20, 5), month: c('lrMo', 31, 5) }; }
@@ -3161,7 +3169,7 @@ document.addEventListener('drop', e => { const c = e.target.closest && e.target.
 const COPYR = '© 2026 LUX. All rights reserved.';
 function authScreen(inner) { S.phase = 'auth'; $('#app').innerHTML = `<div style="grid-column:1/-1;min-height:100vh;display:grid;place-items:center;align-content:center;gap:14px;padding:16px"><div class="panel" style="width:min(420px,100%);padding:28px"><div class="logo" style="margin-bottom:14px">${tIconImg()}</div>${inner}<p class="note" id="authMsg" role="status" style="margin-top:12px"></p></div><p class="copyr">${COPYR}</p></div>`; }
 const authMsg = m => { const e = $('#authMsg'); if (e) e.textContent = m; };
-function loginScreen() { authScreen(`<h1>덕분에</h1><p class="note">팀에서 받은 이메일과 비밀번호로 로그인해요.</p><form id="loginForm"><label class="l" for="em">이메일</label><input class="f" id="em" type="email" autocomplete="username" required><label class="l" for="pw">비밀번호</label><input class="f" id="pw" type="password" autocomplete="current-password" required><div class="mact"><button type="button" class="btn gh" id="forgot">비밀번호를 잊었어요</button><button class="btn pr">로그인</button></div></form>`);
+function loginScreen() { authScreen(`<h1 class="lgbrand"><span class="note">디자이너</span>덕분에</h1><p class="note">팀에서 받은 이메일과 비밀번호로 로그인해요.</p><form id="loginForm"><label class="l" for="em">이메일</label><input class="f" id="em" type="email" autocomplete="username" required><label class="l" for="pw">비밀번호</label><input class="f" id="pw" type="password" autocomplete="current-password" required><div class="mact"><button type="button" class="btn gh" id="forgot">비밀번호를 잊었어요</button><button class="btn pr">로그인</button></div></form>`);
   $('#forgot').onclick = async () => { const em = val('em'); if (!em) return authMsg('이메일을 먼저 적어 주세요'); const { error } = await BE.sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname }); authMsg(error ? '보내지 못했어요: ' + error.message : '비밀번호 재설정 메일을 보냈어요'); }; }
 async function login() { const { error } = await BE.sb.auth.signInWithPassword({ email: val('em'), password: $('#pw').value }); if (error) return authMsg('로그인하지 못했어요. 이메일·비밀번호를 확인해 주세요'); start(); }
 async function start() {
@@ -3320,7 +3328,7 @@ const TIPS = [
   ['[data-claim]', { m: '아직 담당자가 없는 업무를 내가 맡아요.' }],
   ['.seg[aria-label="진행 단계"] button', { m: '눌러서 업무 단계를 바꿔요. 컨펌수정으로 넘길 때는 대표 시안을 첨부해 주세요.' }],
   ['#vU', { m: '시안 링크를 올려요. 이미지만 첨부했으면 비워 둬도 돼요.' }],
-  ['[data-imgdrop],[data-imgfile]', { m: '대표 시안 이미지를 끌어다 놓거나 골라서 올려요. 장당 3MB, 3장까지예요.' }],
+  ['[data-imgdrop],[data-imgfile]', { m: '대표 시안 이미지를 끌어다 놓거나 골라서 올려요. 장당 2MB, 2장까지예요.' }],
   ['[data-a="copylink"]', { m: '업무 제목을 복사해요.' }],
   ['[data-a="vplus"]', { m: '목록에 보일 칸과 줄 앞 선택 체크박스를 켜고 꺼요. 이 컴퓨터에만 저장돼요.' }],
   ['.fc[data-f]', { m: '조건에 맞는 업무만 골라 봐요.' }],
@@ -3373,7 +3381,7 @@ function tipShow(el) { const txt = tipText(el); if (!txt || !el.isConnected) ret
   x = Math.max(8, Math.min(x, vw - bw - 8)); y = Math.max(8, Math.min(y, vh - bh - 8));
   b.style.left = x + 'px'; b.style.top = y + 'px'; b.dataset.side = side;
   b.style.setProperty('--ax', side === 'r' ? (r.top + r.height / 2 - y) + 'px' : (r.left + r.width / 2 - x) + 'px'); }
-document.addEventListener('mouseover', e => { if (!tipsOn() || S.phase !== 'app' || (window.matchMedia && !matchMedia('(hover: hover)').matches)) return;
+document.addEventListener('mouseover', e => { if (!tipsOn() || prefRaw('tipsMe') === false || S.phase !== 'app' || (window.matchMedia && !matchMedia('(hover: hover)').matches)) return;
   const el = e.target.closest && e.target.closest(TIP_SEL); if (!el || el === tipEl) return; tipHide(); tipEl = el; tipT = setTimeout(() => tipShow(el), document.getElementById('tipbox') || Date.now() - tipLast < 600 ? 0 : 250); }); // LUX "설명툴팁 뜨는게 느린거 같아": 0.45초 → 0.25초, 메뉴 사이를 옮길 때는 바로
 document.addEventListener('mouseout', e => { if (tipEl && !(e.relatedTarget && tipEl.contains(e.relatedTarget))) tipHide(); });
 ['mousedown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, tipHide, true));
@@ -3413,14 +3421,21 @@ function tourStart(full) {
   S.tour = { steps, i: 0, news: !first }; tipHide(); tourDraw();
 }
 function tourEnd() { S.tour = null; tourMark(); const o = document.getElementById('tourov'); if (o) o.remove(); }
+/* v67 12/26 LUX "튜토리얼 에서 각 부분 설명할때 오리캐릭터(전신)", "상황설명에 맞는 캐릭터로", "세로 비율로 볼때 50%", "이크기에 위치만 상단 고정": 말풍선 왼쪽 위에 상황 맞는 오리 (시안 tour-duck-sian5) */
+const TOUR_DK = [['data-a="new"', 43], ['data-go="my"', 20], ['data-go="work"', 0], ['data-go="leave"', 'sofa'], ['data-go="notice"', 29], ['data-go="msg"', 34], ['data-go="inbox"', 46], ['data-go="dash"', 32], ['data-go="review"', 25], ['data-go="team"', 54], ['data-go="perf"', 24], ['data-a="me"', 31]];
+function tourDuck(st, news) {
+  const hit = TOUR_DK.find(([k]) => String(st.sel || '').includes(k)), n = news || !hit ? 4 : hit[1];
+  if (n === 'sofa') return '<span class="tourdk lv" aria-hidden="true"></span>';
+  const r = Math.floor(n / 12), c = n % 12; return `<span class="tourdk" aria-hidden="true" style="background-position:${c / 11 * 100}% ${r / 6 * 100}%"></span>`;
+}
 function tourDraw() {
   const T = S.tour; let o = document.getElementById('tourov'); if (!T) { if (o) o.remove(); return; }
   const st = T.steps[T.i], el = st && tourVis(st.sel); if (!el) { if (T.i < T.steps.length - 1) { T.i++; return tourDraw(); } return tourEnd(); }
   if (!o) { o = document.createElement('div'); o.id = 'tourov'; document.body.appendChild(o); }
   const r = el.getBoundingClientRect(), pad = 6, last = T.i === T.steps.length - 1;
   o.innerHTML = `<div class="tourblk"></div><div class="tourspot" style="left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px"></div>
-    <div class="tourbub" role="dialog" aria-label="보드 사용법 안내"><div class="tourh">${T.news ? '새 기능' : '보드 사용법'} · ${T.i + 1}/${T.steps.length}</div><p>${esc(st.txt)}</p>
-    <div class="tourb"><button type="button" class="lnk" data-tour="skip">${last ? '' : '건너뛰기'}</button><span>${T.i ? '<button type="button" class="btn s gh" data-tour="prev">이전</button>' : ''}<button type="button" class="btn s pr" data-tour="next">${last ? '끝' : '다음'}</button></span></div></div>`;
+    <div class="tourbub dk" role="dialog" aria-label="보드 사용법 안내">${tourDuck(st, T.news)}<div class="tourc"><div class="tourh">${T.news ? '새 기능' : '보드 사용법'} · ${T.i + 1}/${T.steps.length}</div><p>${esc(st.txt)}</p>
+    <div class="tourb"><button type="button" class="lnk" data-tour="skip">${last ? '' : '건너뛰기'}</button><span>${T.i ? '<button type="button" class="btn s gh" data-tour="prev">이전</button>' : ''}<button type="button" class="btn s pr" data-tour="next">${last ? '끝' : '다음'}</button></span></div></div></div>`;
   const b = o.querySelector('.tourbub'), bw = b.offsetWidth || 280, bh = b.offsetHeight || 120, side = el.closest('.rail,.side') ? 'r' : (r.bottom + bh + 20 > innerHeight ? 't' : 'b');
   let x = side === 'r' ? r.right + 16 : r.left + r.width / 2 - bw / 2, y = side === 'r' ? r.top + r.height / 2 - bh / 2 : side === 'b' ? r.bottom + 14 : r.top - bh - 14;
   x = Math.max(10, Math.min(x, innerWidth - bw - 10)); y = Math.max(10, Math.min(y, innerHeight - bh - 10)); b.style.left = x + 'px'; b.style.top = y + 'px';

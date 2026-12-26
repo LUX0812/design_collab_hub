@@ -1474,3 +1474,21 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
 .lvsp{color:var(--p7)}
 @media(max-width:640px){.lgkr{flex-direction:column;gap:6px}.lgkr>b{width:auto;padding:0}.lrrow{flex-direction:column;align-items:flex-start}}
 .tsfold .panel>.ph>h2,.tsfold .panel>.ph>.m{display:none}.tsfold .panel>.ph{justify-content:flex-end;min-height:0;margin-bottom:8px}
+/* v67 12/26 LUX "접속중 화면에 폭을 줄여줘, 너무너무 벌어져 있음": 이름 바로 옆에 상태, 칸 폭은 내용만큼 */
+.onlr{justify-content:flex-start;gap:10px}
+.onlm.wide{width:max-content;max-width:calc(100vw - 32px)}
+@media(min-width:641px){.onlcols{grid-template-columns:repeat(var(--n,3),max-content)}.onlc{padding:0 14px}.onlc:first-child{padding-left:4px}.onlc+.onlc{border-left:1px solid var(--line);border-top:0;padding-top:0;margin-top:0}}
+/* v67 12/26 LUX "덕분에 글자는 지금 크기 그대로 하고 그앞 작은글씨로 디자이너", "밑에 설명글 크기사이즈로" */
+.lgbrand .note{font-weight:500;margin-right:4px;letter-spacing:0}
+/* v67 12/26 LUX "표시부분 없애고 정렬": 팀 이름 라벨 없이 아이콘·이름 칸·버튼 한 줄 가운데 */
+.tsteam{align-items:center;flex-wrap:nowrap}.tsteamf{display:flex;align-items:center}.tsteamf .f{margin:0}.tsteam .btn{flex:none}
+@media(max-width:640px){.tsteam{flex-wrap:wrap}}
+.mytips{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+/* v67 12/26 처음 안내 말풍선 왼쪽 위 상황 맞는 오리 전신 (75px 정도, 위쪽 고정) */
+.tourbub.dk{display:flex;align-items:flex-start;gap:12px;width:360px}
+.tourc{flex:1;min-width:0}
+.tourdk{flex:none;width:80px;height:80px;margin:-2px 0 0 -4px;background:url("duck-stickers.webp?v=65") no-repeat;background-size:1200% 700%}
+.tourdk.lv{width:110px;height:77px;background-image:url("leave-ducks.webp?v=65");background-size:800% 200%;background-position:14.2857% 100%}
+@media(max-width:640px){.tourbub.dk{flex-direction:column;gap:6px;width:min(300px,calc(100vw - 20px))}.tourdk{width:60px;height:60px}.tourdk.lv{width:84px;height:59px}}
+.tsall{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0;padding:0;border:0}.tsallh{display:flex;flex-direction:column;gap:3px}
+.tsevr{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.tsevr .note{margin:0}
