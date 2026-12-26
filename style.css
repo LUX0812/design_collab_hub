@@ -1574,3 +1574,5 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
 .tlvgh i{width:9px;height:9px;border-radius:50%;display:inline-block}
 @media(max-width:640px){.pbtn{min-width:0}.pbox{width:100%}}
 .lv-sick{--c:var(--meta);--b:var(--line)}
+/* v71 12/26 LUX "주말연휴 포함 표시": 생긴 날 기준 경조휴가 막대 뒤 작은 글씨 */
+.lvlt .lvwk{font-size:10.5px;color:var(--sub);margin-left:5px;font-weight:400}

@@ -1255,14 +1255,16 @@ function segPct(g, ws) {
   return Math.min(100, Math.round((diff(a, td) + 1) / g.n * 100));
 }
 function patBar(g, ws) {
-  const ds0 = Array.from({ length: g.n }, (_, i) => addD(ws, g.c - 1 + i)), on = ds0.map(isWork), first = on.indexOf(true);
+  const ds0 = Array.from({ length: g.n }, (_, i) => addD(ws, g.c - 1 + i)), on = ds0.map(d => g.all || isWork(d)), first = on.indexOf(true);
   const td = today(), past = d => g.task && (g.task.stage === 'done' || d <= td);
   const cells = on.map((w, i) => w ? `<i class="on${!on[i - 1] && !(i === 0 && g.cs) ? ' l' : ''}${!on[i + 1] && !(i === g.n - 1 && g.ce) ? ' r' : ''}${past(ds0[i]) ? ' pd' : ''}"></i>` : '<i class="off"></i>').join('');
   const tag = g.open ? 'button' : 'span';
-  return `<${tag} class="lvbar ${g.cls}${g.task ? ' tk' : ''}" style="grid-column:${g.c} / span ${g.n};grid-row:${g.lane + 2};grid-template-columns:repeat(${g.n},minmax(0,1fr))" title="${esc(g.title)}"${g.open ? ` data-open="${g.open}"` : ''}>${cells}${first >= 0 ? `<em style="left:calc(${first} * 100% / ${g.n} + 3px)">${g.u ? `<span class="lvfc${g.pc ? ' pc' : ''}"${g.pc ? ` style="--pc:${g.pc}"` : ''}>${av(g.u)}</span>` : ''}<span class="lvlt">${esc(g.label)}</span></em>` : ''}</${tag}>`;
+  return `<${tag} class="lvbar ${g.cls}${g.task ? ' tk' : ''}" style="grid-column:${g.c} / span ${g.n};grid-row:${g.lane + 2};grid-template-columns:repeat(${g.n},minmax(0,1fr))" title="${esc(g.title)}"${g.open ? ` data-open="${g.open}"` : ''}>${cells}${first >= 0 ? `<em style="left:calc(${first} * 100% / ${g.n} + 3px)">${g.u ? `<span class="lvfc${g.pc ? ' pc' : ''}"${g.pc ? ` style="--pc:${g.pc}"` : ''}>${av(g.u)}</span>` : ''}<span class="lvlt">${esc(g.label)}${g.all ? '<small class="lvwk">주말·연휴 포함</small>' : ''}</span></em>` : ''}</${tag}>`;
 }
 // 휴가 막대: 근무일은 진한 막대, 토·일·공휴일은 연한 점선으로만 이어져요
-const leaveItems = (u = null, pk = null) => D.leaves.filter(LIVE).filter(lvVis).filter(l => !u || l.user_id === u).filter(l => !pk || pk === 'all' || partOf(l.user_id) === pk).filter(l => workdays(l.from_date, l.to_date) || !LTx(l.type).v).map(l => ({ from: l.from_date, to: l.to_date, pat: 1, u: l.user_id, label: `${M(l.user_id).name} ${LTx(l.type).n}${l.status === 'wait' ? ' (대기)' : l.status === 'cancel_wait' ? ' (취소 요청)' : ''}`, pc: pk === 'all' ? spCol(partOf(l.user_id)) : '', cls: `lv-${l.type}${l.status === 'wait' ? ' dim' : ''}`, title: `${M(l.user_id).name} · ${LTx(l.type).n} · ${lvRange(l)} · ${LST[l.status][0]}`, o: 1 }));
+/* v71 12/26 LUX "이경우 주말연휴 포함 표시", "이대로 넣어줘": 생긴 날 기준 경조휴가(본인 결혼·배우자 출산휴가 빼고)는 주말·공휴일 칸도 이어진 막대 + "주말·연휴 포함". 사유를 보는 관리자·팀장 화면만 (팀원·파트장은 남의 경조휴가가 "휴가"로 보이니 점선 그대로) */
+const lvAllDays = l => { if (!isManager() || l.type !== 'event') return false; const r = ((D.leave_reasons || []).find(x => x.leave_id === l.id) || {}).reason || ''; return !/^\s*(본인 결혼|배우자 출산휴가)/.test(r); };
+const leaveItems = (u = null, pk = null) => D.leaves.filter(LIVE).filter(lvVis).filter(l => !u || l.user_id === u).filter(l => !pk || pk === 'all' || partOf(l.user_id) === pk).filter(l => workdays(l.from_date, l.to_date) || !LTx(l.type).v).map(l => ({ from: l.from_date, to: l.to_date, pat: 1, u: l.user_id, label: `${M(l.user_id).name} ${LTx(l.type).n}${l.status === 'wait' ? ' (대기)' : l.status === 'cancel_wait' ? ' (취소 요청)' : ''}`, pc: pk === 'all' ? spCol(partOf(l.user_id)) : '', all: lvAllDays(l), cls: `lv-${l.type}${l.status === 'wait' ? ' dim' : ''}`, title: `${M(l.user_id).name} · ${LTx(l.type).n} · ${lvRange(l)} · ${LST[l.status][0]}`, o: 1 }));
 const ymOf = d => d.slice(0, 7), ymAdd = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
 const calHead = (key, ym, extra = '') => `<div class="ph"><h2>${ym.slice(0, 4)}년 ${+ym.slice(5)}월</h2><button class="btn s" data-cm="${key}|-1" aria-label="이전 달">‹</button><button class="btn s" data-cm="${key}|0">오늘</button><button class="btn s" data-cm="${key}|1" aria-label="다음 달">›</button>${extra}</div>`;
 function workCal() {
@@ -1350,7 +1352,7 @@ function lvGuide() {
     <h3>배우자 출산휴가</h3>${li(['2025년 2월 개정된 규정을 따라요.', '총 20일 안에서 나눠 쓸 수 있어요. 한 번에 최대 5일, 4번까지예요 (5일 × 4번 = 20일).'])}
     <h3>경조휴가</h3><p class="note">경조휴가는 연차 말고 따로 줘요.</p>
     <div class="scroll"><table class="lgt"><thead><tr><th>구분</th><th>대상</th><th>일수</th><th>비고</th></tr></thead><tbody>${ev.map(r => `<tr>${r.map((x, i) => `<td${i === 3 ? ' class="note"' : ''}>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <p class="note">본인 결혼만 근무일 기준이고, 나머지는 생긴 날 기준(주말·연휴 포함)이에요.</p>
+    <p class="note">본인 결혼·배우자 출산휴가는 근무일 기준이고, 나머지는 생긴 날 기준(주말·연휴 포함)이에요.</p>
     <h3>회사 휴무일</h3>${li(['EBS 창립기념일 (6/22) · 1일', 'EBS 가정의 날 (따로 정함) · 1일', '방송의 날 (9/3) · 1일', '고객사 정책에 따라요.'])}
     <h3>여름휴가 (7~9월) · 4일</h3>${li(['최대 5일 안에서 써요 (연차 1일 포함).', '1~4월 입사 4일 · 5~7월 입사 2일 · 8월 이후 입사 없음', '집중 사용 기간은 7~9월이에요 (권장).', '업무로 어쩔 수 없으면 그해 안에 다 쓰면 돼요.'])}
   </div>`;
