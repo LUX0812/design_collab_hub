@@ -1479,7 +1479,8 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
 .onlm.wide{width:max-content;max-width:calc(100vw - 32px)}
 @media(min-width:641px){.onlcols{grid-template-columns:repeat(var(--n,3),max-content)}.onlc{padding:0 14px}.onlc:first-child{padding-left:4px}.onlc+.onlc{border-left:1px solid var(--line);border-top:0;padding-top:0;margin-top:0}}
 /* v67 12/26 LUX "덕분에 글자는 지금 크기 그대로 하고 그앞 작은글씨로 디자이너", "밑에 설명글 크기사이즈로" */
-.lgbrand .note{font-weight:500;margin-right:4px;letter-spacing:0}
+/* v68 12/26 LUX "디자이너 글씨를 덕분에 위에 올리자", "덕분에 가로폭을 넘어가지 않게": 위·왼쪽 맞춤, 폭은 덕분에 기준 */
+.lgbw{display:inline-grid;justify-items:start;line-height:1.15}.lgbrand .note{display:block;width:0;min-width:100%;white-space:nowrap;overflow:hidden;font-weight:500;letter-spacing:0;margin:0 0 2px}
 /* v67 12/26 LUX "표시부분 없애고 정렬": 팀 이름 라벨 없이 아이콘·이름 칸·버튼 한 줄 가운데 */
 .tsteam{align-items:center;flex-wrap:nowrap}.tsteamf{display:flex;align-items:center}.tsteamf .f{margin:0}.tsteam .btn{flex:none}
 @media(max-width:640px){.tsteam{flex-wrap:wrap}}
@@ -1492,3 +1493,36 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
 @media(max-width:640px){.tourbub.dk{flex-direction:column;gap:6px;width:min(300px,calc(100vw - 20px))}.tourdk{width:60px;height:60px}.tourdk.lv{width:84px;height:59px}}
 .tsall{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0;padding:0;border:0}.tsallh{display:flex;flex-direction:column;gap:3px}
 .tsevr{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.tsevr .note{margin:0}
+/* v68 12/26 LUX "업무 캘린더에 원안에 글씨 중앙에 잘 위치하게": 이름 동그라미 글자 가운데 (줄 높이·자간 0) */
+.av{line-height:1;letter-spacing:0;text-indent:0;padding:0;text-align:center;overflow:hidden}
+/* v68 12/26 LUX "팀설정 파트에 편집버튼 아래 우측끝으로 이동": 사이트 칩 줄 오른쪽 끝 */
+.pchrow{display:flex;align-items:flex-start;gap:10px}.pchrow>.pchips{flex:1;min-width:0}.pchrow>.btn{flex:none;margin-left:auto}
+/* v68 12/26 LUX "모바일버전에서 한줄에 2-3개 배열로": 위험 신호 카드 휴대폰 3칸(좁으면 2칸) */
+@media(max-width:640px){.g5.kpig{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpig .kpi{padding:10px 11px}.kpig .kpi .k{font-size:12px;gap:5px;white-space:nowrap;overflow:hidden}.kpig .kpi .v{font-size:22px;margin-top:4px}.kpig .kpi .v small{font-size:11px}.kpig .kpi .s{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+@media(max-width:340px){.g5.kpig{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.emptyd .emd.hdk{width:120px;height:120px;background:url("holiday-ducks.webp?v=68") no-repeat;background-size:800% 200%}
+@media(max-width:640px){.emptyd .emd.hdk{width:104px;height:104px}}
+/* v68 12/26 LUX 연차 이월 (leave-carry6) */
+.crsw{margin-left:auto;display:inline-flex;align-items:center;gap:12px;font-size:13px;flex-wrap:wrap}.crsw label{display:inline-flex;align-items:center;gap:6px}
+.crmx input{width:58px;height:30px;padding:0 8px}
+.lvdtbl th.crh{color:#B86A0C}.lvdtbl .crin{background:#FFF7E6;border:1px solid #E8A33D;border-radius:8px;height:34px;padding:0 10px;font:inherit}
+.crnote{color:#B86A0C}
+.crmsg{margin:6px 0 0;padding:8px 12px;border-radius:8px;background:var(--bg2,#F4F3F8);color:var(--sub);font-size:12.5px;line-height:1.5}
+.crmsg.on{background:#FFF7E6;color:#B86A0C}
+.crmsg.lg{display:flex;flex-direction:column;gap:2px;margin:12px 0 4px}.crmsg.lg b{font-size:13px}
+/* v68 테스트 모드(관리자만) */
+.testmk{display:inline-block;font-size:10.5px;font-weight:700;line-height:1;padding:3px 6px;border-radius:6px;background:#FFF3E0;color:#B86A0C;margin-left:6px;vertical-align:middle}
+.testbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.testbar .btn{margin-left:auto}
+/* v69 12/26 LUX "이대로 넣어줘": 다른 파트 업무 지원 (시안 support-request-sian) */
+.supc{display:inline-flex;align-items:center;height:18px;padding:0 7px;margin-left:4px;border-radius:9px;background:#E3F5E4;color:#1E7A3C;font-size:11px;font-weight:600;line-height:1;white-space:nowrap}
+.pill.supc{height:22px;margin:0 6px 0 0;font-size:12px}
+.supq{background:var(--pl,#EFEAFF);color:var(--p,#7C5CFA);font-weight:600}
+.supbox{display:flex;flex-direction:column;gap:8px;align-items:flex-start;width:100%}
+.supreq{width:100%;border:1px solid var(--line,#E4E1EE);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--card,#fff)}
+.suph{display:flex;align-items:center;gap:8px}
+.supmemo{margin:0;padding:8px 10px;border-radius:8px;background:var(--bg2,#F3F2F7);font-size:13px;white-space:pre-wrap}
+.suprow,.supform{display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%}
+.suprow .f,.supform .f{height:34px;flex:0 1 180px;min-width:120px}
+.supform #supM{flex:1 1 220px}
+.suprow label{margin-right:2px}
+.supst{margin:0}
