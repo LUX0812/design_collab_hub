@@ -63,7 +63,7 @@ const COLORS = ['#7C5CFA','#3E63DD','#0A6FA8','#12A594','#46A758','#9AB821','#F5
 /* ================= 상태 ================= */
 const CFG = window.BOARD_CONFIG || {};
 const DEMO = !CFG.supabaseUrl || !CFG.supabaseAnonKey || /[?&]demo(=|&|$)/.test(location.search);
-const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','member_allow','overtime','requests','assets','recurring','lead_notes','chat_rooms','team_msgs','task_images','att_checks','member_carry','task_support'];
+const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','member_allow','overtime','requests','assets','recurring','lead_notes','chat_rooms','team_msgs','room_reads','task_images','att_checks','member_carry','task_support'];
 const D = Object.fromEntries(TABLES.map(t => [t, []]));
 const S = { phase:'boot', view:'my', tab:'board', me:null, role:'none', filter:'all', q:'', tz:'week', tlStart:null, calM:null, lvM:null, calV:'all', calK:null, calW:null,
   yr: null, // 처음 열면 올해 (12/22 LUX)
@@ -590,7 +590,7 @@ const pendingRec = () => D.recurring.filter(x => x.active && (!x.last_made || x.
 function railItems() {
   const unread = inbox().filter(a => a.new).length, w = S.view === 'work', cal = w && S.tab === 'calendar';
   const lvq = isManager() ? D.leaves.filter(l => l.status === 'wait' || l.status === 'cancel_wait').length + D.overtime.filter(o => o.status === 'wait').length : 0;
-  return [['my','home','홈',unread,S.view === 'my' || S.view === 'inbox'],['work','board','업무',0,w && !cal],['cal','cal','일정',0,cal],['leave','plane','휴가',lvq,S.view === 'leave'],['notice','mega','공지',0,S.view === 'notice'],['msg','chat','채팅',0,S.view === 'msg']];
+  return [['my','home','홈',unread,S.view === 'my' || S.view === 'inbox'],['work','board','업무',0,w && !cal],['cal','cal','일정',0,cal],['leave','plane','휴가',lvq,S.view === 'leave'],['notice','mega','공지',0,S.view === 'notice'],['chats','chat','채팅',chatUnread(),S.view === 'msg' || S.view === 'chats']];
 }
 /* 팀원 초대 (12/22 LUX "팀원 초대 메뉴를 통해 팀원을 초대하는 기능"): 관리자만. 상태는 Supabase 계정 기록에서 읽어요 */
 async function authLoad(force) { if (!isOwner() || (S.authSt && !force) || S.authBusy) return; S.authBusy = true; const o = await BE.authStatus(); S.authBusy = false; if (o) { S.authSt = o; render(); } }
@@ -671,7 +671,7 @@ const pcWant = a => (a.targets || []).includes(S.me) && a.kind === 'ngdone' || (
   a.kind === 'assign' || a.kind === 'review' || (a.kind === 'stage' && DONE_RX.test(a.text || '')) || (a.kind === 'leave' && /승인|반려/.test(a.text || '')));
 /* v67 12/26 LUX "PC 우측하단에 나오는 알림에도 오리캐릭터", "상황에 맞게", "A안으로 넣어줘": 크롬 알림 왼쪽 작은 칸에 상황 맞는 오리 (시안 pc-notify-duck-sian). 채팅 이모티콘 그림에서 잘라 써요 */
 const PCDK = {}; let pcSpr = null;
-function pcSprLoad() { if (pcSpr) return; pcSpr = new Image(); pcSpr.onload = () => { pcSpr.ok = true; }; pcSpr.src = 'duck-stickers.webp?v=65'; }
+function pcSprLoad() { if (pcSpr) return; pcSpr = new Image(); pcSpr.onload = () => { pcSpr.ok = true; }; pcSpr.src = 'duck-stickers.webp?v=73'; }
 function pcIcon(n) { if (PCDK[n]) return PCDK[n]; if (!pcSpr || !pcSpr.ok) { pcSprLoad(); return undefined; }
   try { const c = document.createElement('canvas'); c.width = c.height = 144; c.getContext('2d').drawImage(pcSpr, (n % 12) * 144, Math.floor(n / 12) * 144, 144, 144, 0, 0, 144, 144); return (PCDK[n] = c.toDataURL('image/png')); } catch (_) { return undefined; } }
 const pcDuckN = a => a.kind === 'img' ? 25 : a.kind === 'assign' ? 46 : ['review', 'confirm', 'fix'].includes(a.kind) ? 32 : a.kind === 'stage' ? 1 : a.kind === 'leave' || a.kind === 'ngdone' ? 19 : a.kind === 'comment' || a.kind === 'mention' ? 34 : a.kind === 'due' ? 12 : 46;
@@ -681,13 +681,14 @@ function pcCheck() {
   const nm = (D.team_msgs || []).filter(m => !PCN.msgs.has(m.id)); nm.forEach(m => PCN.msgs.add(m.id));
   const fresh = D.activity.filter(a => !PCN.seen.has(a.id)), nn = D.notices.filter(n => !PCN.notes.has(n.id));
   fresh.forEach(a => PCN.seen.add(a.id)); nn.forEach(n => PCN.notes.add(n.id));
-  dtShow(fresh.filter(a => (a.targets || []).includes(S.me) && (a.actor !== S.me || a.kind === 'ngdone') && !(S.view === 'inbox' && !document.hidden)));
+  if (!S.pop) dtShow(fresh.filter(a => (a.targets || []).includes(S.me) && (a.actor !== S.me || a.kind === 'ngdone') && !(S.view === 'inbox' && !document.hidden)));
   if (!PCN.ok()) return;
   const show = (title, body, tag, fn, dk) => { try { const ic = pcIcon(dk == null ? 46 : dk), n = new Notification(title, { body: String(body || '').slice(0, 140), tag, ...(ic ? { icon: ic } : {}) }); n.onclick = () => { window.focus(); fn && fn(); n.close(); }; } catch (_) {} };
   const pf = pcPref();
+  if (S.pop) { if (pf.chat) nm.filter(m => m.room_id === S.pop && m.author !== S.me && document.hidden).slice(-2).forEach(m => show(M(m.author).name, msgPrev(m.body), 'm' + m.id, null, 15)); return; }
   fresh.filter(a => pcWant(a) && pf[pcKind(a)]).slice(0, 3).forEach(a => show((a.kind === 'ngdone' ? '놀금 배치가 끝났어요' : setting().team_name || '덕분에'), a.kind === 'ngdone' ? String(a.text || '').split('\n\n')[0].split('\n').slice(1).join(' ') : a.text, a.id, () => { if (a.task_id && T(a.task_id)) { S.open = a.task_id; render(); } else go('inbox'); }, pcDuckN(a)));
   if (pf.notice) nn.filter(n => n.kind === 'notice' && n.author !== S.me).slice(0, 2).forEach(n => show('새 공지 · ' + (setting().team_name || ''), n.title, 'n' + n.id, () => go('notice'), 29));
-  if (pf.chat) nm.filter(m => m.author !== S.me && (S.view !== 'msg' || document.hidden || (curRoom() || {}).id !== m.room_id)).slice(-2).forEach(m => { const rm = (D.chat_rooms || []).find(x => x.id === m.room_id); show((rm ? rm.name : '팀 채팅') + ' · ' + M(m.author).name, msgPrev(m.body), 'm' + m.id, () => { S.room = m.room_id; go('msg'); }, 15); });
+  if (pf.chat) nm.filter(m => m.author !== S.me && !popOpen(m.room_id) && (S.view !== 'msg' || document.hidden || (curRoom() || {}).id !== m.room_id)).slice(-2).forEach(m => { const rm = (D.chat_rooms || []).find(x => x.id === m.room_id); show((rm ? rm.name : '팀 채팅') + ' · ' + M(m.author).name, msgPrev(m.body), 'm' + m.id, () => chatOpen(m.room_id), 15); });
 }
 async function pcAsk(after) {
   if (typeof Notification === 'undefined') return toast('이 브라우저는 PC 알림을 지원하지 않아요');
@@ -718,6 +719,16 @@ function render() {
   if ((S.view === 'req' && !feat('req')) || (S.view === 'review' && !canReview())) S.view = 'my';
   const simple = S.lnb === 'simple';
   const roleName = ROLE_N[S.role] || '팀원1';
+  if (S.pop) { /* 12/27 따로 뜬 채팅창: 그 방 대화만 */
+    S.view = 'msg'; S.room = S.pop; const pr = rooms().find(x => x.id === S.pop);
+    $('#app').className = 'app popwin';
+    $('#app').innerHTML = `<main class="popmain"><section class="view">${pr ? VIEWS.msg() : '<div class="panel"><div class="empty">이 대화방을 볼 수 없어요. 방에서 나갔거나 방이 지워졌어요.</div></div>'}</section></main>`;
+    document.title = (pr ? pr.name + ' · ' : '') + (st.team_name || '덕분에');
+    renderDrawer(); renderModal();
+    for (const [id, v, cb] of kept) { const x = document.getElementById(id); if (x && x.form) { if (cb) x.checked = v; else if (x.value !== v) x.value = v; } }
+    if (keep) { const e = document.getElementById(keep.id); if (e) { e.value = keep.v; e.focus(); try { e.setSelectionRange(keep.s, keep.e); } catch (_) {} } }
+    return;
+  }
   $('#app').className = 'app' + (simple ? ' simple' : '') + (S.mnav ? ' mopen' : '');
   { let st = document.getElementById('stcStyle'); if (!st) { st = document.createElement('style'); st.id = 'stcStyle'; document.head.appendChild(st); } const css = stageStyle(); if (st.textContent !== css) st.textContent = css; }
   $('#app').innerHTML = `
@@ -750,7 +761,7 @@ function render() {
   if (keep) { const e = document.getElementById(keep.id); if (e) { e.value = keep.v; e.focus(); try { e.setSelectionRange(keep.s, keep.e); } catch (_) {} } }
 }
 const crumb = () => ({ my: esc(M(S.me).name), work: `${esc(curSp().name)} / ${esc(yName(curYO()))}`, leave: `${esc(curSp().name)} / ${esc(yName(curYO()))}`, dash: esc(M(S.me).name), team: '설정' })[S.view] || title();
-const title = () => ({ my: esc(navN('my')), inbox: esc(navN('inbox')), dash: esc(navN('dash')), work: esc(curYO().work || '업무'), req: esc(navN('req')), review: esc(navN('review')), leave: esc(curYO().leave || '휴가'), notice: esc(navN('notice')), assets: esc(navN('assets')), team: isOwner() ? esc(navN('team')) : '반복 업무', perf: esc(navN('perf')) })[S.view] || EXT.titles[S.view] || '';
+const title = () => ({ my: esc(navN('my')), inbox: esc(navN('inbox')), dash: esc(navN('dash')), work: esc(curYO().work || '업무'), req: esc(navN('req')), review: esc(navN('review')), leave: esc(curYO().leave || '휴가'), notice: esc(navN('notice')), chats: '팀 채팅', msg: '팀 채팅', assets: esc(navN('assets')), team: isOwner() ? esc(navN('team')) : '반복 업무', perf: esc(navN('perf')) })[S.view] || EXT.titles[S.view] || '';
 function banner() {
   if (BE.kind !== 'demo' && S.realRole === 'owner' && S.role !== 'owner') return `<div class="banner w viewas">${ROLE_N[S.role]} 화면으로 보는 중이에요. 화면만 바뀌고 권한과 데이터는 관리자 그대로라, 여기서 바꾼 내용도 관리자으로 저장돼요. <button class="btn s pr" data-vas="owner">팀장 화면으로 돌아가기</button></div>`;
   if (BE.kind !== 'demo') return '';
@@ -766,7 +777,7 @@ function inbox() {
   const seen = new Set(D.activity_seen.filter(x => x.user_id === S.me).map(x => x.activity_id));
   return D.activity.filter(a => (a.targets || []).includes(S.me)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(a => ({ ...a, new: !seen.has(a.id) }));
 }
-const goOf = a => a.task_id && T(a.task_id) ? `data-open="${a.task_id}"` : `data-go="${a.kind === 'leave' || a.kind === 'ngdone' ? 'leave' : a.kind === 'notice' ? 'notice' : a.kind === 'chat' ? 'msg' : a.kind === 'request' ? (feat('req') ? 'req' : 'my') : a.kind === 'score_ready' ? (canReview() ? 'review' : 'inbox') : 'inbox'}"`; // v58: 평가가 다 모이면 관리자에게 오는 알림은 시안 리뷰로
+const goOf = a => a.task_id && T(a.task_id) ? `data-open="${a.task_id}"` : `data-go="${a.kind === 'leave' || a.kind === 'ngdone' ? 'leave' : a.kind === 'notice' ? 'notice' : a.kind === 'chat' ? 'chats' : a.kind === 'request' ? (feat('req') ? 'req' : 'my') : a.kind === 'score_ready' ? (canReview() ? 'review' : 'inbox') : 'inbox'}"`; // v58: 평가가 다 모이면 관리자에게 오는 알림은 시안 리뷰로
 /* 알림 이모지 (12/22 LUX "텍스트 뜨니까 너무 밋밋해"): 알림함과 PC 알림창 문구 앞에 종류에 맞게 붙여요 */
 function actEmo(a) {
   const x = String(a.text || ''), k = a.kind;
@@ -903,7 +914,7 @@ function dotOn(k) {
   if (k === 'notice') { const rd = new Set(D.notice_reads.filter(r => r.user_id === S.me).map(r => r.notice_id)); return D.notices.some(n => n.author !== S.me && !rd.has(n.id) && (n.created_at || '') > since); }
   return false;
 }
-function dotVisit(k) { if (k === 'msg') { const r = curRoom(); if (r && roomNew(r.id)) { dotSeen()['room:' + r.id] = new Date().toISOString(); try { localStorage.setItem('dots', JSON.stringify(S.dotSeen)); } catch (_) {} } return; } if (!DOTK[k] || !dotOn(k)) return; dotSeen()[k] = new Date().toISOString(); try { localStorage.setItem('dots', JSON.stringify(S.dotSeen)); } catch (_) {} }
+function dotVisit(k) { if (k === 'msg' || k === 'chats') return; /* 12/27 대화방 읽음은 markRead가 서버에 남겨요 */ if (!DOTK[k] || !dotOn(k)) return; dotSeen()[k] = new Date().toISOString(); try { localStorage.setItem('dots', JSON.stringify(S.dotSeen)); } catch (_) {} }
 const dot = on => on ? '<i class="ndot" aria-label="새 알림"></i>' : '';
 const VIEWS = {};
 
@@ -1409,10 +1420,11 @@ VIEWS.leave = () => {
   const otPrev = otCalc(S.ot?.d || '', S.ot?.s ?? '', S.ot?.e ?? '');
   const balBody = `<div class="bal"><div><span class="note">총 휴가</span><b class="big">${num(b.all)}</b><span class="note">일 남음</span></div>
       <div class="balr"><span>연차</span><b>${num(b.aLeft)}일</b><span class="note">${num(b.total)}일 중 ${num(b.aUsed)}일 사용${b.aWait ? ` · 대기 ${num(b.aWait)}일` : ''}</span></div>
+${b.carry && isManager() ? `<div class="balr"><span>이월 연차</span><b>${num(b.carryLeft)}일</b><span class="note">${num(b.carry)}일 중 ${num(b.carryUsed)}일 사용 · ${today() <= Y + '-03-31' ? '3월 말까지 먼저 빠져요' : (b.carry - b.carryUsed > 1e-9 ? `3월 말에 ${num(b.carry - b.carryUsed)}일 사라졌어요` : '3월 말까지 모두 썼어요')}</span></div>` : ''}
       <div class="balr"><span>대체휴가</span><b>${num(b.cLeft)}일</b><span class="note">${b.cWait ? `대기 ${num(b.cWait)}일 · ` : ''}${b.soon.length ? `${fmt(b.soon[0].exp)}에 ${num(b.soon[0].left)}일 사라져요` : `발생 후 ${lvRule().months}개월 안에 써요`}${b.cExp > 1e-9 ? ` · 만료 ${num(b.cExp)}일` : ''}</span></div>
       <div class="balr"><span>여름휴가</span><b>${num(b.sLeft)}일</b><span class="note">${num(b.sAllow)}일 중 ${num(b.sUsed)}일 사용${M(S.me).hired && M(S.me).hired.slice(0, 4) === Y ? ' · 입사한 해 기준' : ''}</span></div></div>
     <div class="meter"><i style="width:${Math.max(0, Math.min(100, b.all / ((b.total + b.sAllow + b.cLeft) || 1) * 100))}%"></i></div>
-    <p class="note">총 휴가 ${num(b.all)}일 = 남은 연차 ${num(b.aLeft)}일 + 남은 여름휴가 ${num(b.sLeft)}일 + 남은 대체휴가 ${num(b.cLeft)}일 · 반차 0.5일 · 반반차 0.25일(2시간) · 놀금은 빠지지 않아요 · 휴가는 평일만 신청돼요</p>`;
+    <p class="note">총 휴가 ${num(b.all)}일 = 남은 연차 ${num(b.aLeft)}일${b.carry && isManager() ? ` + 남은 이월 ${num(b.carryLeft)}일` : ''} + 남은 여름휴가 ${num(b.sLeft)}일 + 남은 대체휴가 ${num(b.cLeft)}일 · 반차 0.5일 · 반반차 0.25일(2시간) · 놀금은 빠지지 않아요 · 휴가는 평일만 신청돼요</p>`;
   const reqBody = `<form id="lvForm"><div class="seg lvseg" role="group" aria-label="휴가 종류"> ${lvChips()}</div>
       <div class="fields"><div><label class="l" for="lvF">${range ? '시작' : '날짜'}</label><input class="f" type="date" id="lvF" required></div>${range ? `<div><label class="l" for="lvT">끝</label><input class="f" type="date" id="lvT"></div>` : ''}</div>
       ${S.lvType === 'comp' ? `<p class="note">쓸 수 있는 대체휴가 ${num(Math.max(0, b.cLeft - b.cWait))}일 · 연속 ${lvRule().run}일까지 · 정기휴가와 합쳐 월 ${lvRule().month}일까지</p>` : ''}${LTx(S.lvType).p === 'a' && lvRule().first && b.cLeft - b.cWait > 1e-9 ? `<p class="note lvsp" id="lvSp">남은 대체휴가 ${num(b.cLeft - b.cWait)}일에서 먼저 빠져요</p>` : ''}
@@ -1482,8 +1494,10 @@ VIEWS.leave = () => {
       const last = used.filter(l => USED(l) && LTx(l.type).v > 0 && l.from_date <= td)[0];
       const wait = used.filter(l => l.status === 'wait').reduce((s2, l) => s2 + leaveDays(l), 0);
       const low = bb.aLeft <= 2;
-      return `<details class="tlv${p.active === false ? ' moff' : ''}"><summary><span class="tn">${pchip(u, p.name)}${p.active === false ? ` <span class="pill">비활성 · ${offLab(p)}</span>` : ''}</span>
+      const crOn = carryCfg().on, crGone = Math.max(0, bb.carry - bb.carryUsed - bb.carryLeft);
+      return `<details class="tlv${p.active === false ? ' moff' : ''}${crOn ? ' cr' : ''}"><summary><span class="tn">${pchip(u, p.name)}${p.active === false ? ` <span class="pill">비활성 · ${offLab(p)}</span>` : ''}</span>
         <span class="tc"><b class="${low ? 'bad-t' : ''}">${num(bb.aLeft)}</b><span class="note">/${num(bb.total)}</span></span>
+        ${crOn ? `<span class="tc"${bb.carry ? ` title="이월 ${num(bb.carry)}일 중 ${num(bb.carryUsed)}일 사용${crGone > 1e-9 ? ` · 3월 말에 ${num(crGone)}일 사라짐` : ''}"` : ''}>${bb.carry ? `<b>${num(bb.carryLeft)}</b><span class="note">/${num(bb.carry)}</span>` : '<span class="note">-</span>'}</span>` : ''}
         <span class="tc"><b>${num(bb.sLeft)}</b><span class="note">/${num(bb.sAllow)}</span></span>
         <span class="tc"><b>${num(bb.cLeft)}</b></span>
         <span class="tc">${wait ? `<span class="pill info">${num(wait)}일</span>` : '<span class="note">-</span>'}</span>
@@ -1496,7 +1510,7 @@ VIEWS.leave = () => {
     const tabs = mp ? `<div class="tlvtabs">${partSel('tlvPart', tp)}</div>` : '';
     const grouped = mp && tp === 'all' ? spaces().map(x => { const L = ppl.filter(m => partOf(m.user_id) === x.id); return L.length ? `<div class="tlvgh"><i style="background:${spCol(x.id)}"></i><b>파트: ${esc(spLab(x.id))}</b><span class="note">${L.length}명</span></div>${L.map(row).join('')}` : ''; }).join('') : '';
     return `<details class="panel tlvp tlvfold" data-tlvf="1"${S.tlvOpen ? ' open' : ''}><summary class="tlvsum"><h2>팀원 휴가 사용내역 · ${Y}년</h2><span class="m">${ppl.length}명 · 관리자·팀장만 보여요</span></summary>${tabs}
-      <div class="tlv th"><div class="tsum"><span class="tn">팀원</span><span class="tc">연차 남음</span><span class="tc">여름 남음</span><span class="tc">대체 남음</span><span class="tc">승인 대기</span><span class="tc">총 남음</span><span class="tl">최근 사용</span></div></div>
+      <div class="tlv th${carryCfg().on ? ' cr' : ''}"><div class="tsum"><span class="tn">팀원</span><span class="tc">연차 남음</span>${carryCfg().on ? '<span class="tc">이월 남음</span>' : ''}<span class="tc">여름 남음</span><span class="tc">대체 남음</span><span class="tc">승인 대기</span><span class="tc">총 남음</span><span class="tl">최근 사용</span></div></div>
       ${(grouped || ppl2.map(row).join('')) || '<p class="note">팀원이 없어요.</p>'}</details>`; })() : '';
   const ngCard = fold('ng', '놀금', ngBody, ng ? (() => { const m = D.leaves.filter(l => l.user_id === S.me && l.type === 'fri' && LIVE(l) && l.from_date >= td).sort((a, b) => a.from_date.localeCompare(b.from_date))[0]; return `<span class="sx">${m ? '내 다음 놀금 ' + esc(fmtW(m.from_date)) : '이번 묶음 신청 가능'}</span>`; })() : '');
   // 오른쪽 카드: '내 휴가'는 맨 위 고정, 나머지는 끌어서 순서를 바꿀 수 있어요 (이 브라우저에 저장)
@@ -1585,16 +1599,39 @@ function mtPick() {
     <div class="mact" style="margin-top:8px"><button type="button" class="btn s" data-a="mtclose">닫기</button></div></div>`;
 }
 const roomPeople = r => uniq([r.created_by, ...(r.members || [])]);
-const roomNew = id => { const sd = dotSeen(), since = sd['room:' + id] || sd.msg || ''; return (D.team_msgs || []).some(m => m.room_id === id && m.author !== S.me && (m.created_at || '') > since); };
+/* 12/27 읽음 기록(room_reads, 같은 방 참여자만 봄). 내 것은 이 브라우저에 남긴 시점과 비교해 더 늦은 쪽 */
+const rdAt = (rid, u) => { const x = (D.room_reads || []).find(y => y.room_id === rid && y.user_id === u); let v = x ? x.read_at : ''; if (u === S.me) { const sd = dotSeen()['room:' + rid] || ''; if (sd > v) v = sd; } return v || ''; };
+const roomLast = rid => { let L = null; for (const m of (D.team_msgs || [])) if (m.room_id === rid && (!L || String(m.created_at) > String(L.created_at))) L = m; return L; };
+const myUnread = rid => { const since = rdAt(rid, S.me); return (D.team_msgs || []).filter(m => m.room_id === rid && m.author !== S.me && String(m.created_at || '') > since).length; };
+const roomNew = id => myUnread(id) > 0;
+const chatUnread = () => rooms().reduce((n, r) => n + myUnread(r.id), 0);
+/* 카드 모서리 빨간 원: 그 방 마지막 메시지를 아직 안 읽은 참여자 수(보낸 사람·아직 가입 전·내보낸 팀원 빼고) */
+const roomUnreadPpl = r => { const L = roomLast(r.id); if (!L) return 0; return roomPeople(r).filter(u => { const p = M(u); return u !== L.author && p && p.name && p.active !== false && !p.pending && rdAt(r.id, u) < String(L.created_at); }).length; };
+function markRead(r) { if (!r || document.hidden || S.phase !== 'app') return; const L = roomLast(r.id); if (!L || String(L.created_at) <= rdAt(r.id, S.me) || S.rdPend === r.id) return;
+  const now = new Date(Math.max(Date.now(), +new Date(L.created_at) + 1)).toISOString(); S.rdPend = r.id; dotSeen()['room:' + r.id] = now; try { localStorage.setItem('dots', JSON.stringify(S.dotSeen)); } catch (_) {}
+  setTimeout(async () => { try { await BE.ups('room_reads', { room_id: r.id, user_id: S.me, read_at: now }, ['room_id', 'user_id']); } finally { S.rdPend = null; } }, 250); }
+const popOpen = id => { try { return Date.now() - (+localStorage.getItem('chatPop:' + id) || 0) < 9000; } catch (_) { return false; } };
+/* 카드를 누르면 PC는 따로 뜬 채팅창(?chat=방), 휴대폰·팝업이 막힌 때·예시 화면은 같은 화면에서 열어요 */
+function chatOpen(id) { S.room = id; S.msgMore = 0; S.stkOpen = false; try { localStorage.setItem('room', id); } catch (_) {}
+  const mob = !!(window.matchMedia && matchMedia('(max-width: 720px)').matches);
+  if (!mob && !S.pop && BE.kind !== 'demo') { let w = null; try { const u = new URL(location.href); u.hash = ''; u.searchParams.set('chat', id); w = window.open(u.toString(), 'duckchat_' + id, 'width=440,height=720,resizable=yes,scrollbars=yes'); } catch (_) {}
+    if (w) { try { w.focus(); } catch (_) {} return; } toast('팝업이 막혀 있어요. 주소창 오른쪽에서 이 사이트의 팝업을 허용하면 따로 뜬 창으로 열려요'); }
+  go('msg'); setTimeout(msgScroll, 0); }
+const chatRooms = () => { const last = r => { const L = roomLast(r.id); return String(L ? L.created_at : r.created_at || ''); }; return rooms().slice().sort((a, b) => (b.is_all ? 1 : 0) - (a.is_all ? 1 : 0) || last(b).localeCompare(last(a))); };
+const crCard = r => { const ppl = roomPeople(r).filter(u => { const p = M(u); return p && p.name && p.active !== false; }), n = roomUnreadPpl(r), SL = 10, show = ppl.length > SL ? ppl.slice(0, SL - 1) : ppl;
+  return `<button type="button" class="crcard" data-chat="${r.id}" aria-label="${esc(r.name)} 대화방 열기${n ? `, 안 읽은 사람 ${n}명` : ''}">${n ? `<span class="crbad" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : ''}<span class="crn">${esc(r.name)}</span><span class="crav">${show.map(u => av(u)).join('')}${ppl.length > SL ? '<span class="crmore" aria-hidden="true">···</span>' : ''}</span><span class="crc">${ppl.length}명</span></button>`; };
+const crGrid = () => { const q = (S.crq || '').trim(), l = chatRooms().filter(r => !q || String(r.name).includes(q)); return `${l.map(crCard).join('')}${q && !l.length ? '<p class="note">찾는 대화방이 없어요.</p>' : ''}<button type="button" class="crcard crnew" data-a="roomnew"><span class="crplus">${ic('plus')}</span><span>방 만들기</span></button>`; };
 const car = o => `<svg class="i car${o ? ' o' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
 function roomEdit(r) { if (!r || r.created_by !== S.me) return; S.modal = { k: 'room', id: r.id, name: r.name, mem: (r.members || []).filter(u => u !== S.me) }; render(); setTimeout(() => { const i = document.getElementById('rmN'); if (i) { i.focus(); i.select(); } }, 0); }
-function chatNav() {
-  const open = S.chatOpen !== false;
-  return `<div class="sec sp csec"><button class="ctog" data-a="chattog" aria-expanded="${open}">${car(open)}팀 채팅</button><button class="tbtn" data-a="roomnew" title="대화방 만들기" aria-label="대화방 만들기">${ic('plus')}</button></div>
-  ${open ? rooms().map(r => `<div class="trow"><button class="nav croom" data-room="${r.id}" aria-current="${S.view === 'msg' && curRoom() && curRoom().id === r.id}"${r.created_by === S.me ? ' title="두 번 누르면 이름 바꾸기"' : ''}>${emo('chat')}<span class="tn">${esc(r.name)}</span>${dot(roomNew(r.id))}</button>${r.created_by === S.me ? `<button class="tbtn" data-roomed="${r.id}" title="이름 바꾸기·초대" aria-label="${esc(r.name)} 이름 바꾸기·초대">…</button>` : ''}</div>`).join('') || '<p class="note cempty">대화방이 없어요. + 로 만들어요.</p>' : ''}`;
-}
+/* 12/27 LUX "이대로 넣어줘": 왼쪽 메뉴는 '팀 채팅' 하나(내가 안 읽은 메시지 합계), 방 목록은 오른쪽 세로 카드 */
+function chatNav() { const n = chatUnread(); return `<button class="nav" data-go="chats" aria-current="${S.view === 'chats' || S.view === 'msg'}">${emo('chat')}팀 채팅${n ? `<span class="cnt">${n > 99 ? '99+' : n}</span>` : ''}</button>`; }
+VIEWS.chats = () => {
+  if (!rooms().length) return `<div class="panel chats">${emptyDk('hifive', '아직 대화방이 없어요', '방을 만들고 함께 이야기할 팀원을 초대해 보세요', `<button class="btn pr" data-a="roomnew" style="margin-top:8px">${ic('plus')}방 만들기</button>`)}</div>`;
+  return `<div class="panel chats"><div class="ph"><h2>대화방</h2><span class="m">${rooms().length}개</span><span class="a"><label class="search crs">${ic('search')}<input id="crq" placeholder="방 이름 검색" value="${esc(S.crq || '')}" autocomplete="off" aria-label="방 이름 검색"></label></span></div><div class="crgrid" id="crgrid">${crGrid()}</div></div>`;
+};
 VIEWS.msg = () => {
   const r = curRoom();
+  if (r) setTimeout(() => markRead(r), 0);
   if (!r) return `<div class="panel"><div class="empty">아직 들어간 대화방이 없어요. 대화방을 만들고 함께 이야기할 사람을 초대해 보세요.<div class="mact" style="justify-content:center;margin-top:12px"><button class="btn pr" data-a="roomnew">대화방 만들기</button></div></div></div>`;
   const adm = r.created_by === S.me;
   const all = (D.team_msgs || []).filter(m => m.room_id === r.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
@@ -1607,22 +1644,22 @@ VIEWS.msg = () => {
     const sn = stkNum(m.body), body = (m.task_id ? mtCard(m.task_id) : '') + (sn >= 0 ? `<div class="mstkw">${stkEl(sn, 120)}</div>` : m.body ? `<div>${linkify(m.body).replace(/@([^\s@<]{1,12})/g, (x, n) => people().some(p => p.name === n) ? `<b class="mmen">@${n}</b>` : x)}</div>` : '');
     return `${sep}<div class="msg${mine ? ' me' : ''}${cont ? ' cont' : ''}">${mine || cont ? '' : `<div class="mhd">${pchip(m.author)}</div>`}<div class="mrow"><div class="mbub${sn >= 0 && !m.task_id ? ' mbstk' : ''}">${body}</div><span class="mtm">${tm}</span>${mine || adm ? `<button class="x mdel" data-msgdel="${m.id}" aria-label="메시지 지우기" title="지우기">${ic('x')}</button>` : ''}</div></div>`; }).join('');
   const ppl = roomPeople(r);
-  return `<div class="panel mchat"><div class="ph mhead"><h2>${esc(r.name)}</h2><span class="davs" title="${esc(ppl.map(u => M(u).name).join(', '))}">${ppl.slice(0, 8).map(u => av(u)).join('')}</span><span class="m">${ppl.length}명 · 방 관리자 ${esc(M(r.created_by).name)}</span>
-      <span class="a">${adm ? `<button class="btn s so" data-a="roomedit">이름·초대 바꾸기</button><button class="btn s gh dgt" data-a="roomdel">방 지우기</button>` : `<button class="btn s gh" data-a="roomleave">나가기</button>`}</span></div>
+  return `<div class="panel mchat${S.pop ? ' popchat' : ''}"><div class="ph mhead">${S.pop ? '' : `<button type="button" class="btn s gh mback" data-go="chats" aria-label="채팅방 목록으로"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>목록</button>`}<h2>${esc(r.name)}</h2><span class="davs" title="${esc(ppl.map(u => M(u).name).join(', '))}">${ppl.slice(0, 8).map(u => av(u)).join('')}</span><span class="m">${ppl.length}명 · 방 관리자 ${esc(M(r.created_by).name)}</span>
+      <span class="a">${adm ? (r.is_all ? `<button class="btn s gh" data-a="roomedit">이름 바꾸기</button>` : `<button class="btn s so" data-a="roominv">${ic('plus')}초대하기</button><button class="btn s gh" data-a="roomedit">이름·참여자 관리</button><button class="btn s gh dgt" data-a="roomdel">방 지우기</button>`) : r.is_all ? '' : `<button class="btn s gh" data-a="roomleave">나가기</button>`}</span></div>
     <div class="mlist" id="mlist">${all.length > lim ? `<div class="mmore"><button class="btn s gh" data-a="msgmore">이전 메시지 더 보기</button></div>` : ''}${rows || '<div class="empty">아직 메시지가 없어요. 첫 메시지를 남겨 보세요.</div>'}</div>
     ${S.msgTask && T(S.msgTask) ? `<div class="mtatt"><span class="note">보낼 업무</span>${mtCard(S.msgTask)}<button type="button" class="x" data-a="mtclear" aria-label="업무 빼기">${ic('x')}</button></div>` : ''}
-    <form id="msgForm" class="mcomp"><span class="pkin"><button type="button" class="btn so mtbtn" data-a="mtopen" aria-expanded="${!!S.mtOpen}" title="업무를 골라 카드로 보내요">${ic('list')}업무 불러오기</button>${S.mtOpen ? mtPick() : ''}</span><span class="pkin mtin"><textarea id="msgT" rows="1" maxlength="${MSG_MAX}" placeholder="메시지 입력 · Enter 보내기, Shift+Enter 줄바꿈 · @이름으로 부르기" autocomplete="off"></textarea><div class="picker pop mentbox" id="mentBox" hidden></div></span><span class="pkin"><button type="button" class="btn so stkbtn" data-a="stkopen" aria-expanded="${!!S.stkOpen}" title="오리 이모티콘" aria-label="오리 이모티콘 보내기">${stkEl(5, 26)}</button>${S.stkOpen ? `<div class="picker pop stkbox" id="stkBox">${stkBox()}</div>` : ''}</span><span class="pkin"><button type="button" class="btn so embtn" data-a="emopen" title="표정 이모티콘" aria-label="표정 이모티콘 넣기">😊</button><div class="picker pop embox" id="emBox" hidden><div class="emtabs" role="tablist">${EMOJI_T.map((k, i) => `<button type="button" class="emt" data-emt="${esc(k)}" aria-selected="${i === 0}">${EMOJI[k][0]} ${esc(k)}</button>`).join('')}</div><div class="emgrid" id="emGrid">${emGrid(EMOJI_T[0])}</div></div></span><button class="btn pr">보내기</button></form></div>`;
+    <form id="msgForm" class="mcomp"><span class="pkin"><button type="button" class="btn so mtbtn" data-a="mtopen" aria-expanded="${!!S.mtOpen}" title="업무를 골라 카드로 보내요">${ic('list')}업무 불러오기</button>${S.mtOpen ? mtPick() : ''}</span><span class="pkin mtin"><textarea id="msgT" rows="1" maxlength="${MSG_MAX}" placeholder="메시지 입력 · Enter 보내기, Shift+Enter 줄바꿈 · @이름으로 부르기" autocomplete="off"></textarea><div class="picker pop mentbox" id="mentBox" hidden></div></span><span class="pkin"><button type="button" class="btn so stkbtn" data-a="stkopen" aria-expanded="${!!S.stkOpen}" title="오리 이모티콘" aria-label="오리 이모티콘 보내기">${stkEl(5, 26)}</button>${S.stkOpen ? `<div class="picker pop stkbox" id="stkBox">${stkBox()}</div>` : ''}</span><span class="pkin"><button type="button" class="btn so embtn" data-a="emopen" title="표정 이모티콘" aria-label="표정 이모티콘 넣기">😊</button><div class="picker pop embox" id="emBox" hidden><button type="button" class="pkx" data-a="pkclose" aria-label="닫기">${ic('x')}</button><div class="emtabs" role="tablist">${EMOJI_T.map((k, i) => `<button type="button" class="emt" data-emt="${esc(k)}" aria-selected="${i === 0}">${EMOJI[k][0]} ${esc(k)}</button>`).join('')}</div><div class="emgrid" id="emGrid">${emGrid(EMOJI_T[0])}</div></div></span><button class="btn pr">보내기</button></form></div>`;
 };
 /* 12/25 LUX "카카오톡 처럼 채팅방 아이콘 ... 테마별 대표이미지 상단에 하나 아래 목록들", "2번 채팅창은 전신", "바로 보내기": 팀 채팅 오리 이모티콘. 그림 한 장(duck-stickers.webp, 12칸 x 7줄, 144px)에서 잘라 보여요. 누르면 바로 보내요 */
-const STK_G = [['work', '업무', 0, 12], ['react', '리액션', 12, 12], ['glass', '안경', 24, 4], ['lead', '팀장님', 28, 12], ['staff', '사원님', 40, 12], ['intern', '인턴님', 52, 12], ['gf', '여친 오리', 64, 12]], STK_N = 76, STK_RE = /^::duck:(\d{1,3})::$/;
+/* 12/27 LUX "이대로 고쳐줘": 시트 7장 84컷 더함(76~159, 기존 번호 그대로). 묶음 이름은 화면에 안 보임. LUX "안경 캐릭터 빼고": 안경 4컷(24~27)은 고르는 창에서만 뺌, 보낸 것은 그대로 보임 */
+const STK_G = [['work', 0, 12], ['react', 12, 12], ['g1', 52, 12], ['g2', 40, 12], ['g3', 76, 12], ['g4', 88, 12], ['g5', 100, 12], ['g6', 112, 12], ['g7', 124, 12], ['g8', 28, 12], ['g9', 136, 12], ['g10', 148, 12], ['gf', 64, 12]], STK_N = 160, STK_RE = /^::duck:(\d{1,3})::$/;
 const stkNum = b => { const m = STK_RE.exec(String(b || '')); const n = m ? +m[1] : -1; return n >= 0 && n < STK_N ? n : -1; };
 const stkEl = (n, sz) => `<span class="stk" style="width:${sz}px;height:${sz}px;background-size:${12 * sz}px auto;background-position:-${(n % 12) * sz}px -${Math.floor(n / 12) * sz}px" aria-hidden="true"></span>`;
 const msgPrev = b => stkNum(b) >= 0 ? '(오리 이모티콘)' : String(b || '');
 const stkRecent = () => { try { return (JSON.parse(localStorage.getItem('stkRec') || '[]') || []).filter(n => n >= 0 && n < STK_N).slice(0, 24); } catch (_) { return []; } };
 function stkBox() {
-  const tab = S.stkTab || (stkRecent().length ? 'recent' : 'work'), g = STK_G.find(x => x[0] === tab), list = tab === 'recent' ? stkRecent() : g ? [...Array(g[3])].map((_, i) => g[2] + i) : [];
-  return `<div class="stktabs" role="tablist"><button type="button" class="stkt${tab === 'recent' ? ' on' : ''}" data-stkt="recent" role="tab" aria-selected="${tab === 'recent'}" title="최근"><span class="stkclock"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></button>${STK_G.map(([k, n, st]) => `<button type="button" class="stkt${tab === k ? ' on' : ''}" data-stkt="${k}" role="tab" aria-selected="${tab === k}" title="${esc(n)}">${stkEl(st, 40)}</button>`).join('')}</div>
-    <div class="stkname">${tab === 'recent' ? '최근 보낸 오리' : esc(g ? g[1] : '')}</div>
+  const tab = S.stkTab || (stkRecent().length ? 'recent' : 'work'), g = STK_G.find(x => x[0] === tab), list = tab === 'recent' ? stkRecent() : g ? [...Array(g[2])].map((_, i) => g[1] + i) : [];
+  return `<button type="button" class="pkx" data-a="pkclose" aria-label="닫기">${ic('x')}</button><div class="stktabs" role="tablist"><button type="button" class="stkt${tab === 'recent' ? ' on' : ''}" data-stkt="recent" role="tab" aria-selected="${tab === 'recent'}" aria-label="최근"><span class="stkclock"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></button>${STK_G.map(([k, st]) => `<button type="button" class="stkt${tab === k ? ' on' : ''}" data-stkt="${k}" role="tab" aria-selected="${tab === k}">${stkEl(st, 40)}</button>`).join('')}</div>
     <div class="stkgrid">${list.length ? list.map(n => `<button type="button" class="stkb" data-stk="${n}" title="보내기">${stkEl(n, 64)}</button>`).join('') : '<p class="note">아직 보낸 오리가 없어요.</p>'}</div>`;
 }
 async function stkSend(n) {
@@ -2554,10 +2591,16 @@ function renderModal() {
       return `<div class="attr"><span class="attn">${av(p.user_id, 's')}${esc(p.name)}</span><span class="attk">${K.map(([k, n]) => `<button type="button" class="fc" data-attk="${esc(p.user_id)}|${k}" aria-pressed="${mine.some(c => c.kind === k)}">${n}</button>`).join('')}</span><label class="note attx"><input type="checkbox" data-attex="${esc(p.user_id)}"${ex ? ' checked' : ''}> 사유 있음</label></div>`; }).join('') || '<p class="note">체크할 사람이 없어요.</p>'}</div>
     <div class="mact" style="margin-top:12px"><button class="btn" data-a="mclose">닫기</button></div>`;
   } else if (m.k === 'room') {
-    const ppl = people().filter(p => p.user_id !== S.me);
-    body = `<h2>${m.id ? '대화방 이름·초대 바꾸기' : '대화방 만들기'}</h2><p class="note">만든 사람이 방 관리자예요. 초대한 사람만 이 방을 보고 채팅할 수 있어요.</p>
-    <label class="l" for="rmN">방 이름</label><input class="f" id="rmN" maxlength="30" value="${esc(m.name || '')}" placeholder="예: 연말 이벤트 작업방">
+    const rr0 = m.id ? (D.chat_rooms || []).find(x => x.id === m.id) : null, inRoom = rr0 ? roomPeople(rr0) : [];
+    const ppl = people().filter(p => p.user_id !== S.me && (!m.inv || !inRoom.includes(p.user_id)));
+    body = m.inv ? `<h2>초대하기</h2><p class="note">"${esc(m.name)}" 방에 초대할 사람을 골라요. 초대받으면 지난 대화도 보여요.</p>
     <label class="l">초대할 사람 <span class="note">${m.mem.length}명</span></label>
+    ${ppl.length ? `<div class="pkgrid">${ppl.map(p => `<button type="button" class="pkc" data-rmp="${esc(p.user_id)}" aria-pressed="${m.mem.includes(p.user_id)}">${av(p.user_id, 's')}<span class="wn">${esc(p.name)}</span></button>`).join('')}</div>` : '<p class="note">모든 팀원이 이미 이 방에 있어요.</p>'}
+    <div class="mact" style="margin-top:14px"><span style="flex:1"></span><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="rmsave"${ppl.length ? '' : ' disabled'}>초대</button></div>` : rr0 && rr0.is_all ? `<h2>방 이름 바꾸기</h2><p class="note">팀 전체 방은 모든 팀원이 자동으로 들어가요.</p>
+    <label class="l" for="rmN">방 이름</label><input class="f" id="rmN" maxlength="30" value="${esc(m.name || '')}">
+    <div class="mact" style="margin-top:14px"><span style="flex:1"></span><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="rmsave">저장</button></div>` : `<h2>${m.id ? '이름·참여자 관리' : '대화방 만들기'}</h2><p class="note">${m.id ? '체크를 풀면 그 사람은 방에서 나가게 돼요.' : '만든 사람이 방 관리자예요. 초대한 사람만 이 방을 보고 채팅할 수 있어요.'}</p>
+    <label class="l" for="rmN">방 이름</label><input class="f" id="rmN" maxlength="30" value="${esc(m.name || '')}" placeholder="예: 연말 이벤트 작업방">
+    <label class="l">${m.id ? '참여자' : '초대할 사람'} <span class="note">${m.mem.length}명</span></label>
     <div class="pkgrid">${ppl.map(p => `<button type="button" class="pkc" data-rmp="${esc(p.user_id)}" aria-pressed="${m.mem.includes(p.user_id)}">${av(p.user_id, 's')}<span class="wn">${esc(p.name)}</span></button>`).join('')}</div>
     <div class="mact" style="margin-top:14px"><button class="btn s gh" data-a="rmall">모두 초대</button>${multiPart() ? visSpaces().map(x => `<button type="button" class="btn s gh" data-rmpart="${esc(x.id)}">${esc(x.name)} 모두</button>`).join('') : ''}<span style="flex:1"></span><button class="btn" data-a="mclose">취소</button><button class="btn pr" data-a="rmsave">${m.id ? '저장' : '만들기'}</button></div>`;
   } else if (m.k === 'rep') {
@@ -2571,8 +2614,9 @@ function renderModal() {
     <div class="mact"><button class="btn" data-a="mclose">닫기</button><button class="btn pr" data-a="copyrep">리포트 복사</button></div>`;
   } else if (m.k === 'asset') {
     const x = D.assets.find(a => a.id === m.id);
-    body = x ? `<span class="pill p">${esc(x.cat)}</span><h2 style="margin-top:8px">${esc(x.title)}</h2>
-    ${isLeader() || x.created_by === S.me ? `<form id="aEdF" onsubmit="return false"><label class="l" for="aEdN">메모</label><textarea class="f anote-ed" id="aEdN" rows="7" placeholder="언제 쓰는지, 주의할 점, 계정 안내 등 여러 줄로 적어도 돼요">${esc(x.note || '')}</textarea><div class="arow"><button type="button" class="btn s pr" data-a="asave">메모 저장</button></div></form>` : x.note ? `<div class="anote">${esc(x.note)}</div>` : '<p class="note">메모가 없어요.</p>'}
+    const aEd = isLeader() || x && x.created_by === S.me; /* v73 12/27 LUX "제목명 바꿀수 있게 해줘", "A안": 제목 칸을 메모 위에, 저장 하나로 */
+    body = x ? `<span class="pill p">${esc(x.cat)}</span>${aEd ? '' : `<h2 style="margin-top:8px">${esc(x.title)}</h2>`}
+    ${aEd ? `<form id="aEdF" onsubmit="return false"><label class="l" for="aEdT" style="margin-top:10px">제목</label><input class="f aed-t" id="aEdT" maxlength="80" value="${esc(x.title || '')}"><label class="l" for="aEdN">메모</label><textarea class="f anote-ed" id="aEdN" rows="7" placeholder="언제 쓰는지, 주의할 점, 계정 안내 등 여러 줄로 적어도 돼요">${esc(x.note || '')}</textarea><div class="arow"><button type="button" class="btn s pr" data-a="asave">저장</button></div></form>` : x.note ? `<div class="anote">${esc(x.note)}</div>` : '<p class="note">메모가 없어요.</p>'}
     ${x.url ? `<label class="l">주소</label><code class="aurl">${esc(x.url)}</code>` : '<p class="note">연결된 주소가 없어요.</p>'}
     <p class="note">${esc(M(x.created_by).name)} · ${ago(x.created_at)}</p>
     <div class="mact"><button class="btn" data-a="mclose">닫기</button>${x.url ? `<button class="btn so" data-acopy="${x.id}">주소 복사</button>` : ''}${isUrl(x.url) ? `<a class="btn pr" href="${esc(x.url)}" target="_blank" rel="noopener">링크 열기</a>` : ''}</div>` : '<p class="note">지워진 자료예요.</p><div class="mact"><button class="btn" data-a="mclose">닫기</button></div>';
@@ -2755,7 +2799,7 @@ async function setWho(ctx, list, removed) {
 
 /* ================= 이벤트 ================= */
 const val = id => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
-const go = v => { S.doneRoll = (S.doneRoll || 0) + 1; S.view = v === 'cal' ? 'work' : v; if (v === 'cal') S.tab = 'calendar'; else if (v === 'work' && S.tab === 'calendar') S.tab = 'board'; S.open = null; render(); window.scrollTo(0, 0); };
+const go = v => { S.doneRoll = (S.doneRoll || 0) + 1; S.stkOpen = false; S.view = v === 'cal' ? 'work' : v; if (v === 'cal') S.tab = 'calendar'; else if (v === 'work' && S.tab === 'calendar') S.tab = 'board'; S.open = null; render(); window.scrollTo(0, 0); };
 document.addEventListener('click', async e => {
   { const eb = document.getElementById('emBox'); if (eb && !eb.hidden && !e.target.closest('.embox,.embtn')) eb.hidden = true; const mb = document.getElementById('mentBox'); if (mb && !mb.hidden && !e.target.closest('.mentbox,#msgT')) { mb.hidden = true; S.ment = null; } }
   if (S.vmenu && !e.target.closest('.vplus')) { S.vmenu = false; render(); }
@@ -2764,7 +2808,7 @@ document.addEventListener('click', async e => {
   if (S.gmenu && !e.target.closest('.vplus')) { S.gmenu = false; render(); }
   if (S.onOpen && !e.target.closest('.onl')) { S.onOpen = false; onlinePaint(); }
   if (S.mnav && e.target.closest('.side button.nav:not([data-sptog]):not([data-ytog]), .side [data-room]')) { S.mnav = false; const ap = document.getElementById('app'); if (ap) ap.classList.remove('mopen'); } // 모바일 메뉴: 화면을 고르면 닫아요
-  const el = e.target.closest('[data-donem],[data-sppick],[data-spic],[data-psel],[data-lgrp],[data-ltg],[data-ltp],[data-supform],[data-supasf],[data-supx],[data-supsend],[data-supok],[data-supno],[data-supcan],[data-supas],[data-clipsw],[data-inv],[data-invre],[data-navm],[data-h1ed],[data-nvreset],[data-adel],[data-tidel],[data-vcopy],[data-ngpdel],[data-lsall],[data-lsx],[data-lsdone],[data-myper],[data-myf],[data-brq],[data-ti],[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-psite],[data-attday],[data-attk],[data-rmpart],[data-dpart],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-bsort],[data-tlvp],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
+  const el = e.target.closest('[data-donem],[data-sppick],[data-spic],[data-psel],[data-lgrp],[data-ltg],[data-ltp],[data-supform],[data-supasf],[data-supx],[data-supsend],[data-supok],[data-supno],[data-supcan],[data-supas],[data-clipsw],[data-inv],[data-invre],[data-navm],[data-h1ed],[data-nvreset],[data-adel],[data-tidel],[data-vcopy],[data-ngpdel],[data-lsall],[data-lsx],[data-lsdone],[data-myper],[data-myf],[data-brq],[data-ti],[data-y1],[data-ddel],[data-pcall],[data-pck],[data-msgdel],[data-mtpick],[data-ment],[data-emo],[data-emt],[data-roomed],[data-room],[data-chat],[data-psite],[data-attday],[data-attk],[data-rmpart],[data-dpart],[data-rmp],[data-dsdel],[data-dsadd],[data-dop],[data-dpop],[data-pkt],[data-bcol],[data-bsort],[data-tlvp],[data-kdel],[data-aopen],[data-acopy],[data-sptog],[data-ytog],[data-spgo],[data-ymenu],[data-yadd],[data-ydel],[data-spdel],[data-lcol],[data-a],[data-go],[data-tab],[data-open],[data-done],[data-f],[data-kpi],[data-ask],[data-stage-set],[data-who],[data-dfi],[data-calv],[data-nedit],[data-acdel],[data-ngap],[data-ngcan],[data-natt],[data-vas],[data-mcol],[data-mdel],[data-swopen],[data-mecolopen],[data-mecol],[data-plan],[data-nwplan],[data-fxdel],[data-sub],[data-subx],[data-lx],[data-cdel],[data-at],[data-nwho],[data-as],[data-tz],[data-tlm],[data-cm],[data-rq],[data-rtask],[data-rno],[data-rdel],[data-pass],[data-fix],[data-lt],[data-lvdel],[data-lvok],[data-lvno],[data-lvcan],[data-lvcok],[data-lvcno],[data-otdel],[data-otok],[data-otno],[data-nt],[data-nread],[data-ndel],[data-mtask],[data-ac],[data-adel],[data-mact],[data-rect],[data-recd],[data-ack],[data-seen],[data-wadd],[data-wrep],[data-wdel],[data-wclear],[data-pkx],[data-pkok],[data-fi]');
   if (!el) return;
   if (el.dataset.ti != null) return isOwner() ? tIconSave(el.dataset.ti) : undefined;
   if (el.dataset.tidel != null) return isOwner() ? tIconDel(el.dataset.tidel) : undefined;
@@ -2902,6 +2946,7 @@ document.addEventListener('click', async e => {
   if (d.mtpick) { S.msgTask = d.mtpick; S.mtOpen = false; render(); const i = $('#msgT'); if (i) i.focus(); return; }
   if (d.roomed) return roomEdit((D.chat_rooms || []).find(x => x.id === d.roomed));
   if (d.room) { S.room = d.room; S.msgMore = 0; try { localStorage.setItem('room', d.room); } catch (_) {} go('msg'); setTimeout(msgScroll, 0); return; }
+  if (d.chat) return chatOpen(d.chat);
   if (d.attday && isLeader()) { S.modal = { k: 'att', day: d.attday, ex: {} }; return render(); }
   if (d.attk && isLeader()) { const m = S.modal; if (!m || m.k !== 'att') return; const [u, k] = d.attk.split('|'), day = m.day, mine = (D.att_checks || []).filter(c => c.day === day && c.user_id === u);
     const hit = mine.find(c => c.kind === k), ex = mine.length ? mine.every(c => c.excused) : !!(m.ex || {})[u];
@@ -2980,24 +3025,32 @@ async function act(a, el) {
   if (a === 'lvisave') { if (!isOwner()) return; return lviSave(); }
   if (a === 'pcguide') { S.modal = { k: 'pcguide' }; return render(); }
   if (a === 'pcnlater') { try { localStorage.setItem('pcn', '1'); } catch (_) {} toast('내 정보에서 언제든 켤 수 있어요'); return render(); }
-  if (a === 'asave') { const m = S.modal; if (!m || m.k !== 'asset') return; const x = D.assets.find(y => y.id === m.id); if (!x || !(isLeader() || x.created_by === S.me)) return; const v = (($('#aEdN') || {}).value || '').trim(); if (v === (x.note || '')) return toast('바뀐 내용이 없어요'); if (await BE.upd('assets', { id: x.id }, { note: v || null })) toast('메모를 저장했어요'); return render(); }
+  if (a === 'asave') { const m = S.modal; if (!m || m.k !== 'asset') return; const x = D.assets.find(y => y.id === m.id); if (!x || !(isLeader() || x.created_by === S.me)) return; const v = (($('#aEdN') || {}).value || '').trim(), tt = (($('#aEdT') || {}).value || '').trim().slice(0, 80); if (!tt) return toast('제목을 적어 주세요');
+    const ch = {}; if (v !== (x.note || '')) ch.note = v || null; if (tt !== (x.title || '')) ch.title = tt; if (!Object.keys(ch).length) return toast('바뀐 내용이 없어요');
+    if (await BE.upd('assets', { id: x.id }, ch)) toast(ch.title && 'note' in ch ? '제목과 메모를 저장했어요' : ch.title ? '제목을 저장했어요' : '메모를 저장했어요'); return render(); }
   if (a === 'vplus') { S.vmenu = !S.vmenu; S.smenu = false; return render(); }
   if (a === 'onltog') { S.onOpen = !S.onOpen; return onlinePaint(); }
-  if (a === 'stkopen') { S.stkOpen = !S.stkOpen; return render(); }
-  if (a === 'emopen') { const b = $('#emBox'); if (b) b.hidden = !b.hidden; return; }
+  if (a === 'stkopen') { S.stkOpen = !S.stkOpen; const eb = $('#emBox'); if (eb) eb.hidden = true; return render(); }
+  if (a === 'pkclose') { pkClose(); return; }
+  if (a === 'emopen') { const b = $('#emBox'); if (b) b.hidden = !b.hidden; if (b && !b.hidden && S.stkOpen) { S.stkOpen = false; const sb = $('#stkBox'); if (sb) sb.remove(); } return; }
   if (a === 'mtopen') { S.mtOpen = !S.mtOpen; S.mtq = ''; render(); if (S.mtOpen) setTimeout(() => { const i = $('#mtq'); if (i) i.focus(); }, 0); return; }
   if (a === 'mtclose') { S.mtOpen = false; return render(); }
   if (a === 'mtclear') { S.msgTask = null; return render(); }
   if (a === 'chattog') { S.chatOpen = S.chatOpen === false; try { localStorage.setItem('chatOpen', S.chatOpen ? '1' : '0'); } catch (_) {} return render(); }
   if (a === 'roomnew') { S.modal = { k: 'room', id: null, name: '', mem: [] }; return render(); }
   if (a === 'roomedit') { const r = curRoom(); return roomEdit(r); }
+  if (a === 'roominv') { const r = curRoom(); if (!r || r.created_by !== S.me || r.is_all) return; S.modal = { k: 'room', id: r.id, name: r.name, mem: [], inv: 1 }; return render(); }
   if (a === 'rmall') { const m = S.modal; m.name = ($('#rmN') || {}).value || m.name; m.mem = people().filter(p => p.user_id !== S.me).map(p => p.user_id); return render(); }
-  if (a === 'rmsave') { const m = S.modal, nm = (($('#rmN') || {}).value || '').trim(); if (!nm) return toast('방 이름을 적어 주세요'); if (!m.mem.length) return toast('초대할 사람을 한 명 이상 골라 주세요');
-    if (m.id) { if (await BE.upd('chat_rooms', { id: m.id }, { name: nm, members: m.mem })) { S.modal = null; toast('저장했어요'); render(); } return; }
+  if (a === 'rmsave') { const m = S.modal, r0 = m.id ? (D.chat_rooms || []).find(x => x.id === m.id) : null;
+    if (m.inv && r0) { if (!m.mem.length) return toast('초대할 사람을 한 명 이상 골라 주세요'); const add = m.mem.filter(u => !roomPeople(r0).includes(u)); if (await BE.upd('chat_rooms', { id: r0.id }, { members: uniq([...(r0.members || []), ...add]) })) { notify('chat', null, add, `${M(S.me).name}님이 대화방 "${r0.name}"에 초대했어요`); S.modal = null; toast(`${add.length}명을 초대했어요`); render(); } return; }
+    const nm = (($('#rmN') || {}).value || '').trim(); if (!nm) return toast('방 이름을 적어 주세요');
+    if (r0 && r0.is_all) { if (await BE.upd('chat_rooms', { id: r0.id }, { name: nm })) { S.modal = null; toast('저장했어요'); render(); } return; }
+    if (!m.mem.length) return toast('초대할 사람을 한 명 이상 골라 주세요');
+    if (m.id) { const add = m.mem.filter(u => !(r0 && roomPeople(r0).includes(u))); if (await BE.upd('chat_rooms', { id: m.id }, { name: nm, members: m.mem })) { if (add.length) notify('chat', null, add, `${M(S.me).name}님이 대화방 "${nm}"에 초대했어요`); S.modal = null; toast('저장했어요'); render(); } return; }
     const r = await BE.ins('chat_rooms', { name: nm, members: m.mem, created_by: S.me, sort: rooms().length }); if (!r) return;
-    notify('chat', null, m.mem, `${M(S.me).name}님이 대화방 "${nm}"에 초대했어요`); S.modal = null; S.room = r.id; try { localStorage.setItem('room', r.id); } catch (_) {} S.view = 'msg'; toast('대화방을 만들었어요'); return render(); }
-  if (a === 'roomdel') { const r = curRoom(); if (!r || r.created_by !== S.me) return; S.modal = { k: 'confirm', title: `"${r.name}" 대화방을 지울까요?`, sub: '방과 그 안의 메시지가 모든 사람에게서 사라지고 되돌릴 수 없어요.', ok: '방 지우기', danger: 1, fn: async () => { if (await BE.del('chat_rooms', { id: r.id })) { D.team_msgs = (D.team_msgs || []).filter(x => x.room_id !== r.id); S.room = null; toast('대화방을 지웠어요'); render(); } } }; return render(); }
-  if (a === 'roomleave') { const r = curRoom(); if (!r) return; S.modal = { k: 'confirm', title: `"${r.name}" 대화방에서 나갈까요?`, sub: '나가면 이 방이 보이지 않아요. 다시 들어오려면 방 관리자가 초대해야 해요.', ok: '나가기', danger: 1, fn: async () => { await BE.rpc('leave_room', { r: r.id }); D.chat_rooms = D.chat_rooms.filter(x => x.id !== r.id); S.room = null; toast('대화방에서 나왔어요'); render(); } }; return render(); }
+    notify('chat', null, m.mem, `${M(S.me).name}님이 대화방 "${nm}"에 초대했어요`); S.modal = null; toast('대화방을 만들었어요'); render(); return chatOpen(r.id); }
+  if (a === 'roomdel') { const r = curRoom(); if (!r || r.created_by !== S.me) return; S.modal = { k: 'confirm', title: `"${r.name}" 대화방을 지울까요?`, sub: '방과 그 안의 메시지가 모든 사람에게서 사라지고 되돌릴 수 없어요.', ok: '방 지우기', danger: 1, fn: async () => { if (await BE.del('chat_rooms', { id: r.id })) { D.team_msgs = (D.team_msgs || []).filter(x => x.room_id !== r.id); S.room = null; toast('대화방을 지웠어요'); if (S.pop) { try { window.close(); } catch (_) {} } go('chats'); } } }; return render(); }
+  if (a === 'roomleave') { const r = curRoom(); if (!r) return; S.modal = { k: 'confirm', title: `"${r.name}" 대화방에서 나갈까요?`, sub: '나가면 이 방이 보이지 않아요. 다시 들어오려면 방 관리자가 초대해야 해요.', ok: '나가기', danger: 1, fn: async () => { await BE.rpc('leave_room', { r: r.id }); D.chat_rooms = D.chat_rooms.filter(x => x.id !== r.id); S.room = null; toast('대화방에서 나왔어요'); if (S.pop) { try { window.close(); } catch (_) {} } go('chats'); } }; return render(); }
   if (a === 'msgmore') { S.msgMore = (S.msgMore || 150) + 150; return render(); }
   if (a === 'breset') { prefSet('bcols', null); return render(); }
   if (a === 'lreset') { prefSet('lcols2', null); return render(); }
@@ -3350,9 +3403,10 @@ function makeDemo() {
       { id: 'n2', kind: 'notice', title: '시안 공유는 업무 상세의 "시안 버전"으로', body: '메신저로 따로 보내지 말고 업무 상세에서 시안 링크를 버전으로 올려 주세요. 컨펌자에게 자동으로 알림이 가요.', must: false, author: 'u_lux', created_at: iso(70) },
       { id: 'm1', kind: 'minutes', title: '주간 디자인 회의', meet_date: d(-3), attendees: 'LUX, 김민지, 박서연, 이도윤, 최하은, 정유진, 한지우', body: '1월 프로모션 일정과 고교부 요청 우선순위를 정리했어요.', decisions: '1월 배너 톤 통일안 정리\n고교부 팝업 템플릿 만들기', author: 'u_p3', created_at: iso(75) }],
     chat_rooms: [
-      { id: 'cr1', name: '팀 전체', members: ['u_p1', 'u_p2', 'u_p3', 'u_p4', 'u_p5', 'u_p6'], sort: 0, created_by: 'u_lux', created_at: iso(400) },
+      { id: 'cr1', name: '팀 전체', members: ['u_p1', 'u_p2', 'u_p3', 'u_p4', 'u_p5', 'u_p6'], sort: 0, created_by: 'u_lux', created_at: iso(400), is_all: true },
       { id: 'cr2', name: '연말 이벤트 작업방', members: ['u_p2', 'u_p3'], sort: 1, created_by: 'u_lux', created_at: iso(40) },
       { id: 'cr3', name: '파트장끼리', members: ['u_p1', 'u_lux'], sort: 2, created_by: 'u_p3', created_at: iso(30) }],
+    room_reads: [],
     team_msgs: [
       { id: 'tm1', room_id: 'cr1', author: 'u_lux', body: '이번 주 금요일까지 연말 이벤트 배너 시안 공유 부탁해요.', created_at: iso(26) },
       { id: 'tm2', room_id: 'cr1', author: 'u_p2', body: '네, 목요일 오후에 1차 올릴게요!', created_at: iso(25.9) },
@@ -3496,7 +3550,7 @@ const TOUR = [
   [0, '[data-go="work"]', { m: '팀 업무를 리스트·보드·타임라인·캘린더로 봐요. 단계를 바꾸면 담당자와 컨펌자에게 알림이 가요.', l: '우리 파트 업무를 보고 담당자를 배정하고 컨펌해요.', g: '모든 파트 업무를 보고 담당자를 배정하고 컨펌해요.' }],
   [0, '[data-go="leave"]', { m: '휴가를 신청하고 팀원 휴가 일정을 봐요.', g: '휴가 신청을 승인하고 팀 휴가 일정을 봐요.' }],
   [0, '[data-go="notice"]', { m: '팀 공지와 회의록을 봐요.', l: '공지와 우리 파트 회의록을 쓰고 고쳐요.' }],
-  [0, '[data-go="msg"],[data-go="chat"],[data-a="chattog"]', { m: '팀원과 대화해요. 팀 전체 방과 파트 방이 있어요.' }],
+  [0, '[data-go="chats"],[data-go="msg"],[data-go="chat"],[data-a="chattog"]', { m: '팀원과 대화해요. 팀 전체 방과 파트 방이 있어요.' }],
   [0, '[data-go="inbox"]', { m: '나에게 온 배정·컨펌·댓글 알림이 여기 모여요.' }],
   [0, '[data-go="dash"]', { m: null, l: '파트 업무 진행 상황과 마감이 가까운 업무를 봐요.', g: '모든 파트 업무 진행 상황을 봐요.' }],
   [0, '[data-go="review"]', { m: null, l: '첫 시안을 보고 점수를 남겨요.', o: '평가자 점수를 모아 보고 확정해요.' }],
@@ -3528,7 +3582,7 @@ const TOUR_DK = [['data-a="new"', 43], ['data-go="my"', 20], ['data-go="work"', 
 function tourDuck(st, news) {
   const hit = TOUR_DK.find(([k]) => String(st.sel || '').includes(k)), n = news || !hit ? 4 : hit[1];
   if (n === 'sofa') return '<span class="tourdk lv" aria-hidden="true"></span>';
-  const r = Math.floor(n / 12), c = n % 12; return `<span class="tourdk" aria-hidden="true" style="background-position:${c / 11 * 100}% ${r / 6 * 100}%"></span>`;
+  const r = Math.floor(n / 12), c = n % 12; return `<span class="tourdk" aria-hidden="true" style="background-position:${c / 11 * 100}% ${r / 13 * 100}%"></span>`;
 }
 function tourDraw() {
   const T = S.tour; let o = document.getElementById('tourov'); if (!T) { if (o) o.remove(); return; }
@@ -3578,5 +3632,16 @@ async function boot() {
   if (linkErr && !data.session) { history.replaceState(null, '', location.pathname); loginScreen(); return authMsg(/expired|invalid/i.test(linkErr) ? '메일의 링크가 만료됐거나 이미 쓰였어요. 팀장에게 초대 메일을 다시 보내 달라고 하거나, 이메일을 적고 "비밀번호를 잊었어요"를 눌러 새 링크를 받아 주세요.' : '메일의 링크로 들어오지 못했어요. 팀장에게 다시 보내 달라고 해 주세요.'); }
   start();
 }
+/* 12/27 LUX "다른곳을 클릭하거나 하면 닫히게 해줘, 닫기 버튼도 넣어주고": 오리 이모티콘·표정 이모티콘 창 바깥 클릭·Esc·닫기 버튼으로 닫기 */
+function pkClose() { const eb = $('#emBox'); if (eb) eb.hidden = true; if (S.stkOpen) { S.stkOpen = false; const sb = $('#stkBox'); if (sb) sb.remove(); const bt = $('[data-a="stkopen"]'); if (bt) bt.setAttribute('aria-expanded', 'false'); } }
+document.addEventListener('click', e => { const t = e.target; if (!t || !t.closest || !t.isConnected) return;
+  if (S.stkOpen && !t.closest('#stkBox') && !t.closest('[data-a="stkopen"]')) { S.stkOpen = false; const sb = $('#stkBox'); if (sb) sb.remove(); const bt = $('[data-a="stkopen"]'); if (bt) bt.setAttribute('aria-expanded', 'false'); }
+  const eb = $('#emBox'); if (eb && !eb.hidden && !t.closest('#emBox') && !t.closest('[data-a="emopen"]')) eb.hidden = true; }, true);
+/* 12/27 따로 뜬 채팅창(?chat=방id): 열려 있다고 4초마다 남겨서 본창은 그 방 알림을 띄우지 않아요 */
+S.pop = (() => { try { return new URLSearchParams(location.search).get('chat') || null; } catch (_) { return null; } })();
+if (S.pop) { const hb = () => { try { localStorage.setItem('chatPop:' + S.pop, String(Date.now())); } catch (_) {} }; hb(); setInterval(hb, 4000); addEventListener('beforeunload', () => { try { localStorage.removeItem('chatPop:' + S.pop); } catch (_) {} }); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.view === 'msg') markRead(curRoom()); });
+document.addEventListener('input', e => { if (e.target && e.target.id === 'crq') { S.crq = e.target.value; const g = document.getElementById('crgrid'); if (g) g.innerHTML = crGrid(); } });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const eb = $('#emBox'); if (S.stkOpen || (eb && !eb.hidden)) { e.stopPropagation(); pkClose(); } }, true);
 boot();
 }

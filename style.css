@@ -1374,7 +1374,7 @@ img.tigif{object-fit:cover;border-radius:25%}
 #tiCh{width:110px}
 @media(max-width:640px){.tievrow{flex-direction:column;gap:4px}.tievl{flex:none;padding:0}.tipre .tib{width:70px}.tipre .tib img{width:46px;height:46px}}
 /* 12/25 팀 채팅 오리 이모티콘 */
-.stk{display:inline-block;background-image:url('duck-stickers.webp?v=1');background-repeat:no-repeat;vertical-align:middle}
+.stk{display:inline-block;background-image:url('duck-stickers.webp?v=73');background-repeat:no-repeat;vertical-align:middle}
 .stkbtn{padding:4px 6px;line-height:0}
 .picker.pop.stkbox{width:min(460px,calc(100vw - 40px));padding:10px;right:0;left:auto}
 @media(max-width:640px){.picker.pop.stkbox{left:10px;right:10px;width:auto}}
@@ -1488,7 +1488,7 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
 /* v67 12/26 처음 안내 말풍선 왼쪽 위 상황 맞는 오리 전신 (75px 정도, 위쪽 고정) */
 .tourbub.dk{display:flex;align-items:flex-start;gap:12px;width:360px}
 .tourc{flex:1;min-width:0}
-.tourdk{flex:none;width:80px;height:80px;margin:-2px 0 0 -4px;background:url("duck-stickers.webp?v=65") no-repeat;background-size:1200% 700%}
+.tourdk{flex:none;width:80px;height:80px;margin:-2px 0 0 -4px;background:url("duck-stickers.webp?v=73") no-repeat;background-size:1200% 1400%}
 .tourdk.lv{width:110px;height:77px;background-image:url("leave-ducks.webp?v=65");background-size:800% 200%;background-position:14.2857% 100%}
 @media(max-width:640px){.tourbub.dk{flex-direction:column;gap:6px;width:min(300px,calc(100vw - 20px))}.tourdk{width:60px;height:60px}.tourdk.lv{width:84px;height:59px}}
 .tsall{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0;padding:0;border:0}.tsallh{display:flex;flex-direction:column;gap:3px}
@@ -1632,3 +1632,38 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
 .bdti{display:flex;gap:8px;align-items:flex-start;margin:8px 0 2px;font-size:13px;cursor:pointer}
 .bdti input{margin-top:3px}
 .bdti small{display:block;margin-top:2px}
+/* v73 12/27 LUX "이월 추가한 휴가는 안나오네": 이월 켜면 팀원 휴가 표에 "이월 남음" 칸 */
+.tlv.cr .tsum{grid-template-columns:minmax(120px,1.2fr) repeat(6,minmax(64px,.6fr)) minmax(150px,1.4fr);min-width:840px}
+.aed-t{font-size:15px;font-weight:600}
+/* v73 12/27 LUX "닫기 버튼도 넣어주고": 이모티콘 창 오른쪽 위 닫기 */
+.stkbox,.embox{padding-top:10px}
+.pkx{position:absolute;top:6px;right:6px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:var(--t3);cursor:pointer;z-index:2}
+.pkx:hover{background:var(--p0);color:var(--t1)}
+.pkx svg{width:16px;height:16px}
+.stktabs{margin-right:32px}
+.stkgrid{margin-top:8px}
+.embox .emtabs{margin-right:32px}
+/* v73 12/27 LUX "세로 카드형식", "아이콘은 두줄까지", "숫자는 우측 모서리상단에": 팀 채팅 방 목록 */
+.chats .crs{min-width:220px}
+.crgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:20px;padding:16px 4px 6px}
+.crcard{position:relative;display:flex;flex-direction:column;align-items:center;gap:12px;height:200px;padding:26px 14px 18px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit;text-align:center;transition:transform .12s,box-shadow .12s,border-color .12s}
+.crcard:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(30,20,80,.10);border-color:var(--p)}
+.crcard:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+.crn{font-size:16px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crav{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-content:flex-start;width:174px;max-width:100%;height:66px;overflow:hidden}
+.crav .av{flex:none;width:30px;height:30px;font-size:12px;margin:0;border:0}
+.crmore{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--p0);color:var(--p);font-weight:700;letter-spacing:1px;font-size:12px}
+.crc{margin-top:auto;font-size:13px;color:var(--t2)}
+.crbad{position:absolute;top:-11px;right:-11px;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:#E5484D;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;border:2px solid var(--card);box-sizing:border-box}
+.crnew{justify-content:center;background:var(--sunk);border-style:dashed;color:var(--p)}
+.crplus{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--p0)}
+.crplus .i{width:26px;height:26px}
+.mhead .mback{margin-right:4px}
+/* 따로 뜬 채팅창 */
+.app.popwin{display:block;min-height:100vh}
+.popmain{padding:0;min-height:100vh}
+.popmain .view{padding:0;max-width:none}
+.popmain .mchat{border-radius:0;border:0;min-height:100vh;height:100vh;margin:0;display:flex;flex-direction:column}
+.popmain .mchat .mlist{flex:1;min-height:0}
+.popmain .mhead{flex-wrap:wrap;gap:6px}
+@media(max-width:720px){.crgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.crcard{height:190px}}
