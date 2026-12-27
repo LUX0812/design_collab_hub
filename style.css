@@ -1694,3 +1694,20 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
 .crmain > span{font-size:14px;color:var(--t2)}
 .crmain .mact{margin-top:14px;gap:10px;justify-content:center}
 @media(max-width:720px){.chatpane{grid-template-columns:1fr;min-height:0}.crmain{display:none}.crside{border-right:0}}
+/* v75 12/27 LUX "단독창 하단은 텍스트 입력창 안에 메세지입력만 넣고 우측 아이콘들은 입력버튼 위로", "텍스트 입력칸 확보" */
+.mcomp{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:". . tools" "mt ta send";column-gap:8px;row-gap:8px;align-items:end}
+.mcomp .mtools{grid-area:tools;display:flex;gap:6px;justify-self:end}
+.mcomp .mtp{grid-area:mt}
+.mcomp .mtin{grid-area:ta;min-width:0}
+.mcomp .msend{grid-area:send;height:44px;min-width:76px}
+.mcomp .stkbtn,.mcomp .embtn{height:40px;width:40px;padding:0;display:grid;place-items:center}
+.mstkw .stk{display:block}
+@media(max-width:760px){.mcomp .msend{height:40px}}
+/* v75 12/27 LUX "채팅방 클릭하면 오른쪽에 클릭한 채팅방이 열리고": 오른쪽 칸 채팅 */
+.crmain.has{display:block;padding:0;background:var(--card);min-width:0}
+.crmain.has .mchat{border:0;border-radius:0;box-shadow:none;margin:0;height:calc(100vh - 190px);min-height:460px;padding:14px 18px 14px}
+.crduck{width:auto;height:130px;max-width:60%;margin-bottom:8px}
+.mhead .mpop .i{width:15px;height:15px}
+/* v75 오른쪽 칸 대화방 닫기 X */
+.mhead .mclx{margin-left:2px;width:32px;height:32px;display:grid;place-items:center;border-radius:8px}
+.mhead .mclx .i{width:18px;height:18px}
