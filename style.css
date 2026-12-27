@@ -1667,3 +1667,30 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
 .popmain .mchat .mlist{flex:1;min-height:0}
 .popmain .mhead{flex-wrap:wrap;gap:6px}
 @media(max-width:720px){.crgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.crcard{height:190px}}
+/* v74 12/27 LUX "발자국 빼고 넣어줘", "따로뜬창은 놔두고": 팀 채팅 목록 화면 = 왼쪽 방 목록 칸 + 오른쪽 오리 안내 */
+.chatpane{display:grid;grid-template-columns:380px 1fr;padding:0;overflow:hidden;min-height:calc(100vh - 190px)}
+.crside{border-right:1px solid var(--line);padding:18px 12px 14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.crhd{display:flex;align-items:center;gap:8px;padding:0 6px}
+.crhd h2{margin:0;font-size:18px}
+.crcnt{min-width:28px;height:22px;padding:0 8px;border-radius:11px;background:var(--p0);color:var(--p);font-size:12px;font-weight:700;display:grid;place-items:center}
+.crside .crs{margin:0 6px;min-width:0}
+.crlist{display:flex;flex-direction:column;gap:4px;overflow-y:auto}
+.crrow{display:flex;align-items:center;gap:12px;width:100%;padding:12px 12px;border:0;border-radius:12px;background:transparent;cursor:pointer;font:inherit;text-align:left;color:var(--ink)}
+.crrow:hover{background:var(--sunk)}
+.crrow[aria-current="true"]{background:var(--p0)}
+.crrow:focus-visible{outline:2px solid var(--p);outline-offset:-2px}
+.crdk{flex:none;display:grid;place-items:center;border-radius:50%;background:var(--p0);overflow:hidden}
+.crb{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.crrow .crn{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.crf{display:flex;align-items:center;gap:4px;flex-wrap:nowrap}
+.crf .av{flex:none;width:22px;height:22px;font-size:10px;margin:0;border:1.5px solid var(--card)}
+.crf .crmore{width:22px;height:22px;font-size:10px}
+.crf .crc{margin:0 0 0 4px;font-size:12px;color:var(--t2)}
+.crrow .crbad{position:static;flex:none;min-width:24px;height:24px;border:0}
+.crnone{padding:10px 12px}
+.crmain{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:40px 24px;background:var(--sunk)}
+.crduck{width:240px;max-width:60%;height:auto;margin-bottom:12px}
+.crmain b{font-size:20px;color:var(--ink)}
+.crmain > span{font-size:14px;color:var(--t2)}
+.crmain .mact{margin-top:14px;gap:10px;justify-content:center}
+@media(max-width:720px){.chatpane{grid-template-columns:1fr;min-height:0}.crmain{display:none}.crside{border-right:0}}

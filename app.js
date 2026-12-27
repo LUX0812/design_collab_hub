@@ -1618,16 +1618,25 @@ function chatOpen(id) { S.room = id; S.msgMore = 0; S.stkOpen = false; try { loc
     if (w) { try { w.focus(); } catch (_) {} return; } toast('팝업이 막혀 있어요. 주소창 오른쪽에서 이 사이트의 팝업을 허용하면 따로 뜬 창으로 열려요'); }
   go('msg'); setTimeout(msgScroll, 0); }
 const chatRooms = () => { const last = r => { const L = roomLast(r.id); return String(L ? L.created_at : r.created_at || ''); }; return rooms().slice().sort((a, b) => (b.is_all ? 1 : 0) - (a.is_all ? 1 : 0) || last(b).localeCompare(last(a))); };
+/* 12/27 LUX "발자국 빼고 넣어줘"(chat-purple-sian): 방 대표 오리는 방마다 자동(업무·리액션 오리 0~23, 직급 옷 없음) */
+const roomDk = r => { let h = 0; for (const ch of String(r.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 24; };
+const roomDuck = (r, sz) => `<span class="crdk" style="width:${sz}px;height:${sz}px">${stkEl(roomDk(r), sz)}</span>`;
+const crRow = r => { const ppl = roomPeople(r).filter(u => { const p = M(u); return p && p.name && p.active !== false; }), n = roomUnreadPpl(r), SL = 7, show = ppl.length > SL ? ppl.slice(0, SL - 1) : ppl;
+  return `<button type="button" class="crrow" data-chat="${r.id}" aria-current="${popOpen(r.id)}" aria-label="${esc(r.name)} 대화방 열기${n ? `, 안 읽은 사람 ${n}명` : ''}">${roomDuck(r, 48)}<span class="crb"><span class="crn">${esc(r.name)}</span><span class="crf">${show.map(u => av(u)).join('')}${ppl.length > SL ? '<span class="crmore" aria-hidden="true">···</span>' : ''}<span class="crc">${ppl.length}명</span></span></span>${n ? `<span class="crbad" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : ''}</button>`; };
 const crCard = r => { const ppl = roomPeople(r).filter(u => { const p = M(u); return p && p.name && p.active !== false; }), n = roomUnreadPpl(r), SL = 10, show = ppl.length > SL ? ppl.slice(0, SL - 1) : ppl;
   return `<button type="button" class="crcard" data-chat="${r.id}" aria-label="${esc(r.name)} 대화방 열기${n ? `, 안 읽은 사람 ${n}명` : ''}">${n ? `<span class="crbad" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : ''}<span class="crn">${esc(r.name)}</span><span class="crav">${show.map(u => av(u)).join('')}${ppl.length > SL ? '<span class="crmore" aria-hidden="true">···</span>' : ''}</span><span class="crc">${ppl.length}명</span></button>`; };
-const crGrid = () => { const q = (S.crq || '').trim(), l = chatRooms().filter(r => !q || String(r.name).includes(q)); return `${l.map(crCard).join('')}${q && !l.length ? '<p class="note">찾는 대화방이 없어요.</p>' : ''}<button type="button" class="crcard crnew" data-a="roomnew"><span class="crplus">${ic('plus')}</span><span>방 만들기</span></button>`; };
+const crGrid = () => { const q = (S.crq || '').trim(), l = chatRooms().filter(r => !q || String(r.name).includes(q)); return `${l.map(crRow).join('')}${q && !l.length ? '<p class="note crnone">찾는 대화방이 없어요.</p>' : ''}`; };
 const car = o => `<svg class="i car${o ? ' o' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
 function roomEdit(r) { if (!r || r.created_by !== S.me) return; S.modal = { k: 'room', id: r.id, name: r.name, mem: (r.members || []).filter(u => u !== S.me) }; render(); setTimeout(() => { const i = document.getElementById('rmN'); if (i) { i.focus(); i.select(); } }, 0); }
 /* 12/27 LUX "이대로 넣어줘": 왼쪽 메뉴는 '팀 채팅' 하나(내가 안 읽은 메시지 합계), 방 목록은 오른쪽 세로 카드 */
 function chatNav() { const n = chatUnread(); return `<button class="nav" data-go="chats" aria-current="${S.view === 'chats' || S.view === 'msg'}">${emo('chat')}팀 채팅${n ? `<span class="cnt">${n > 99 ? '99+' : n}</span>` : ''}</button>`; }
 VIEWS.chats = () => {
   if (!rooms().length) return `<div class="panel chats">${emptyDk('hifive', '아직 대화방이 없어요', '방을 만들고 함께 이야기할 팀원을 초대해 보세요', `<button class="btn pr" data-a="roomnew" style="margin-top:8px">${ic('plus')}방 만들기</button>`)}</div>`;
-  return `<div class="panel chats"><div class="ph"><h2>대화방</h2><span class="m">${rooms().length}개</span><span class="a"><label class="search crs">${ic('search')}<input id="crq" placeholder="방 이름 검색" value="${esc(S.crq || '')}" autocomplete="off" aria-label="방 이름 검색"></label></span></div><div class="crgrid" id="crgrid">${crGrid()}</div></div>`;
+  const all = rooms().find(r => r.is_all);
+  return `<div class="panel chats chatpane"><div class="crside"><div class="crhd"><h2>팀 채팅</h2><span class="crcnt">${rooms().length}</span><span style="flex:1"></span><button type="button" class="tbtn" data-a="crfind" title="방 이름 검색" aria-label="방 이름 검색">${ic('search')}</button><button type="button" class="tbtn" data-a="roomnew" title="방 만들기" aria-label="방 만들기">${ic('plus')}</button></div>
+    <label class="search crs">${ic('search')}<input id="crq" placeholder="방 이름 검색" value="${esc(S.crq || '')}" autocomplete="off" aria-label="방 이름 검색"></label>
+    <div class="crlist" id="crgrid">${crGrid()}</div></div>
+    <div class="crmain"><img class="crduck" src="chat-duck.webp?v=74" alt=""><b>대화방을 골라 주세요</b><span>왼쪽에서 방을 누르면 새 창으로 열려요</span><div class="mact"><button class="btn pr" data-a="roomnew">${ic('plus')}방 만들기</button>${all ? `<button class="btn so" data-chat="${all.id}">${esc(all.name)} 열기</button>` : ''}</div></div></div>`;
 };
 VIEWS.msg = () => {
   const r = curRoom();
@@ -3032,6 +3041,7 @@ async function act(a, el) {
   if (a === 'onltog') { S.onOpen = !S.onOpen; return onlinePaint(); }
   if (a === 'stkopen') { S.stkOpen = !S.stkOpen; const eb = $('#emBox'); if (eb) eb.hidden = true; return render(); }
   if (a === 'pkclose') { pkClose(); return; }
+  if (a === 'crfind') { const i = $('#crq'); if (i) i.focus(); return; }
   if (a === 'emopen') { const b = $('#emBox'); if (b) b.hidden = !b.hidden; if (b && !b.hidden && S.stkOpen) { S.stkOpen = false; const sb = $('#stkBox'); if (sb) sb.remove(); } return; }
   if (a === 'mtopen') { S.mtOpen = !S.mtOpen; S.mtq = ''; render(); if (S.mtOpen) setTimeout(() => { const i = $('#mtq'); if (i) i.focus(); }, 0); return; }
   if (a === 'mtclose') { S.mtOpen = false; return render(); }
