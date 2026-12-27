@@ -1752,3 +1752,7 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
 /* v76 12/28 LUX "합쳐서 넣어줘": 참여자 줄 끝 "+ 초대·관리" */
 .mppl .mpm{height:26px;min-height:26px;padding:0 10px;font-size:12px;gap:3px;display:inline-flex;align-items:center}
 .mppl .mpm .i{width:13px;height:13px}
+/* v77 12/28 LUX "너무한거 아냐?": 오른쪽 칸(.crmain)의 가운데 정렬이 열린 채팅에도 이어져 방 제목이 가운데로 갔던 것 → 열린 채팅은 왼쪽 정렬 */
+.crmain.has{text-align:left}
+.mht,.mht h2{text-align:left}
+.rnbtn{display:inline-block;text-align:left;vertical-align:top}
