@@ -1763,3 +1763,66 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
   .mcomp .mtp,.mcomp .mtin{align-self:center}
 }
 .mcomp .msend{display:inline-flex;align-items:center;justify-content:center;text-align:center;padding:0 16px;line-height:1;align-self:center}
+/* v79 12/28 LUX 리스트 칸 눌러 바로 정하기 (파트장 이상) */
+.qeb{all:unset;cursor:pointer;display:inline-flex;align-items:center;max-width:100%;border-radius:8px;padding:2px;margin:-2px;box-sizing:border-box}
+.qeb:hover,.qeb:focus-visible{box-shadow:0 0 0 2px var(--p5)}
+.qepop{position:fixed;z-index:70;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(30,20,70,.16);padding:14px;width:320px;max-height:min(460px,calc(100vh - 16px));overflow:auto;text-align:left}
+.qepop.qe-date{width:330px}
+.qeh{font-size:12px;color:var(--sub);margin-bottom:10px}
+.qewho{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.qeu{display:flex;align-items:center;gap:6px;height:34px;padding:0 8px 0 5px;border:1px solid var(--line);border-radius:17px;background:var(--card);font-size:13px;cursor:pointer;min-width:0}
+.qeu span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qeu:hover{border-color:var(--p5)}
+.qeu.on{background:var(--p0);border-color:var(--p5);color:var(--p6,#5b3fd6);font-weight:600}
+.qen{font-size:11.5px;color:var(--sub);margin:8px 0 0}
+.qesep{border-top:1px solid var(--line);margin:12px 0 10px}
+.qelink{display:flex;align-items:center;gap:4px;width:100%;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--p5);font-size:13px;cursor:pointer;margin-top:6px}
+.qelink .i{width:14px;height:14px}
+.qesup{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.qesup .f{height:34px}
+.qerow{display:flex;gap:6px;align-items:center}
+.qedg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.qed{height:30px;padding:0 12px;border:1px solid var(--line);border-radius:15px;background:var(--card);font-size:13px;cursor:pointer}
+.qed:hover{border-color:var(--p5)}
+.qed.on{background:var(--p0);border-color:var(--p5);color:var(--p5);font-weight:600}
+.qedt{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+.qedf{flex:1;min-width:0;font-size:12px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qedf.on{border-color:var(--p5);background:var(--p0);color:var(--p5)}
+.qecalh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.qecalh span{display:flex;align-items:center;gap:2px}
+.qecal{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px}
+.qew{font-size:11px;color:var(--sub);text-align:center;padding:4px 0}
+.qec{height:32px;border:0;background:none;font-size:13px;cursor:pointer;position:relative;color:var(--ink,inherit)}
+.qec.we{color:var(--sub)}
+.qec.td{font-weight:700;text-decoration:underline}
+.qec:hover{background:var(--p0);border-radius:8px}
+.qec.in{background:var(--p0);border-radius:0}
+.qec.end{background:var(--p5);color:#fff;border-radius:8px}
+.qec.end.s{border-radius:8px 0 0 8px}
+.qec.end.e{border-radius:0 8px 8px 0}
+.qefoot{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+/* v79 12/28 휴가 사용 목록: 두 달씩 한 줄 + 종류 색 카드 */
+.tlvp .tlb.tlb2{display:block;padding:4px 8px 12px 34px;min-width:0}
+.tlg{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line)}
+.tlgh{display:flex;flex-direction:column;gap:2px;padding-top:6px}
+.tlgh b{font-size:13px}
+.tlgh .note{font-size:11.5px}
+.tlgc{display:flex;flex-wrap:wrap;gap:6px}
+.tlc{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:8px;background:var(--b,var(--line2));color:var(--c,var(--sub));white-space:nowrap}
+.tlc .tlcd{color:var(--t1);font-size:13px}
+.tlc .tlck{font-size:12px;font-weight:600}
+.tlc .pill{font-size:11px}
+.tlc.lv-qam,.tlc.lv-qpm{--c:light-dark(#0E8296,#6FD3E0);--b:light-dark(#E4F7FA,#123238)}
+.tlc.lv-am,.tlc.lv-pm{--c:light-dark(#2F64C8,#8FB4F5);--b:light-dark(#E8F0FD,#17243C)}
+.tlc.lv-summer{--c:light-dark(#178A57,#6FD8A6);--b:light-dark(#E3F6EC,#123326)}
+.tlmore{padding:8px 0}
+.tlmore>summary{list-style:none;display:flex;align-items:center;gap:14px;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.tlmore>summary::-webkit-details-marker{display:none}
+.tlmore>summary b{color:var(--p5);font-size:13px;font-weight:600;white-space:nowrap}
+.tlmore>summary .note{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tlmore>summary .tlmo{color:var(--p5);font-size:12px;white-space:nowrap}
+.tlmore[open]>summary .tlmo{font-size:0}.tlmore[open]>summary .tlmo::after{content:'접기';font-size:12px}
+@media(max-width:640px){.tlvp .tlb.tlb2{padding:4px 2px 12px}.tlg{grid-template-columns:1fr;gap:6px}.tlgh{flex-direction:row;gap:8px;padding-top:0}}
+/* v79 12/28 LUX "우측 3개를 우측 한쪽에 모아줘": 정렬·묶어 보기·View+ 한 묶음으로 오른쪽 끝, 줄바꿈 때도 같이 */
+.fbr{display:inline-flex;align-items:center;gap:8px;margin-left:auto;flex:none}
+.fbr .vplus{margin-left:0}

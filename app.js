@@ -753,7 +753,7 @@ function render() {
     ${S.view === 'work' ? `<div class="tabs" role="tablist">${[['list','리스트'],['board','보드'],['timeline','타임라인'],['calendar','캘린더']].map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}<label class="search wsearch">${ic('search')}<input id="wq" placeholder="업무명·담당자·요청 부서 검색" value="${esc(S.q)}" aria-label="업무 검색"></label></div>` : ''}
     <section class="view">${testBanner()}${evBanner()}${imgBanner()}${banner()}${VIEWS[S.view]()}</section>
   </main>`;
-  renderDrawer(); renderModal();
+  renderDrawer(); renderModal(); qePaint();
   if (!S.tourChk && S.phase === 'app') { S.tourChk = 1; setTimeout(bdAskCheck, 900); presetLoad(); prefLoad(); } else if (S.tour) setTimeout(tourDraw, 0);
   if (S.view === 'team' && isOwner() && !S.authSt) authLoad();
   if (S.view === 'perf') { const h = document.querySelector('.evlock .ph h2'); if (h) h.textContent = navN('perf'); } // 활동 내역 잠금 화면 제목도 메뉴 이름을 따라가요
@@ -1075,7 +1075,7 @@ function filtered() {
     }
   });
 }
-const fbar = () => `<div class="fbar">${[['all','전체'],['mine','내 업무'],['late','지연'],['hot','긴급·높음'],['c3','컨펌 3일+'],['none','미배정']].map(([k, n]) => `<button class="fc" data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}${S.q ? `<span class="pill p">검색: ${esc(S.q)} <button class="x" data-a="clearq" aria-label="검색 지우기">${ic('x')}</button></span>` : ''}${sortMenu()}${S.tab === 'list' ? grpMenu() + viewPlus() : viewPlusB()}</div>`;
+const fbar = () => `<div class="fbar">${[['all','전체'],['mine','내 업무'],['late','지연'],['hot','긴급·높음'],['c3','컨펌 3일+'],['none','미배정']].map(([k, n]) => `<button class="fc" data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}${S.q ? `<span class="pill p">검색: ${esc(S.q)} <button class="x" data-a="clearq" aria-label="검색 지우기">${ic('x')}</button></span>` : ''}<span class="fbr">${sortMenu()}${S.tab === 'list' ? grpMenu() + viewPlus() : viewPlusB()}</span></div>`;
 const noHit = () => (S.q || S.filter !== 'all') && !filtered().length ? emptyDk('think', '찾는 업무가 없어요', '다른 말로 찾거나 거르기를 풀어 보세요', '<button type="button" class="btn s so" data-a="fclear">거르기 풀기</button>') : '';
 VIEWS.work = () => {
   if ((S.tab === 'list' || S.tab === 'board') && noHit()) return fbar() + noHit();
@@ -1171,7 +1171,8 @@ function viewPlus() {
     <div class="note" style="margin-top:6px">줄 앞</div><label class="vmi"><input type="checkbox" class="tg" data-lcol="__sel"${c.sel ? ' checked' : ''}> 선택 체크박스</label>${clipSw()}
     <div class="note">머리줄에서 열 이름을 끌어 순서를 바꿔요. 업무명·담당은 맨 앞에 고정돼요.</div><button class="btn s gh" data-a="lreset">처음 설정으로</button></div>` : ''}</span>`;
 }
-function lcell(k, t) {
+function lcell(k, t) { const h = lcell0(k, t); return qeOK(t) && QEK[k] ? `<button type="button" class="qeb" data-qe="${k}|${t.id}" title="눌러서 바로 정하기">${h}</button>` : h; }
+function lcell0(k, t) {
   if (k === 'who') { const l = t.assignees || []; return l.length === 1 ? `<span class="who1">${pchip(l[0])}</span>` : l.length ? avs(l) : '<span class="pill bad">미배정</span>'; }
   if (k === 'start') return t.start_date ? `<span class="note">${fmt(t.start_date)}</span>` : '<span class="note">-</span>';
   if (k === 'pri') return `${flag(t.pri)}${t.pri === 'normal' || t.pri === 'low' ? ' <span class="note">' + PN[t.pri] + '</span>' : ''}`;
@@ -1503,7 +1504,7 @@ ${b.carry && isManager() ? `<div class="balr"><span>이월 연차</span><b>${num
         <span class="tc">${wait ? `<span class="pill info">${num(wait)}일</span>` : '<span class="note">-</span>'}</span>
         <span class="tc"><b>${num(bb.all)}</b><span class="note">일</span></span>
         <span class="tl note">${last ? `${esc(lvRange(last))} ${esc(LTx(last.type).n)}` : '아직 없어요'}</span></summary>
-        <div class="tlb">${used.length ? used.map(l => { const rs = rr(l.id).reason || ''; /* v65 12/25 LUX "휴가내역을 한줄에 4개씩 정렬맞춰서", "사용내역은 승인 아이콘 없어도 됨" → 4칸 격자, 승인은 칩 없이(대기·반려 등만 표시), 사유는 마우스 올리면 */ return `<div class="tlr"${rs ? ` title="${esc(rs)}"` : ''}><span class="dt2">${l.to_date !== l.from_date ? `${fmt(l.from_date)} ~ ${fmt(l.to_date)}` : fmtW(l.from_date)}</span><span class="tlrt">${lvTag(l.type, 1)}</span><span class="note tlrd">${num(leaveDays(l))}일</span><span class="tlrp">${l.status === 'ok' ? '' : lvPill(l.status)}</span></div>`; }).join('') : `<p class="note">${Y}년에 쓴 휴가가 없어요.</p>`}</div></details>`; };
+        <div class="tlb tlb2">${used.length ? lvHist(used, rr) : `<p class="note">${Y}년에 쓴 휴가가 없어요.</p>`}</div></details>`; };
     /* v65 12/25 LUX "팀원 사용 휴가내역 도 펼침 접기 해줘 기본은 접기", "전체 |파트1 |파트2|파트3 내가 속한 파트가 먼저보임", "테두리 라인없이 한줄씩", "이대로 넣어 줘" */
     const mp = multiPart(), tp = mp ? (S.tlvPart === 'all' || spaces().some(x => x.id === S.tlvPart) ? S.tlvPart : myPart()) : 'all';
     const ppl2 = tp === 'all' ? ppl : ppl.filter(m => partOf(m.user_id) === tp);
@@ -1519,7 +1520,7 @@ ${b.carry && isManager() ? `<div class="balr"><span>이월 연차</span><b>${num
     myot: () => fold('myot', `내 야근·특근 · ${Y}년`, myOtBody, myOt.filter(o => o.status === 'wait').length ? `<span class="pill info">대기 ${myOt.filter(o => o.status === 'wait').length}</span>` : '', true) };
   const order = lvOrder().filter(k => movable[k]); Object.keys(movable).forEach(k => { if (!order.includes(k)) order.push(k); });
   return `${strip}${teamUse}<div class="grid gside lvgrid"><div class="grid lvleft"><div class="panel lvcal">${calHead('lvM', ym)}${lvPartOn() ? partSel('lvPart', lvPartK('lvPart')) : ''}
-    ${monthCal(ym, leaveItems(null, lvPartOn() ? lvPartK('lvPart') : null), isLeader(), 'leave')}
+    ${monthCal(ym, leaveItems(null, lvPartOn() ? lvPartK('lvPart') : null), false /* v79 12/28 LUX "휴가 달력에 지각체크부분 빼줘": 근태 체크 + 버튼 뺌 (기록·DB는 그대로) */, 'leave')}
     ${lvPartOn() && lvPartK('lvPart') === 'all' ? `<p class="plg">${spaces().map(x => `<span><i style="background:${spCol(x.id)}"></i>파트: ${esc(spLab(x.id))}</span>`).join('')}<span class="note">이름 앞 동그라미 색이 파트예요.</span></p>` : ''}
     <p class="note">${isManager() ? '흐린 막대는 승인 대기예요.' : '내 신청 중 흐린 막대는 승인 대기예요.'}</p><p class="crmsg${carryCfg().on ? ' on' : ''}">${esc(carryMsg())}</p><p class="note">${isManager() ? ' 팀원에게는 다른 사람 휴가가 이름과 날짜로만 보여요. 사유는 본인과 관리자·팀장만 봐요.' : ''}</p></div>
     ${ngOn() ? `<div class="lvng">${ngCard}</div>` : ''}${lvGuide() /* v72 12/26 LUX "휴가구분을 위 달력 사이즈 크기만큼만": 왼쪽 칸 안, 달력과 같은 폭 */}</div>
@@ -2968,7 +2969,7 @@ document.addEventListener('click', async e => {
   if (d.roomed) return roomEdit((D.chat_rooms || []).find(x => x.id === d.roomed));
   if (d.room) { S.room = d.room; S.msgMore = 0; try { localStorage.setItem('room', d.room); } catch (_) {} go('msg'); setTimeout(msgScroll, 0); return; }
   if (d.chat) return chatOpen(d.chat);
-  if (d.attday && isLeader()) { S.modal = { k: 'att', day: d.attday, ex: {} }; return render(); }
+  if (d.attday && false && isLeader()) { S.modal = { k: 'att', day: d.attday, ex: {} }; return render(); }
   if (d.attk && isLeader()) { const m = S.modal; if (!m || m.k !== 'att') return; const [u, k] = d.attk.split('|'), day = m.day, mine = (D.att_checks || []).filter(c => c.day === day && c.user_id === u);
     const hit = mine.find(c => c.kind === k), ex = mine.length ? mine.every(c => c.excused) : !!(m.ex || {})[u];
     if (hit) { await BE.del('att_checks', { id: hit.id }); return render(); }
@@ -3477,7 +3478,7 @@ const TIPS = [
   ['.rail [data-go="my"],.side [data-go="my"]', { m: '내가 맡은 업무와 오늘 할 일을 한눈에 봐요.' }],
   ['[data-go="work"]', { m: '업무를 리스트·보드·타임라인·캘린더로 봐요. 내가 만들었거나 맡은 업무만 고칠 수 있어요.', l: '우리 파트 업무를 단계별로 보고, 담당자를 배정하고 컨펌해요.', g: '모든 파트 업무를 보고, 담당자를 배정하고 컨펌해요.' }],
   ['[data-go="cal"]', { m: '업무 마감일을 달력으로 봐요.' }],
-  ['[data-go="leave"]', { m: '휴가를 신청하고 팀원 휴가 일정을 봐요. 승인되면 알림이 와요.', l: '휴가를 신청하고 팀원 휴가 일정을 봐요.' /* v66 12/26 LUX "파트장 툴팁에서 휴가 부분에 팀원들 근태를 관리해요에 대한 부분은 빼줘" */, g: '휴가 신청을 승인하고 팀 휴가 일정을 봐요.', o: '휴가 신청을 승인하고, 위쪽 스위치로 자동 승인을 켜고 꺼요. 날짜 칸 + 로 근태를 기록하고, 누적은 활동 내역에서 봐요.' }],
+  ['[data-go="leave"]', { m: '휴가를 신청하고 팀원 휴가 일정을 봐요. 승인되면 알림이 와요.', l: '휴가를 신청하고 팀원 휴가 일정을 봐요.' /* v66 12/26 LUX "파트장 툴팁에서 휴가 부분에 팀원들 근태를 관리해요에 대한 부분은 빼줘" */, g: '휴가 신청을 승인하고 팀 휴가 일정을 봐요.', o: '휴가 신청을 승인하고, 위쪽 스위치로 자동 승인을 켜고 꺼요.' }],
   ['[data-go="notice"]', { m: '팀 공지와 우리 파트 회의록을 봐요.', l: '팀 공지를 쓰고, 우리 파트 회의록을 쓰고 고쳐요.', g: '팀 공지와 모든 파트 회의록을 쓰고 고쳐요.' }],
   ['[data-go="msg"],[data-go="chat"]', { m: '팀원과 대화해요. 팀 전체 방과 우리 파트 방이 있어요.' }],
   ['[data-go="dash"]', { l: '우리 파트 업무 진행 상황과 마감이 가까운 업무를 봐요.', g: '모든 파트 업무 진행 상황과 마감이 가까운 업무를 봐요.', o: '모든 파트 진행 상황, 이번 주 리포트, 관리자 메모를 봐요.' }],
@@ -3668,5 +3669,103 @@ if (S.pop) { const hb = () => { try { localStorage.setItem('chatPop:' + S.pop, S
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (S.view === 'msg' || (S.view === 'chats' && S.chatSel))) markRead(curRoom()); });
 document.addEventListener('input', e => { if (e.target && e.target.id === 'crq') { S.crq = e.target.value; const g = document.getElementById('crgrid'); if (g) g.innerHTML = crGrid(); } });
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const eb = $('#emBox'); if (S.stkOpen || (eb && !eb.hidden)) { e.stopPropagation(); pkClose(); } }, true);
+
+/* v79 12/28 LUX "미배정클릭하면 팀원/파트원 목록 툴팁으로 뜬후 바로 지정가능하게", "시작일 마감 요청부서도", "이름들어간 아이콘 두세줄나열", "검색없음",
+   "참조이미지처럼 시작-시안마감일을 한꺼번에 선택가능": 리스트 칸을 눌러 바로 정하기. 그 업무를 고칠 수 있는 파트장 이상만 눌려요(팀원 화면은 글자만). */
+const QEK = { who: 'who', start: 'date', due: 'date', dept: 'dept' };
+const qeOK = t => !!t && isLeader() && t.stage !== 'done' && canEdit(t);
+function qeHtml() {
+  const q = S.qe, t = q && T(q.id); if (!t) return '';
+  if (q.k === 'who') {
+    const tp = tSp(t), pool = partPeople(tp).filter(p => p.active !== false), cur = t.assignees || [];
+    let h = `<div class="qeh">${multiPart() ? esc(spLabel(tp)) : '담당 지정'}</div><div class="qewho">${pool.map(p => `<button type="button" class="qeu${cur.includes(p.user_id) ? ' on' : ''}" data-qeu="${esc(p.user_id)}" aria-pressed="${cur.includes(p.user_id)}">${av(p.user_id, 's')}<span>${esc(p.name)}</span></button>`).join('') || '<span class="note">이 파트에 팀원이 없어요</span>'}</div><p class="qen">여러 명 고를 수 있어요. 다시 누르면 빠져요.</p>`;
+    if (multiPart()) {
+      const rows = supRows(t), pend = rows.filter(x => x.status === 'pending'), oth = spaces().filter(x => x.id !== tp && !pend.some(r => r.to_part === x.id));
+      let sp = pend.map(x => `<p class="qen">${esc(spLabel(x.to_part))}에 지원을 요청했어요 · 답을 기다리는 중</p>`).join('');
+      if (oth.length) sp += q.sup ? `<div class="qesup"><select class="f" id="qeSupP" aria-label="요청할 파트">${oth.map(x => `<option value="${esc(x.id)}">${esc(spLabel(x.id))}</option>`).join('')}</select><input class="f" id="qeSupM" maxlength="200" placeholder="메모 (예: 배너 3종 리사이즈 도와주세요)" aria-label="메모"><div class="qerow"><button type="button" class="btn s pr" data-qea="supsend">요청 보내기</button><button type="button" class="btn s gh" data-qea="supx">닫기</button></div></div>` : `<button type="button" class="qelink" data-qea="sup">${ic('plus')}다른 파트에 지원 요청</button>`;
+      if (isOwner()) { const ap = people().filter(p => p.active !== false && partOf(p.user_id) !== tp && !cur.includes(p.user_id)); if (ap.length) sp += q.supAs ? `<div class="qesup"><select class="f" id="qeSupA" aria-label="지원할 사람">${ap.map(p => `<option value="${esc(p.user_id)}">${esc(p.name)} · ${esc(spLabel(partOf(p.user_id)))}</option>`).join('')}</select><div class="qerow"><button type="button" class="btn s pr" data-qea="supas">지원 지정</button><button type="button" class="btn s gh" data-qea="supx">닫기</button></div></div>` : `<button type="button" class="qelink" data-qea="supasf">${ic('plus')}다른 파트 사람 지원 지정</button>`; }
+      if (sp) h += `<div class="qesep"></div>${sp}`;
+    }
+    return h;
+  }
+  if (q.k === 'dept') {
+    const tr = dTree(), ps = multiPart() ? partSites(tSp(t)) : null, own = ps ? tr.filter(x => ps.includes(x.n)) : tr, cur = t.dept || '';
+    const ch = (v, l) => `<button type="button" class="qed${cur === v ? ' on' : ''}" data-qedept="${esc(v)}">${esc(l)}</button>`;
+    return `<div class="qeh">${multiPart() ? esc(spLabel(tSp(t))) + ' 요청 부서' : '요청 부서'}</div>${own.map(x => `<div class="qedg">${ch(x.n, x.n)}${x.subs.map(b => ch(x.n + '/' + b, b)).join('')}</div>`).join('') || '<p class="qen">요청 부서가 아직 없어요</p>'}<div class="qedg">${ch('', '없음')}</div>`;
+  }
+  const a = q.a, b = q.b, m = q.mon, y = +m.slice(0, 4), mo = +m.slice(5, 7), first = new Date(y, mo - 1, 1).getDay(), nd = new Date(y, mo, 0).getDate(), td = today();
+  const lab = v => v ? `${+v.slice(5, 7)}월 ${+v.slice(8, 10)}일 (${'일월화수목금토'[new Date(v + 'T00:00').getDay()]})` : '';
+  let cells = ''; for (let i = 0; i < first; i++) cells += '<span></span>';
+  for (let dd = 1; dd <= nd; dd++) { const v = `${m}-${String(dd).padStart(2, '0')}`, w = (first + dd - 1) % 7, inr = a && b && v > a && v < b, en = v === a || v === b;
+    cells += `<button type="button" class="qec${w === 0 || w === 6 ? ' we' : ''}${inr ? ' in' : ''}${en ? ' end' : ''}${v === a && b ? ' s' : ''}${v === b && a ? ' e' : ''}${v === td ? ' td' : ''}" data-qedd="${v}">${dd}</button>`; }
+  return `<div class="qedt"><span class="qedf${!q.ph ? ' on' : ''}">${a ? '시작 ' + lab(a) : '시작일 고르기'}</span><span class="note">→</span><span class="qedf${q.ph ? ' on' : ''}">${b ? '시안 마감 ' + lab(b) : '시안 마감 고르기'}</span></div>
+    <div class="qecalh"><b>${y}년 ${mo}월</b><span><button type="button" class="btn s gh" data-qea="today">오늘</button><button type="button" class="x" data-qem="-1" aria-label="이전 달"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button type="button" class="x" data-qem="1" aria-label="다음 달"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></span></div>
+    <div class="qecal">${[...'일월화수목금토'].map(w => `<span class="qew">${w}</span>`).join('')}${cells}</div>
+    <div class="qerow qefoot"><button type="button" class="btn s gh" data-qea="nodue">마감 미정으로 두기</button><button type="button" class="btn s gh" data-qea="clear">모두 지우기</button></div>`;
+}
+function qePaint() {
+  let el = document.getElementById('qePop'); if (el) el.remove();
+  const q = S.qe; if (!q) return;
+  const anc = document.querySelector(`[data-qe="${q.anc}"]`), t = T(q.id);
+  if (!anc || !qeOK(t)) { S.qe = null; return; }
+  el = document.createElement('div'); el.id = 'qePop'; el.className = 'qepop qe-' + q.k; el.setAttribute('role', 'dialog'); el.innerHTML = qeHtml(); document.body.appendChild(el); qePos();
+}
+function qePos() {
+  const el = document.getElementById('qePop'), q = S.qe; if (!el || !q) return;
+  const anc = document.querySelector(`[data-qe="${q.anc}"]`); if (!anc) return;
+  const r = anc.getBoundingClientRect(), w = el.offsetWidth || 320, h = el.offsetHeight || 300, vw = window.innerWidth, vh = window.innerHeight;
+  let left = Math.min(Math.max(8, r.left), vw - w - 8), top = r.bottom + 6; if (top + h > vh - 8 && r.top - h - 6 > 8) top = r.top - h - 6;
+  el.style.left = left + 'px'; el.style.top = Math.max(8, top) + 'px';
+}
+window.addEventListener('scroll', qePos, true); window.addEventListener('resize', qePos);
+function qeOpen(key) {
+  const [k, id] = key.split('|'), t = T(id); if (!qeOK(t)) return;
+  if (S.qe && S.qe.anc === key) { S.qe = null; return qePaint(); }
+  const kind = QEK[k], o = { id, k: kind, anc: key };
+  if (kind === 'date') { o.a = t.start_date || null; o.b = t.due || null; o.ph = 0; o.mon = String((k === 'due' ? t.due : t.start_date) || t.start_date || t.due || today()).slice(0, 7); }
+  S.qe = o; qePaint();
+}
+async function qeSave(p, close) { const q = S.qe; if (!q) return; const ok = await patchTask(q.id, p); if (ok && close) S.qe = null; render(); }
+document.addEventListener('click', async e => {
+  const tg = e.target; if (!tg || !tg.closest) return;
+  const b = tg.closest('[data-qe]');
+  if (b) { e.preventDefault(); e.stopPropagation(); return qeOpen(b.dataset.qe); }
+  const pop = document.getElementById('qePop');
+  if (!pop || !S.qe) return;
+  if (!pop.contains(tg)) { if (tg.isConnected) { S.qe = null; qePaint(); } return; }
+  e.stopPropagation();
+  const q = S.qe, t = T(q.id); if (!t) return;
+  const x = tg.closest('[data-qeu],[data-qedd],[data-qem],[data-qea],[data-qedept]'); if (!x) return;
+  e.preventDefault(); const d = x.dataset;
+  if (d.qeu !== undefined) { const cur = t.assignees || [], u = d.qeu; return qeSave({ assignees: cur.includes(u) ? cur.filter(v => v !== u) : [...cur, u] }); }
+  if (d.qedept !== undefined) return qeSave({ dept: d.qedept || null }, true);
+  if (d.qem) { const [y, m] = q.mon.split('-').map(Number), n = new Date(y, m - 1 + (+d.qem), 1); q.mon = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`; return qePaint(); }
+  if (d.qedd) { const v = d.qedd;
+    if (!q.ph) { q.a = v; q.b = null; q.ph = 1; return qePaint(); }
+    if (v < q.a) { q.a = v; return qePaint(); }
+    q.b = v; return qeSave({ start_date: q.a, due: q.b }, true); }
+  const a = d.qea;
+  if (a === 'today') { q.mon = today().slice(0, 7); return qePaint(); }
+  if (a === 'nodue') return qeSave({ start_date: q.a || t.start_date || null, due: null }, true);
+  if (a === 'clear') return qeSave({ start_date: null, due: null }, true);
+  if (a === 'sup') { q.sup = 1; q.supAs = 0; return qePaint(); }
+  if (a === 'supasf') { q.supAs = 1; q.sup = 0; return qePaint(); }
+  if (a === 'supx') { q.sup = 0; q.supAs = 0; return qePaint(); }
+  if (a === 'supsend') { const pp = ($('#qeSupP') || {}).value; if (!pp) return; const ok = await BE.sup('support_request', { p_task: t.id, p_part: pp, p_memo: ($('#qeSupM') || {}).value || '' }); if (ok) { q.sup = 0; toast(`${spLabel(pp)}에 지원을 요청했어요`); render(); } return; }
+  if (a === 'supas') { const u = ($('#qeSupA') || {}).value; if (!u) return; const ok = await BE.sup('support_assign', { p_task: t.id, p_user: u }); if (ok) { q.supAs = 0; toast(`${M(u).name}님을 지원으로 넣었어요`); render(); } return; }
+}, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.qe) { S.qe = null; qePaint(); e.stopPropagation(); } }, true);
+
+/* v79 12/28 LUX "사용목록을 좀더 눈에 잘 들어오게", "사용한 카드를 연차별 컬러로", "카드칩앞에 진한 라인은 없애줘", "2개월 단위 표시", "A안 1일 .25일 이런거는빼줘":
+   두 달씩 한 줄(합계는 줄 머리에), 한 건 = 종류 색 카드(날짜+종류, 일수 없음), 최근 두 묶음만 펼치고 나머지는 "지난 달 더 보기" */
+function lvHist(used, rr) {
+  const G = new Map();
+  [...used].sort((a, b) => String(b.from_date).localeCompare(String(a.from_date))).forEach(l => { const m = +String(l.from_date).slice(5, 7), a = m % 2 ? m : m - 1, k = `${a}~${a + 1}월`; if (!G.has(k)) G.set(k, []); G.get(k).push(l); });
+  const sum = L => num(L.reduce((s, l) => s + (leaveDays(l) || 0), 0));
+  const card = l => { const rs = (rr(l.id) || {}).reason || ''; return `<span class="tlc lv-${esc(l.type)}"${rs ? ` title="${esc(rs)}"` : ''}><span class="tlcd">${l.to_date !== l.from_date ? `${fmt(l.from_date)} ~ ${fmt(l.to_date)}` : fmtW(l.from_date)}</span><span class="tlck">${esc(LTx(l.type).n)}</span>${l.status === 'ok' ? '' : lvPill(l.status)}</span>`; };
+  const line = ([k, L]) => `<div class="tlg"><div class="tlgh"><b>${k}</b><span class="note">${sum(L)}일</span></div><div class="tlgc">${L.map(card).join('')}</div></div>`;
+  const all = [...G.entries()], open = all.slice(0, 2), rest = all.slice(2);
+  return open.map(line).join('') + (rest.length ? `<details class="tlmore"><summary><b>지난 달 더 보기</b><span class="note">${rest.map(([k, L]) => `${k} ${sum(L)}일`).join(' · ')}</span><span class="tlmo">펼치기</span></summary>${rest.map(line).join('')}</details>` : '');
+}
 boot();
 }
