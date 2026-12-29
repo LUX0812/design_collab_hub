@@ -1826,3 +1826,6 @@ tr.cdb td{box-shadow:inset 0 -3px 0 #7C5CFA}
 /* v79 12/28 LUX "우측 3개를 우측 한쪽에 모아줘": 정렬·묶어 보기·View+ 한 묶음으로 오른쪽 끝, 줄바꿈 때도 같이 */
 .fbr{display:inline-flex;align-items:center;gap:8px;margin-left:auto;flex:none}
 .fbr .vplus{margin-left:0}
+/* v81 12/29 LUX "하위칩 텍스트를 11px 500으로 숫자(0/2)는 10px 500으로" */
+.lsx{font-size:11px;font-weight:500}
+.lsx .lsxn{font-size:10px;font-weight:500}
