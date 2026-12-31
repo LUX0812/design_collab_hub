@@ -63,7 +63,7 @@ const COLORS = ['#7C5CFA','#3E63DD','#0A6FA8','#12A594','#46A758','#9AB821','#F5
 /* ================= 상태 ================= */
 const CFG = window.BOARD_CONFIG || {};
 const DEMO = !CFG.supabaseUrl || !CFG.supabaseAnonKey || /[?&]demo(=|&|$)/.test(location.search);
-const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','member_allow','overtime','requests','assets','recurring','lead_notes','chat_rooms','team_msgs','room_reads','task_images','att_checks','member_carry','task_support'];
+const TABLES = ['members','settings','tasks','comments','activity','activity_seen','inbox_reads','notices','notice_reads','leaves','leave_reasons','member_allow','overtime','requests','assets','recurring','lead_notes','chat_rooms','team_msgs','room_reads','task_images','att_checks','member_carry','task_support','leave_hidden'];
 const D = Object.fromEntries(TABLES.map(t => [t, []]));
 const S = { phase:'boot', view:'my', tab:'board', me:null, role:'none', filter:'all', q:'', tz:'week', tlStart:null, calM:null, lvM:null, calV:'all', calK:null, calW:null,
   yr: null, // 처음 열면 올해 (12/22 LUX)
@@ -233,7 +233,7 @@ const avs = ids => `<span class="avs">${(ids || []).map(i => av(i)).join('')}</s
 /* v56 정리 (12/23 LUX "네가 추천하는 방식으로"): 접속 중·꺼짐 두 가지. 꺼짐이면 오늘 휴가 종류나 마지막 접속 시각을 보여요 */
 const onState = id => { if (!S.online && typeof BE !== 'undefined' && BE.kind !== 'sb') { S.online = {}; S.seen = {}; people().forEach((p, i) => { if (i % 4 !== 3) S.online[p.user_id] = 'on'; else S.seen[p.user_id] = new Date(Date.now() - (i + 1) * 3600e3).toISOString(); }); } if (id === S.me) return 'on'; return (S.online || {})[id] ? 'on' : 'off'; };
 const agoTxt = iso => { const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000); if (!(m >= 0)) return ''; if (m < 5) return '방금 전'; if (m < 60) return `${m}분 전`; const h = Math.floor(m / 60); if (h < 24) return `${h}시간 전`; const d = Math.floor(h / 24); return d === 1 ? '어제' : `${d}일 전`; };
-const offNote = id => { const td = today(), l = D.leaves.find(x => x.user_id === id && LIVE(x) && x.from_date <= td && x.to_date >= td); if (l) return `<span class="pill onlv">${esc((LTx(l.type) || {}).n || '휴가')}</span>`; const at = (S.seen || {})[id]; return at ? `<span class="note">${agoTxt(at)} 접속</span>` : ''; };
+const offNote = id => { const td = today(), l = D.leaves.find(x => x.user_id === id && LIVE(x) && x.from_date <= td && x.to_date >= td); if (l) return `<span class="pill onlv">${esc((LTx(l.type) || {}).n || '휴가')}</span>`; /* v82 12/31 LUX "파트장에게는 몇분전 몇시간전 접속 내용만 빼고": 마지막 접속 시각은 관리자·팀장만(서버도 관리자·팀장에게만 보냄) */ if (!isManager()) return ''; const at = (S.seen || {})[id]; return at ? `<span class="note">${agoTxt(at)} 접속</span>` : ''; };
 function onlineBtn() {
   /* v66 12/26 LUX "접속중 명단은 파트장 이상만 보이고, 파트별로 좌우 명단만 분리", "파트장은 파트원들만", "팀원들은 본인 접속상태만 (1/4) 이런 숫자는 안보임" */
   const st = id => onState(id), lab = { on: '접속 중', away: '자리 비움', off: '꺼짐' };
@@ -326,7 +326,7 @@ const wDays = (a, b) => { const o = []; for (let d = a; d <= b; d = addD(d, 1)) 
    켜졌을 때만 계산에 들어가고, 쓸 때는 이월부터 빠지며, 그해 3월 말이 지나면 남은 이월은 사라져요 */
 const carryCfg = () => { const F = setting().features || {}, mx = Number(F.carryMax); return { on: F.carryOn === true, max: Number.isFinite(mx) && mx >= 0 ? Math.min(10, mx) : 2 }; };
 const carryRaw = (u, yr) => Number(((D.member_carry || []).find(r => r.user_id === u && String(r.year) === String(yr)) || {}).days) || 0;
-const carryMsg = () => { const c = carryCfg(); return c.on ? `연차는 그해 안에 모두 사용하는 것이 기본 원칙이며, 피치 못할 경우 다음 해로 최대 ${num(c.max)}일까지만 이월할 수 있습니다. 이월한 연차는 3개월 이내에 먼저 사용해야 합니다.` : '연차는 그해 안에 모두 사용하는 것이 기본 원칙입니다.'; };
+const carryMsg = () => { const c = carryCfg(); return c.on ? /* v82 12/31 LUX "다음해로 최대 2일까지만 이월할 수 있습니다 문구는 빼고 정리해줘" */ '연차는 그해 안에 모두 사용하는 것이 기본 원칙입니다. 이월한 연차는 3개월 이내에 먼저 사용해야 합니다.' : '연차는 그해 안에 모두 사용하는 것이 기본 원칙입니다.'; };
 function balance(u, yr = today().slice(0, 4)) {
   const td = today(), lv = D.leaves.filter(l => l.user_id === u), R = lvRule();
   const sum = f => lv.filter(f).reduce((s, l) => s + leaveDays(l), 0);
@@ -375,6 +375,8 @@ function compCheck(u, from, to, exclude) {
   return out;
 }
 
+/* v82 12/30 LUX 팀원 초대 때 "검은색 띠로 아래 메세지가 떳었는데 사라져서 확인못함": 오류 띠는 닫기(X)를 누를 때까지 남아요. 성공 띠는 그대로 짧게 */
+function toastErr(msg) { clearTimeout(toastT); S.undo = null; $('#toast').innerHTML = `<div class="toast terr" role="alert"><span>${esc(msg)}</span><button type="button" class="tx" data-a="toastx" aria-label="닫기">닫기</button></div>`; }
 function toast(msg, undo) {
   clearTimeout(toastT);
   $('#toast').innerHTML = `<div class="toast" role="status"><span>${esc(msg)}</span>${undo ? '<button data-a="undo">되돌리기</button>' : ''}</div>`;
@@ -418,14 +420,14 @@ function sbBackend() {
   const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
   const timers = {};
   // 수파베이스는 한 번에 1000줄까지만 줘서, 1000줄씩 나눠 끝까지 받아요
-  const PK = t => ({ activity_seen: ['activity_id', 'user_id'], inbox_reads: ['user_id'], leave_reasons: ['leave_id'], member_allow: ['user_id'], member_carry: ['user_id', 'year'], members: ['user_id'], notice_reads: ['notice_id', 'user_id'] })[t] || ['id'];
+  const PK = t => ({ activity_seen: ['activity_id', 'user_id'], inbox_reads: ['user_id'], leave_reasons: ['leave_id'], member_allow: ['user_id'], member_carry: ['user_id', 'year'], leave_hidden: ['leave_id', 'user_id'], members: ['user_id'], notice_reads: ['notice_id', 'user_id'] })[t] || ['id'];
   const fetchAll = async t => { const out = []; for (let from = 0; from < 100000; from += 1000) { const r = await PK(t).reduce((q, k) => q.order(k), sb.from(t).select('*')).range(from, from + 999); if (r.error) return { error: r.error }; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; } return { data: out }; };
   const fetchT = async t => { const { data, error } = await fetchAll(t); if (error) return; if (t === 'member_allow') S.allowOk = true; if (t === 'task_images') S.imgOk = true;
     let rows = (data || []).map(r => t === 'tasks' && r.stage === 'fix' ? { ...r, stage: 'confirm' } : r);
     if (t === 'leaves') { // 팀원은 자기 휴가만 읽고, 다른 사람 휴가는 팀 달력용 이름·날짜만 받아요. 파트장 이상은 종류(연차·반차·반반차 등)도 받아요 (v44, 12/23 LUX)
       const tl = await sb.rpc('team_leaves'); if (!tl.error && tl.data) rows = rows.concat(tl.data.filter(x => !rows.some(r => r.id === x.id)).map(x => ({ id: x.id, user_id: x.user_id, type: x.kind && LT[x.kind] ? x.kind : x.fri ? 'fri' : 'hid', from_date: x.from_date, to_date: x.to_date, status: x.status || 'ok', hidden: true }))); }
     D[t] = rows; };
-  const bad = (r, what) => { if (r.error) { toast(what + ' 못했어요: ' + (r.error.message || '권한이 없어요')); return true; } return false; };
+  const bad = (r, what) => { if (r.error) { toastErr(what + ' 못했어요: ' + (r.error.message || '권한이 없어요')); return true; } return false; };
   const after = async t => { await fetchT(t); render(); };
   return { kind:'sb', sb,
     async loadAll() { await Promise.all(TABLES.map(fetchT)); },
@@ -456,7 +458,7 @@ function sbBackend() {
         pc.on('presence', { event: 'sync' }, () => { const st = pc.presenceState(), o = {}; Object.keys(st).forEach(k => { o[k] = 'on'; }); S.online = o; onlinePaint(); });
         pc.subscribe(st => { if (st === 'SUBSCRIBED') pc.track({ at: Date.now() }).catch(() => {}); });
         // 마지막 접속 시각: 보드가 열려 있는 동안 5분마다 내 시각만 남기고, 2분마다 팀 시각을 받아요 (시각만 저장)
-        const seen = async () => { const r = await sb.from('member_seen').select('user_id,seen_at'); if (!r.error && r.data) { S.seen = Object.fromEntries(r.data.map(x => [x.user_id, x.seen_at])); if (S.onOpen) onlinePaint(); } };
+        const seen = async () => { if (!isManager()) { S.seen = {}; return; } const r = await sb.from('member_seen').select('user_id,seen_at'); if (!r.error && r.data) { S.seen = Object.fromEntries(r.data.map(x => [x.user_id, x.seen_at])); if (S.onOpen) onlinePaint(); } };
         const touch = () => sb.rpc('touch_seen').then(() => {}, () => {});
         touch(); seen(); setInterval(touch, 300000); setInterval(seen, 120000);
         window.addEventListener('pagehide', touch);
@@ -602,8 +604,9 @@ function invCell(m) {
   const jd = a && (a.confirmed_at || a.last_sign_in_at), st = !a ? '' : jd ? (Date.now() - new Date(jd).getTime() < 3 * 864e5 ? `<span class="pill ok">가입 완료</span>` : '') : `<span class="pill warn">초대함${a.invited_at ? ' · ' + mDay(a.invited_at) : ''}</span><button type="button" class="btn s so" data-invre="${esc(m.user_id)}">다시 보내기</button>`;
   return `<span class="invr"><span class="note">${esc(m.email)}</span>${st}</span>`;
 }
-async function doInvite(b, btn) { if (!isOwner()) return; if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email || '')) return toast('이메일을 확인해 주세요'); if (!b.name) return toast('이름을 적어 주세요'); if (btn) { btn.disabled = true; btn.textContent = '보내는 중…'; }
-  const r = await BE.invite(b); if (!r || r.error) { toast(r && r.error ? r.error : '초대하지 못했어요'); await authLoad(true); return render(); }
+async function doInvite(b, btn) { if (!isOwner()) return; if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email || '')) return toast('이메일을 확인해 주세요'); if (!b.name) return toast('이름을 적어 주세요'); if (btn) { btn.disabled = true; btn.textContent = '초대 중…'; }
+  const r = await BE.invite(b); if (!r || r.error) { const msg = r && r.error ? r.error : '초대하지 못했어요'; invFailSet(b, msg); S.modal = null; await authLoad(true); render(); toastErr(`${b.name}님 초대가 끝나지 않았어요: ${msg}`); return; }
+  invFailDel(b.email);
   S.modal = null; toast(r.status === 'joined' ? `${b.name}님은 이미 가입했어요. 팀원으로 연결했어요` : r.status === 'resent' ? '초대 메일을 다시 보냈어요' : '초대 메일을 보냈어요'); await authLoad(true); render(); }
 /* 왼쪽 메뉴 이름 바꾸기 (12/22 LUX "LNB 메뉴명 직접 수정할수 있게 해줘"): 관리자가 바꾸고 팀 전체에 같게 보여요.
    팀 설정(features.navNames)에 저장해요. 비우면 기본 이름으로 돌아가요. */
@@ -751,7 +754,7 @@ function render() {
     <header class="top"><button type="button" class="mbtn" data-a="mnav" aria-label="메뉴 열기" aria-expanded="${!!S.mnav}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="tw"><div class="crumb">${esc(st.team_name)} / ${crumb()}</div><h1>${(() => { const ed = (S.view === 'work' || S.view === 'leave') && isManager() ? 'leaf' : isOwner() && NAVDEF[S.view] && !(S.view === 'team' && !isOwner()) ? S.view : ''; return ed ? `<button type="button" class="h1ed" data-h1ed="${ed}" title="눌러서 메뉴 이름 바꾸기">${title()}<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></button>` : title(); })()}${S.view === 'team' ? (() => { const n = D.members.length, off = D.members.filter(m => m.active === false).length; return `<span class="hcnt">총 ${n}명${off ? ` · 활동 ${n - off}명 · 쉬는 중 ${off}명` : ''}</span>`; })() : ''}</h1></div>
       <div class="r">${bellBtn()}${onlineBtn()}<button class="btn pr" data-a="new">${ic('plus')}새 업무</button></div></header>
     ${S.view === 'work' ? `<div class="tabs" role="tablist">${[['list','리스트'],['board','보드'],['timeline','타임라인'],['calendar','캘린더']].map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${n}</button>`).join('')}<label class="search wsearch">${ic('search')}<input id="wq" placeholder="업무명·담당자·요청 부서 검색" value="${esc(S.q)}" aria-label="업무 검색"></label></div>` : ''}
-    <section class="view">${testBanner()}${evBanner()}${imgBanner()}${banner()}${VIEWS[S.view]()}</section>
+    <section class="view">${invFailBanner()}${testBanner()}${evBanner()}${imgBanner()}${banner()}${VIEWS[S.view]()}</section>
   </main>`;
   renderDrawer(); renderModal(); qePaint();
   if (!S.tourChk && S.phase === 'app') { S.tourChk = 1; setTimeout(bdAskCheck, 900); presetLoad(); prefLoad(); } else if (S.tour) setTimeout(tourDraw, 0);
@@ -1391,7 +1394,7 @@ function lvGuide() {
   const ev = [['결혼', '본인', '5일', '근무일 기준 (주말·연휴 빼고)'], ['', '자녀', '2일', ''], ['회갑', '조부모 · 부모 · 배우자 부모', '각 1일', ''], ['조상', '배우자 · 부모 · 배우자 부모 · 승중상', '각 5일', ''], ['', '자녀', '4일', ''], ['', '조부모 · 형제자매 · 배우자 형제자매', '각 3일', ''], ['탈상', '부모 · 배우자 부모', '각 1일', '']];
   const body = `<div class="lgd">
     <h3>휴가 구분</h3><div class="lgk">${kinds.map(([g, a]) => `<div class="lgkr"><b>${g}</b><span>${chips(a)}</span></div>`).join('')}</div>
-    <div class="crmsg lg${carryCfg().on ? ' on' : ''}"><b>연차 사용</b>${esc(carryMsg())}</div>
+    ${'' /* v82 12/31 LUX "아예 넣지 말아줘": 연차·이월 안내 뺌 */}
     <h3>병가 사용 방법</h3>${li(['연차를 먼저 모두 쓴 뒤 병가를 쓸 수 있어요.', '병가는 총 10일(근무일 기준)을 넘지 않는 게 원칙이에요. 10일까지는 유급이에요.', '10일을 넘으면 넘은 날은 무급으로 처리해요.', '병가를 쓰면 의사 진단서를 꼭 내야 해요.'])}
     <h3>배우자 출산휴가</h3>${li(['2025년 2월 개정된 규정을 따라요.', '총 20일 안에서 나눠 쓸 수 있어요. 한 번에 최대 5일, 4번까지예요 (5일 × 4번 = 20일).'])}
     <h3>경조휴가</h3><p class="note">경조휴가는 연차 말고 따로 줘요.</p>
@@ -1405,7 +1408,10 @@ function lvGuide() {
 VIEWS.leave = () => {
   if ((ngCfg() || !ngOn()) && S.lvType === 'fri') S.lvType = 'annual';
   const Y = curYr(), past = Y !== thisYr(), ym = S.lvM || (past ? (Y < thisYr() ? Y + '-12' : Y + '-01') : ymOf(today())), td = today(), b = balance(S.me, Y);
-  const mine = D.leaves.filter(l => l.user_id === S.me && yrOf(l.from_date) === Y).sort((a, b) => b.from_date.localeCompare(a.from_date));
+  /* v82 12/31 LUX "취소한 내역 삭제할 수 있게해줘", "지우기는 넣어줘": 숨긴 취소 내역은 내 목록에서만 빠져요(leave_hidden) */
+  const lvHid = new Set((D.leave_hidden || []).filter(h => h.user_id === S.me).map(h => h.leave_id));
+  const mine = D.leaves.filter(l => l.user_id === S.me && yrOf(l.from_date) === Y && !(l.status === 'cancelled' && lvHid.has(l.id))).sort((a, b) => b.from_date.localeCompare(a.from_date));
+  const mineCan = mine.filter(l => l.status === 'cancelled');
   const myOt = D.overtime.filter(o => o.user_id === S.me && yrOf(o.work_date) === Y).sort((a, b) => b.work_date.localeCompare(a.work_date));
   const rr = id => D.leave_reasons.find(r => r.leave_id === id) || {};
   const range = LTx(S.lvType).r;
@@ -1425,7 +1431,7 @@ ${b.carry && isManager() ? `<div class="balr"><span>이월 연차</span><b>${num
       <div class="balr"><span>대체휴가</span><b>${num(b.cLeft)}일</b><span class="note">${b.cWait ? `대기 ${num(b.cWait)}일 · ` : ''}${b.soon.length ? `${fmt(b.soon[0].exp)}에 ${num(b.soon[0].left)}일 사라져요` : `발생 후 ${lvRule().months}개월 안에 써요`}${b.cExp > 1e-9 ? ` · 만료 ${num(b.cExp)}일` : ''}</span></div>
       <div class="balr"><span>여름휴가</span><b>${num(b.sLeft)}일</b><span class="note">${num(b.sAllow)}일 중 ${num(b.sUsed)}일 사용${M(S.me).hired && M(S.me).hired.slice(0, 4) === Y ? ' · 입사한 해 기준' : ''}</span></div></div>
     <div class="meter"><i style="width:${Math.max(0, Math.min(100, b.all / ((b.total + b.sAllow + b.cLeft) || 1) * 100))}%"></i></div>
-    <p class="note">총 휴가 ${num(b.all)}일 = 남은 연차 ${num(b.aLeft)}일${b.carry && isManager() ? ` + 남은 이월 ${num(b.carryLeft)}일` : ''} + 남은 여름휴가 ${num(b.sLeft)}일 + 남은 대체휴가 ${num(b.cLeft)}일 · 반차 0.5일 · 반반차 0.25일(2시간) · 놀금은 빠지지 않아요 · 휴가는 평일만 신청돼요</p>`;
+    <p class="note">총 휴가 ${num(b.all)}일 = 남은 연차 ${num(b.aLeft)}일${b.carry && isManager() ? ` + 남은 이월 ${num(b.carryLeft)}일` : ''} + 남은 여름휴가 ${num(b.sLeft)}일 + 남은 대체휴가 ${num(b.cLeft)}일 · 반차 0.5일 · 반반차 0.25일(2시간) · 놀금은 빠지지 않아요</p>`; /* v82 12/31 LUX "해당 문구 빼주고": '휴가는 평일만 신청돼요' 뺌, 평일만 신청은 그대로 */
   const reqBody = `<form id="lvForm"><div class="seg lvseg" role="group" aria-label="휴가 종류"> ${lvChips()}</div>
       <div class="fields"><div><label class="l" for="lvF">${range ? '시작' : '날짜'}</label><input class="f" type="date" id="lvF" required></div>${range ? `<div><label class="l" for="lvT">끝</label><input class="f" type="date" id="lvT"></div>` : ''}</div>
       ${S.lvType === 'comp' ? `<p class="note">쓸 수 있는 대체휴가 ${num(Math.max(0, b.cLeft - b.cWait))}일 · 연속 ${lvRule().run}일까지 · 정기휴가와 합쳐 월 ${lvRule().month}일까지</p>` : ''}${LTx(S.lvType).p === 'a' && lvRule().first && b.cLeft - b.cWait > 1e-9 ? `<p class="note lvsp" id="lvSp">남은 대체휴가 ${num(b.cLeft - b.cWait)}일에서 먼저 빠져요</p>` : ''}
@@ -1474,8 +1480,8 @@ ${b.carry && isManager() ? `<div class="balr"><span>이월 연차</span><b>${num
 </div>`; })() : '';
     return `${card}${own}${log}`; })(); // v54 (12/23 LUX): 사용기록은 맨 아래로
   const lvAct = l => l.type === 'fri' && LIVE(l) && l.from_date >= td ? `<button class="btn gh s" data-ngcan="${l.id}">놀금 취소</button>` : l.status === 'wait' ? `<button class="btn gh s" data-lvdel="${l.id}">신청 철회</button>` : l.status === 'ok' && l.to_date >= td ? `<button class="btn gh s" data-lvcan="${l.id}">${isRealManager() ? '휴가 취소' : '취소 요청'}</button>` : '';
-  const mineBody = mine.length ? mine.slice(0, 12).map(l => { const r = rr(l.id); return `<div class="lrq"><div class="lrh"><span class="dt2">${lvRange(l)}</span>${lvTag(l.type, 1)}<span class="sp"></span>${lvPill(l.status)}${lvAct(l)}</div>
-      ${l.status === 'no' && r.reject_reason ? `<div class="why bad-t">반려 사유: ${esc(r.reject_reason)}</div>` : ''}${(l.status === 'cancel_wait' || l.status === 'cancelled') && r.cancel_reason ? `<div class="why">취소 사유: ${esc(r.cancel_reason)}</div>` : ''}</div>`; }).join('') + '<p class="note">승인 전에는 바로 철회돼요. 승인된 휴가는 취소 사유를 적어 팀장 승인을 다시 받아요.</p>' : '<p class="note">신청한 휴가가 없어요.</p>';
+  const mineBody = mine.length ? mine.slice(0, 12).map(l => { const r = rr(l.id); return `<div class="lrq"><div class="lrh"><span class="dt2">${lvRange(l)}</span>${lvTag(l.type, 1)}<span class="sp"></span>${lvPill(l.status)}${lvAct(l)}${l.status === 'cancelled' ? `<button type="button" class="lvhide" data-lvhide="${l.id}" title="목록에서 지우기" aria-label="목록에서 지우기"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>` : ''}</div>
+      ${l.status === 'no' && r.reject_reason ? `<div class="why bad-t">반려 사유: ${esc(r.reject_reason)}</div>` : ''}${(l.status === 'cancel_wait' || l.status === 'cancelled') && r.cancel_reason ? `<div class="why">취소 사유: ${esc(r.cancel_reason)}</div>` : ''}</div>`; }).join('') + '<p class="note">승인 전에는 바로 철회돼요. 승인된 휴가는 취소 사유를 적어 팀장 승인을 다시 받아요.</p>' + (mineCan.length > 1 ? `<button type="button" class="lvhideall" data-lvhide="all">취소된 내역 모두 지우기 (${mineCan.length}건)</button>` : '') : '<p class="note">신청한 휴가가 없어요.</p>';
   const otRow = (o, who) => { const c = otCalc(o.work_date, o.start_hour, o.end_hour); return `<div class="lrq"><div class="lrh">${who ? pchip(o.user_id) : ''}<span class="dt2">${fmtW(o.work_date)} ${o.start_hour}시~${o.end_hour <= o.start_hour ? '다음 날 ' : ''}${o.end_hour}시</span><span class="sp"></span>${who ? '' : lvPill(o.status)}${!who && o.status === 'wait' ? `<button class="btn gh s" data-otdel="${o.id}">신청 철회</button>` : ''}</div>
       <div class="why">${esc(otLabel(c))} → 대체휴가 <b>${num(o.comp_days ?? c.days)}일</b>${o.status === 'ok' ? ` · ${fmt(addM(o.work_date, 6))}까지 써요` : ''}</div>${o.note ? `<div class="why">${esc(o.note)}</div>` : ''}${o.status === 'no' && o.reject_reason ? `<div class="why bad-t">반려 사유: ${esc(o.reject_reason)}</div>` : ''}</div>`; };
   const myOtBody = myOt.length ? myOt.slice(0, 10).map(o => otRow(o)).join('') : '<p class="note">신청한 야근·특근이 없어요.</p>';
@@ -1522,7 +1528,7 @@ ${b.carry && isManager() ? `<div class="balr"><span>이월 연차</span><b>${num
   return `${strip}${teamUse}<div class="grid gside lvgrid"><div class="grid lvleft"><div class="panel lvcal">${calHead('lvM', ym)}${lvPartOn() ? partSel('lvPart', lvPartK('lvPart')) : ''}
     ${monthCal(ym, leaveItems(null, lvPartOn() ? lvPartK('lvPart') : null), false /* v79 12/28 LUX "휴가 달력에 지각체크부분 빼줘": 근태 체크 + 버튼 뺌 (기록·DB는 그대로) */, 'leave')}
     ${lvPartOn() && lvPartK('lvPart') === 'all' ? `<p class="plg">${spaces().map(x => `<span><i style="background:${spCol(x.id)}"></i>파트: ${esc(spLab(x.id))}</span>`).join('')}<span class="note">이름 앞 동그라미 색이 파트예요.</span></p>` : ''}
-    <p class="note">${isManager() ? '흐린 막대는 승인 대기예요.' : '내 신청 중 흐린 막대는 승인 대기예요.'}</p><p class="crmsg${carryCfg().on ? ' on' : ''}">${esc(carryMsg())}</p><p class="note">${isManager() ? ' 팀원에게는 다른 사람 휴가가 이름과 날짜로만 보여요. 사유는 본인과 관리자·팀장만 봐요.' : ''}</p></div>
+    <p class="note">${isManager() ? '흐린 막대는 승인 대기예요.' : '내 신청 중 흐린 막대는 승인 대기예요.'}</p><p class="note">${isManager() ? ' 팀원에게는 다른 사람 휴가가 이름과 날짜로만 보여요. 사유는 본인과 관리자·팀장만 봐요.' : ''}</p></div>
     ${ngOn() ? `<div class="lvng">${ngCard}</div>` : ''}${lvGuide() /* v72 12/26 LUX "휴가구분을 위 달력 사이즈 크기만큼만": 왼쪽 칸 안, 달력과 같은 폭 */}</div>
   <div class="grid lvside">
     ${(() => { /* v65 12/25 LUX "넣어 줘": 오늘 휴가인 사람 + 오리. 사유는 안 보여요 */ const tl = D.leaves.filter(l => LIVE(l) && lvVis(l) && l.status !== 'wait' && l.from_date <= td && l.to_date >= td && (workdays(td, td) || !LTx(l.type).v)); const md = `${+td.slice(5, 7)}월 ${+td.slice(8, 10)}일`;
@@ -3012,6 +3018,7 @@ async function act(a, el) {
     const out = { intro: clean(g.intro).slice(0, 120), addr: clean(g.addr).slice(0, 120), iosNote: clean(g.iosNote).slice(0, 80), ios: g.ios.map(([t, d]) => [clean(t).slice(0, 30), clean(d).slice(0, 80)]), and: g.and.map(([t, d]) => [clean(t).slice(0, 30), clean(d).slice(0, 80)]) };
     const ok = await BE.upd('settings', { id: 1 }, { features: { ...(setting().features || {}), mobGuide: out } }); if (ok) { toast('안내 문구를 저장했어요'); S.modal.edit = false; S.modal.draft = null; } return render(); }
   if (a === 'new') return openNew(el.dataset.stage ? { stage: el.dataset.stage } : {});
+  if (a === 'toastx') { $('#toast').innerHTML = ''; return; }
   if (a === 'undo') { const u = S.undo; S.undo = null; $('#toast').innerHTML = ''; if (u) await u(); return; }
   if (a === 'role') { S.modal = { k: 'role' }; return render(); }
   if (a === 'readall') { const at = new Date().toISOString(); return BE.upsMany('activity_seen', inbox().filter(x => x.new).map(x => ({ activity_id: x.id, user_id: S.me, seen_at: at })), ['activity_id', 'user_id']); }
@@ -3413,7 +3420,7 @@ function makeDemo() {
     tasks, leaves,
     overtime,
     member_allow: [],
-    member_carry: [],
+    member_carry: [], leave_hidden: [],
     leave_reasons: [{ leave_id: 'l6', user_id: 'u_p2', reason: '가족 행사' }, { leave_id: 'l7', user_id: 'u_p1', reason: '개인 일정' }, { leave_id: 'l11', user_id: 'u_p2', reason: '병원', reject_reason: '그날 오후 고교부 시안 리뷰가 있어서 다른 날로 부탁해요' }, { leave_id: 'l13', user_id: 'u_p6', reason: '여행', cancel_reason: '여행 일정이 바뀌었어요' }],
     comments: [{ id: 'c1', task_id: 't1', author: 'u_lux', body: '@김민지 수학부에서 문구 오늘 중 준다고 해요. 오면 바로 반영 부탁해요.', mentions: ['u_p1'], created_at: iso(20) }, { id: 'c2', task_id: 't1', author: 'u_p1', body: '네, 받으면 바로 최종본 올릴게요.', mentions: [], created_at: iso(19) }],
     activity: [
@@ -3767,5 +3774,40 @@ function lvHist(used, rr) {
   const all = [...G.entries()], open = all.slice(0, 2), rest = all.slice(2);
   return open.map(line).join('') + (rest.length ? `<details class="tlmore"><summary><b>지난 달 더 보기</b><span class="note">${rest.map(([k, L]) => `${k} ${sum(L)}일`).join(' · ')}</span><span class="tlmo">펼치기</span></summary>${rest.map(line).join('')}</details>` : '');
 }
+
+/* v82 12/30 LUX "팀원초대했는데 팀에 연결되지 않는다고 하며", "난 잘모르니 네가 알아서 문제없게해줘":
+   초대가 실패하면(메일은 갔는데 팀 연결이 안 된 경우 포함) 이 컴퓨터에 기억해 두고, 관리자 팀 설정 위에 "연결 안 됨 · 다시 연결" 줄을 보여요 */
+const invFails = () => { try { const o = JSON.parse(localStorage.getItem('dbInvFail') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } };
+const invFailSave = o => { try { localStorage.setItem('dbInvFail', JSON.stringify(o)); } catch (_) {} };
+function invFailSet(b, msg) { const o = invFails(); o[String(b.email).toLowerCase()] = { email: String(b.email).toLowerCase(), name: b.name, role: b.role || 'member', color: b.color || null, msg: String(msg || '').slice(0, 200), at: new Date().toISOString() }; invFailSave(o); }
+function invFailDel(email) { const o = invFails(); delete o[String(email || '').toLowerCase()]; invFailSave(o); }
+function invFailBanner() {
+  if (!isOwner() || S.view !== 'team') return '';
+  const o = invFails(); Object.values(o).forEach(x => { const m = (D.members || []).find(v => (v.email || '').toLowerCase() === x.email && !v.pending); if (m) delete o[x.email]; }); invFailSave(o);
+  const L = Object.values(o); if (!L.length) return '';
+  return L.map(x => `<div class="banner w invfail"><span><b>${esc(x.name)}</b> · ${esc(x.email)} · 초대 메일은 갔지만 팀에 연결되지 않았을 수 있어요${x.msg ? ` <span class="note">(${esc(x.msg)})</span>` : ''}</span><span class="ivfa"><button type="button" class="btn s pr" data-invre2="${esc(x.email)}">다시 연결</button><button type="button" class="btn s gh" data-invx="${esc(x.email)}">닫기</button></span></div>`).join('');
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-invre2],[data-invx]'); if (!b || !isOwner()) return;
+  e.preventDefault(); e.stopPropagation();
+  if (b.dataset.invx) { invFailDel(b.dataset.invx); return render(); }
+  const x = invFails()[b.dataset.invre2]; if (!x) return render();
+  b.disabled = true; b.textContent = '연결 중…';
+  const id = await BE.rpc('link_member', { p_email: x.email, p_name: x.name, p_role: x.role, p_color: x.color || COLORS[0] });
+  if (id) { invFailDel(x.email); await authLoad(true); render(); toast(`${x.name}님을 팀에 연결했어요`); } else { render(); }
+}, true);
+
+/* v82 12/31 취소된 휴가 목록에서 지우기: 확인 창을 꼭 거쳐요. 휴가 기록은 그대로 */
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-lvhide]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const hid = new Set((D.leave_hidden || []).filter(h => h.user_id === S.me).map(h => h.leave_id));
+  const can = D.leaves.filter(l => l.user_id === S.me && l.status === 'cancelled' && !hid.has(l.id));
+  const ids = b.dataset.lvhide === 'all' ? can.map(l => l.id) : can.filter(l => l.id === b.dataset.lvhide).map(l => l.id);
+  if (!ids.length) return render();
+  S.modal = { k: 'confirm', title: ids.length > 1 ? `취소된 휴가 ${ids.length}건을 목록에서 지울까요?` : '취소된 휴가를 목록에서 지울까요?', sub: '내 휴가 신청 목록에서만 사라져요. 휴가 기록은 그대로 남아 남은 일수에는 영향이 없어요.', ok: '지우기', danger: 1,
+    fn: async () => { const at = new Date().toISOString(); const ok = await BE.upsMany('leave_hidden', ids.map(id => ({ leave_id: id, user_id: S.me, hidden_at: at })), ['leave_id', 'user_id']); if (ok) toast(ids.length > 1 ? `취소된 내역 ${ids.length}건을 지웠어요` : '취소된 내역을 지웠어요'); } };
+  render();
+}, true);
 boot();
 }
